@@ -1,8 +1,26 @@
 # Logreader
 
-Logreader is a Windows desktop application for returning matches of common text-patterns for errors/issues in log-files. It highlights the matches and shows the surrounding context.
+Logreader is a Windows desktop application for finding errors and other text patterns in log files. Matches are highlighted along with the surrounding lines to provide context.
 
-## Install
+## Download
+
+[Download the latest release](https://github.com/PeterKon/logreader/releases/latest) for Windows x64.
+
+Extract the ZIP and run **Logreader.exe**. No installation or Python environment is required.
+
+## Features
+
+- Built-in patterns for common errors, network, application, database and system issues.
+- Custom text and regex patterns with case matching and exclusion options.
+- Configurable context around matches.
+- Search and navigation between results and the original log.
+- Multiple files in separate tabs.
+- Bookmarks with notes.
+- Saved filter profiles and sessions.
+
+Supports UTF-8, UTF-16 and UTF-32 with BOM, and Windows-1252 as fallback.
+
+## Run from source
 
 Requires Python 3.10 or newer.
 
@@ -11,26 +29,10 @@ git clone https://github.com/PeterKon/logreader.git
 cd logreader
 python -B tools/setup_environment.py
 .\.local\venv\Scripts\Activate.ps1
-```
-
-## Run
-
-Run from commandline:
-
-```powershell
 logreader
 ```
 
-You can also use `python -m logreader`.
-
-To show analysis and rendering timings above the results, run `logreader -p`
-(or `python -m logreader -p`). Timings are hidden by default.
-
-## Use
-
-Open a log file, choose filters, then press **Analyze**.
-
-Logreader will read UTF-8 and UTF-16/32-BOM files, with Windows-1252 as fallback.
+Run `logreader -p` to display analysis and rendering times.
 
 ## Tests
 
