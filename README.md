@@ -2,6 +2,8 @@
 
 Logreader is a Windows desktop application for finding errors and other text patterns in log files. Matches are highlighted along with the surrounding lines to provide context.
 
+![Logreader showing highlighted matches and surrounding lines in a Consul log](assets/logreader-screenshot.png)
+
 ## Download
 
 [Download the latest release](https://github.com/PeterKon/logreader/releases/latest) for Windows x64.
