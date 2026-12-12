@@ -1619,11 +1619,11 @@ class LogreaderQtTests(unittest.TestCase):
             started = Event()
             release = Event()
 
-            def blocking_analysis(lines, patterns, *, combined=False, line_offset=0, cancellation=None):
+            def blocking_analysis(lines, patterns, **options):
                 started.set()
                 if not release.wait(2):
                     raise TimeoutError("Test analysis was not released")
-                return analyze_lines(lines, patterns, combined=combined, line_offset=line_offset, cancellation=cancellation)
+                return analyze_lines(lines, patterns, **options)
 
             completed = QSignalSpy(self.window.analysis_finished)
             analyze_button = self.window.findChild(

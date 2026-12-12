@@ -162,6 +162,43 @@ class AnalyzeLinesTests(unittest.TestCase):
                                  [(offset + 1, 6, 7), (offset + 1, 7, 8),
                                   (offset + 3, 0, 1), (offset + 3, 1, 2)])
 
+    def test_mixed_search_keeps_unicode_case_matches_and_regex_only_lines(self):
+        patterns = (
+            SearchPattern("folded", "failed"),
+            SearchPattern("exact", "FAILED", case_sensitive=True),
+            SearchPattern("unicode", "ſync"),
+            SearchPattern("id", r"id=\d+", is_regex=True),
+        )
+        # IGNORECASE matches dotless i and long s even when lower() does not.
+        lines = ("😀 faıled", "FAILED", "failed", "id=73", "SYNC")
+        for combined in (False, True):
+            with self.subTest(combined=combined):
+                result = analyze_lines(lines, patterns, combined=combined)
+                self.assertEqual(list(result.iter_pattern_matches("folded")),
+                                 [(1, 2, 8), (2, 0, 6), (3, 0, 6)])
+                self.assertEqual(list(result.iter_pattern_matches("exact")), [(2, 0, 6)])
+                self.assertEqual(list(result.iter_pattern_matches("unicode")), [(5, 0, 4)])
+                self.assertEqual(list(result.iter_pattern_matches("id")), [(4, 0, 5)])
+
+    def test_mixed_search_preserves_validator_order(self):
+        calls = []
+
+        def validate(line, start, end):
+            calls.append(line[start:end])
+            return True
+
+        first = SearchPattern("first", "first", match_validator=validate)
+        second = SearchPattern("second", "second", match_validator=validate)
+        number = SearchPattern("number", r"\d+", is_regex=True, match_validator=validate)
+        for patterns, expected in (
+            ((first, number), ["42", "first"]),
+            ((first, second, number), ["second", "first", "42"]),
+        ):
+            with self.subTest(patterns=patterns):
+                calls.clear()
+                analyze_lines(["second 42 first"], patterns)
+                self.assertEqual(calls, expected)
+
     def test_combined_analysis_builds_only_one_line_counted_category(self):
         result = analyze_lines(
             [
@@ -265,23 +302,15 @@ class AnalyzeLinesTests(unittest.TestCase):
         )
 
     def test_following_context_stops_before_an_excluded_occurrence(self):
-        result = analyze_lines(
-            ["generic error", "ERROR: explicit", "plain context"],
-            [
-                SearchPattern(
-                    "error",
-                    "error",
-                    context=2,
-                    excluded_substrings=("error:",),
-                )
-            ],
-        ).category("error")
-
-        self.assertEqual(result.match_count, 1)
-        self.assertEqual(
-            [line.number for line in result.excerpts[0].lines],
-            [1],
-        )
+        lines = ["generic error", "ERROR: explicit", "plain context"]
+        error = SearchPattern("error", "error", context=2, excluded_substrings=("error:",))
+        colon = SearchPattern("colon", "error:")
+        regex = SearchPattern("explicit", r"\bexplicit\b", is_regex=True)
+        for patterns in ((error,), (error, colon, regex)):
+            with self.subTest(mixed=regex in patterns):
+                result = analyze_lines(lines, patterns).category("error")
+                self.assertEqual(result.match_count, 1)
+                self.assertEqual([line.number for line in result.excerpts[0].lines], [1])
 
     def test_exclusions_collect_spans_and_raw_matches_in_one_pass(self):
         validator_calls = []
@@ -386,37 +415,28 @@ class AnalyzeLinesTests(unittest.TestCase):
             ("ERROR", "error"),
         )
 
-    def test_shared_literal_scan_preserves_overlapping_pattern_spans(self):
-        result = analyze_lines(
-            ["ababa ERROR: K"],
-            [
-                SearchPattern("aba", "aba"),
-                SearchPattern("bab", "bab"),
-                SearchPattern("error", "error"),
-                SearchPattern("error_colon", "error:"),
-                SearchPattern("kelvin", "k"),
-            ],
+    def test_literal_and_mixed_scans_preserve_overlapping_pattern_spans(self):
+        literals = (
+            SearchPattern("aba", "aba"),
+            SearchPattern("bab", "bab"),
+            SearchPattern("error", "error"),
+            SearchPattern("error_colon", "error:"),
+            SearchPattern("kelvin", "k"),
         )
-
-        self.assertEqual(
-            tuple(result.categories),
-            ("aba", "bab", "error", "error_colon", "kelvin"),
-        )
-        expected_spans = {
-            "aba": [(0, 3)],
-            "bab": [(1, 4)],
-            "error": [(6, 11)],
-            "error_colon": [(6, 12)],
-            "kelvin": [(13, 14)],
+        regex = SearchPattern("code", r"[A-Z]+:", is_regex=True, case_sensitive=True)
+        expected = {
+            "aba": (0, 3),
+            "bab": (1, 4),
+            "error": (6, 11),
+            "error_colon": (6, 12),
+            "kelvin": (13, 14),
         }
-        for key, spans in expected_spans.items():
-            self.assertEqual(
-                [
-                    (span.start, span.end)
-                    for span in result.category(key).excerpts[0].lines[0].match_spans
-                ],
-                spans,
-            )
+        for patterns in (literals, (*literals, regex)):
+            with self.subTest(mixed=regex in patterns):
+                result = analyze_lines(["ababa ERROR: K", "ababa ERROR: K"], patterns)
+                self.assertEqual(tuple(result.categories), tuple(p.key for p in patterns))
+                for key, span in expected.items():
+                    self.assertEqual(list(result.iter_pattern_matches(key)), [(1, *span), (2, *span)])
 
     def test_invalid_fixed_regex_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Invalid search pattern regex"):

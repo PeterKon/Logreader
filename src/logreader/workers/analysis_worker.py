@@ -6,8 +6,22 @@ from time import monotonic, perf_counter, sleep
 
 from PySide6.QtCore import QObject, QRunnable, Signal, Slot
 
-from ..core import SearchPattern, analyze_lines
 from ..cancellation import AnalysisCancelled, CancellationToken
+from ..config import ADVANCED_PATTERN_KEYS
+from ..core import RegexPrefilter, SearchPattern, analyze_lines
+
+
+def _worker_prefilter(patterns: tuple[SearchPattern, ...], lines: tuple[str, ...]) -> RegexPrefilter | None:
+    if not any(p.is_regex and p.key in ADVANCED_PATTERN_KEYS for p in patterns):
+        return None
+    try:
+        from ..qt_prefilter import prepare_ascii_prefilter
+
+        return prepare_ascii_prefilter(patterns, lines=lines)
+    except AnalysisCancelled:
+        raise
+    except Exception:  # An unavailable accelerator must not fail the request.
+        return None
 
 
 class InteractiveAnalysisToken(CancellationToken):
@@ -82,6 +96,7 @@ class AnalysisWorker(QRunnable):
                 combined=self.combined,
                 line_offset=self.line_offset,
                 cancellation=self.cancellation,
+                regex_prefilter=_worker_prefilter(self.patterns, self.lines),
             )
             self.cancellation.check()
             self.signals.completed.emit(

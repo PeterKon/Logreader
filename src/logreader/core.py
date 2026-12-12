@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from struct import Struct
 from typing import Callable, Iterable, Iterator, Mapping, Sequence
 
-from .cancellation import CancellationToken, checked
+from .cancellation import CANCELLATION_CHECK_INTERVAL, CancellationToken, checked
 
 
 MatchValidator = Callable[[str, int, int], bool]
@@ -59,6 +59,12 @@ class SearchPattern:
                 re.compile(self.needle)
             except re.error as error:
                 raise ValueError(f"Invalid search pattern regex: {error}") from error
+
+
+# Printable ASCII only. False rules out a hit, True requests a full scan,
+# and a Python match represents the sole raw occurrence on this line.
+RegexCheck = Callable[[str], bool | re.Match[str]]
+RegexPrefilter = Callable[[SearchPattern], RegexCheck | None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,6 +153,7 @@ class _PatternMatchState:
     folded_exclusions: tuple[str, ...]
     match_spans_by_index: dict[int, tuple[MatchSpan, ...]]
     raw_only_match_indexes: set[int]
+    may_match: RegexCheck | None = None
 
 
 def analyze_lines(
@@ -156,6 +163,7 @@ def analyze_lines(
     combined: bool = False,
     line_offset: int = 0,
     cancellation: CancellationToken | None = None,
+    regex_prefilter: RegexPrefilter | None = None,
 ) -> AnalysisResult:
     """Analyze source lines, preserving match spans, context and line numbers."""
     if line_offset < 0:
@@ -171,28 +179,12 @@ def analyze_lines(
             raise ValueError(f"Duplicate search pattern key: {pattern.key}")
         keys.add(pattern.key)
         state = _compile_pattern_state(pattern)
+        if regex_prefilter is not None and pattern.is_regex and not (pattern.exclude or pattern.exclusive):
+            if cancellation is not None:
+                cancellation.check()
+            state.may_match = regex_prefilter(pattern)
         (exclusions if pattern.exclude else states).append(state)
-    # A negative ASCII check is exact for ASCII literals. Other lines/patterns
-    # use the original matcher, including Unicode IGNORECASE special letters,
-    # regexes, overlapping literal candidates, validators and raw exclusions.
-    literals = tuple(dict.fromkeys(s.pattern.needle.lower() for s in states))
-    fast = bool(states) and all(not s.pattern.is_regex and s.pattern.needle.isascii() for s in states)
-    if fast:
-        for index, line in checked(enumerate(source), cancellation):
-            if line.isascii():
-                folded = line.lower()
-                if not any(needle in folded for needle in literals):
-                    continue
-            if any(s.expression.search(line) is not None for s in checked(exclusions, cancellation)):
-                continue
-            for state in checked(states, cancellation):
-                spans, raw = _find_line_matches(
-                    line, state.expression, state.folded_exclusions,
-                    state.pattern.match_validator, cancellation,
-                )
-                _record_line_matches(state, index, spans, raw)
-    else:
-        _collect_pattern_matches(source, states, [s.expression for s in exclusions], cancellation)
+    _collect_pattern_matches(source, states, [s.expression for s in exclusions], cancellation)
     exclusive_states = [state for state in states if state.pattern.exclusive]
     if exclusive_states:
         qualifying_indexes = {
@@ -252,50 +244,103 @@ def _collect_pattern_matches(
     cancellation: CancellationToken | None = None,
 ) -> None:
     literal_states = [state for state in states if not state.pattern.is_regex]
-    independent_states = [state for state in states if state.pattern.is_regex]
-    literal_candidates: re.Pattern[str] | None = None
-    if len(literal_states) == 1:
-        independent_states.extend(literal_states)
-        literal_states = []
-    elif literal_states:
-        alternatives = "|".join(
-            dict.fromkeys(
-                re.escape(state.pattern.needle) for state in literal_states
-            )
-        )
-        literal_candidates = re.compile(
-            rf"(?=(?:{alternatives}))",
-            re.IGNORECASE,
-        )
+    regex_states = [state for state in states if state.pattern.is_regex]
+    has_prefilters = any(state.may_match is not None for state in regex_states)
+    by_needle: dict[str, list[_PatternMatchState]] = {}
+    independent = []
+    for state in literal_states:
+        needle = state.pattern.needle
+        if needle.isascii():
+            by_needle.setdefault(needle.lower(), []).append(state)
+        else:
+            # A Unicode needle such as long s can match ASCII under IGNORECASE.
+            independent.append(state)
+    independent.extend(regex_states)
+    groups = tuple(by_needle.items())
+
+    # Mixed searches validate multiple literals in source order and a single
+    # literal after the regexes. Keep that scan for custom literal validators.
+    fallback = regex_states + literal_states if len(literal_states) == 1 else states
+    use_groups = all(s.pattern.match_validator is None for s in literal_states)
+    precheck = not independent and (bool(exclusions) or not use_groups)
+    shared_candidates = None
 
     for line_index, line in checked(enumerate(source_lines), cancellation):
-        if any(
+        ascii_line = line.isascii()
+        folded = None
+        if precheck and groups and ascii_line:
+            folded = line.lower()
+            if not any(needle in folded for needle in by_needle):
+                continue
+        if exclusions and any(
             expression.search(line) is not None
             for expression in checked(exclusions, cancellation)
         ):
             continue
-        if literal_candidates is not None:
-            _collect_shared_literal_matches(
-                line_index,
-                line,
-                literal_states,
-                literal_candidates,
-                cancellation,
-            )
-        for state in checked(independent_states, cancellation):
+
+        if use_groups and groups and ascii_line:
+            if folded is None:
+                folded = line.lower()
+            checks = checked(groups, cancellation) if len(groups) > CANCELLATION_CHECK_INTERVAL else groups
+            for needle, group in checks:
+                if needle in folded:
+                    for state in checked(group, cancellation):
+                        _record_ascii_literal(state, line_index, line, folded, needle, cancellation)
+            candidates = independent
+        elif len(literal_states) > 1 and independent:
+            if shared_candidates is None:
+                alternatives = "|".join(dict.fromkeys(re.escape(s.pattern.needle) for s in literal_states))
+                shared_candidates = re.compile(rf"(?=(?:{alternatives}))", re.IGNORECASE)
+            _collect_shared_literal_matches(line_index, line, literal_states, shared_candidates, cancellation)
+            candidates = regex_states
+        else:
+            candidates = fallback
+        if not candidates:
+            continue
+        # Check once per line. Python's \s includes the ASCII separators
+        # U+001C through U+001F, which other regex engines can miss.
+        can_prefilter = has_prefilters and ascii_line and line.isprintable()
+        for state in checked(candidates, cancellation):
+            single = None
+            if can_prefilter and state.may_match is not None:
+                candidate = state.may_match(line)
+                if candidate is False:
+                    continue
+                if isinstance(candidate, re.Match):
+                    single = candidate
             spans, has_raw_match = _find_line_matches(
                 line,
                 state.expression,
                 state.folded_exclusions,
                 state.pattern.match_validator,
                 cancellation,
+                folded,
+                single,
             )
-            _record_line_matches(
-                state,
-                line_index,
-                spans,
-                has_raw_match,
-            )
+            _record_line_matches(state, line_index, spans, has_raw_match)
+
+
+def _record_ascii_literal(
+    state: _PatternMatchState, index: int, line: str, folded: str, needle: str,
+    cancellation: CancellationToken | None,
+) -> None:
+    # Only validator-free ASCII literals take this path. Lowercasing preserves
+    # offsets here, so a single occurrence needs no regex scan.
+    text = folded
+    if state.pattern.case_sensitive:
+        text, needle = line, state.pattern.needle
+    start = text.find(needle)
+    if start < 0:
+        return
+    if state.folded_exclusions and any(part in folded for part in state.folded_exclusions):
+        state.raw_only_match_indexes.add(index)
+        return
+    end = start + len(needle)
+    if text.find(needle, end) < 0:
+        spans = (MatchSpan(start, end),)
+    else:
+        spans, _ = _find_line_matches(line, state.expression, cancellation=cancellation)
+    state.match_spans_by_index[index] = spans
 
 
 def _collect_shared_literal_matches(
@@ -543,18 +588,22 @@ def _find_line_matches(
     folded_exclusions: tuple[str, ...] = (),
     match_validator: MatchValidator | None = None,
     cancellation: CancellationToken | None = None,
+    folded_line: str | None = None,
+    single: re.Match[str] | None = None,
 ) -> tuple[tuple[MatchSpan, ...], bool]:
     """Return accepted spans and whether the line has any raw occurrence."""
 
     is_excluded = False
     if folded_exclusions:
-        folded_line = line.casefold()
+        if folded_line is None:
+            folded_line = line.casefold()
         is_excluded = any(
             exclusion in folded_line for exclusion in folded_exclusions
         )
 
     spans = []
-    for match in checked(expression.finditer(line), cancellation):
+    matches = (single,) if single is not None else expression.finditer(line)
+    for match in checked(matches, cancellation):
         start, end = match.start(), match.end()
         if start == end:
             continue

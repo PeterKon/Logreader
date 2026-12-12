@@ -399,6 +399,15 @@ class LogreaderConfigTests(unittest.TestCase):
                 result = analyze_lines([line], patterns)
                 self.assertEqual(result.category_match_counts["connection_failures"], 0)
 
+    def test_connection_failures_preserve_python_whitespace_and_character_offsets(self):
+        patterns = LogreaderConfig(
+            enabled_patterns=("error", "error_colon", "connection_failures"),
+        ).search_patterns()
+        lines = ("connection\x1frefused", "😀 connection\u00a0refused")
+        result = analyze_lines(lines, patterns, combined=True)
+        self.assertEqual(list(result.iter_pattern_matches("connection_failures")),
+                         [(1, 0, 18), (2, 2, 20)])
+
     def test_connection_failure_noise_checks_preserve_other_matches_and_context(self):
         patterns = LogreaderConfig(
             context=1, enabled_patterns=("connection_failures", "error_colon"),

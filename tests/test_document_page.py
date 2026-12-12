@@ -1,6 +1,7 @@
 import os
 import unittest
 from pathlib import Path
+from threading import get_ident
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -8,11 +9,12 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 try:
     from qt_helpers import capture_analysis, click_summary_count, rename_pattern, trigger_pattern_action
     from qt_helpers import wait_for_search, wait_source, wait_until
-    from PySide6.QtCore import QThreadPool, Qt
+    from PySide6.QtCore import QRegularExpression, QThreadPool, Qt
     from PySide6.QtTest import QSignalSpy, QTest
     from PySide6.QtWidgets import QApplication, QLineEdit, QSpinBox
 
     from logreader.ui.document_page import DocumentPage
+    from logreader.core import analyze_lines
     from logreader.document_session import AnalysisPhase
     from logreader.file_loader import LoadedLog
 except ModuleNotFoundError:
@@ -51,6 +53,40 @@ class DocumentPageTests(unittest.TestCase):
                 return
             QTest.qWait(10)
         self.fail("Document did not finish rendering")
+
+    def test_advanced_analysis_reuses_one_prototype_off_the_gui_thread(self):
+        gui_thread = get_ident()
+        created = []
+
+        def construct(source):
+            expression = QRegularExpression(source)
+            created.append((get_ident(), source, expression))
+            return expression
+
+        lines = ("ordinary",) * 2048 + ("ERROR: connection refused", "connection reset", "Tromsø connection refused")
+        pages = self.first, self.second
+        with patch.dict("logreader.qt_prefilter._compiled", clear=True), patch(
+            "logreader.qt_prefilter.QRegularExpression", new=construct
+        ):
+            done = [QSignalSpy(page.analysis_finished) for page in pages]
+            for context, page in enumerate(pages):
+                page.stage_loaded_log(page.session.path, LoadedLog(lines, "UTF-8"))
+                page.filter_panel._pattern_checkboxes["connection_failures"].setChecked(True)
+                page.filter_panel._context_spin.setValue(context)
+                page.analyze()
+            for signal in done:
+                self.wait_for_completion(signal)
+
+        self.assertEqual(len(created), 3)
+        self.assertTrue(all(thread != gui_thread for thread, _, _ in created))
+        prototype = created[0][2]
+        self.assertIs(created[1][1], prototype)
+        self.assertIs(created[2][1], prototype)
+        self.assertIsNot(created[1][2], created[2][2])
+        for page in pages:
+            config = page.build_config()
+            expected = analyze_lines(lines, config.search_patterns(), combined=config.combined_view)
+            self.assertEqual(page.session.analysis, expected)
 
     def test_exclusive_filters_are_omitted_from_request_and_result_counts(self):
         self.first.stage_loaded_log(Path("filtered.log"), LoadedLog(
