@@ -156,6 +156,10 @@ class AnalyzeLinesTests(unittest.TestCase):
             with self.subTest(combined=combined):
                 result = analyze_lines(("retry=42", "context", "42"), patterns,
                                        combined=combined, line_offset=offset)
+                self.assertEqual(result.category_match_counts,
+                                 {"literal": 1, "assignment": 1, "digit": 2})
+                self.assertEqual(result.category_occurrence_counts,
+                                 {"literal": 1, "assignment": 1, "digit": 4})
                 self.assertEqual(list(result.iter_pattern_matches("literal")),
                                  [(offset + 1, 0, 5)])
                 self.assertEqual(list(result.iter_pattern_matches("assignment")),

@@ -1816,7 +1816,7 @@ class LogreaderQtTests(unittest.TestCase):
         def text(entries):
             config = LogreaderConfig(custom_patterns=tuple(label for label, _ in entries))
             counts = {f"custom_{i}": count for i, (_, count) in enumerate(entries, 1)}
-            analysis = AnalysisResult(0, {}, len(entries), counts)
+            analysis = AnalysisResult(0, {}, len(entries), category_occurrence_counts=counts)
             output = "".join(value for value, _, _ in _iter_analysis_render_operations("", analysis, config))
             return output.split(":\n")[-1].rstrip("\n").replace("\u00a0", " ")
 
@@ -1858,7 +1858,7 @@ class LogreaderQtTests(unittest.TestCase):
                 analysis = replace(
                     analysis,
                     categories=dict(reversed(list(analysis.categories.items()))),
-                    category_match_counts=dict(reversed(list(analysis.category_match_counts.items()))),
+                    category_occurrence_counts=dict(reversed(list(analysis.category_occurrence_counts.items()))),
                 )
                 output = "".join(
                     value for value, _, _ in _iter_analysis_render_operations("test.log", analysis, config)

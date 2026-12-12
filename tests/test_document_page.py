@@ -111,9 +111,10 @@ class DocumentPageTests(unittest.TestCase):
         self.wait_for_completion(done)
         self.assertEqual(self.first.session.analysis.pattern_count, 1)
         self.assertEqual(self.first.session.analysis.category_match_counts, {"custom_2": 1})
+        self.assertEqual(self.first.session.analysis.category_occurrence_counts, {"custom_2": 2})
         view = self.first.results_view
         self.assertEqual([line.number for line in view.model.iter_lines()], [1, 2, 3])
-        click_summary_count(view, "ERROR 1")
+        click_summary_count(view, "ERROR 2")
         wait_for_search(view)
         self.assertEqual(list(view._search_matches), [(1, 0, 5), (1, 13, 18)])
 

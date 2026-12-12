@@ -117,6 +117,7 @@ class AnalysisResult:
     categories: Mapping[str, CategoryResult]
     pattern_count: int = 0
     category_match_counts: Mapping[str, int] | None = None
+    category_occurrence_counts: Mapping[str, int] = field(default_factory=dict, kw_only=True)
     line_offset: int = field(default=0, kw_only=True)
     _packed_matches: Mapping[str, bytes] | None = field(default=None, kw_only=True, repr=False)
 
@@ -201,11 +202,17 @@ def analyze_lines(
             state.raw_only_match_indexes.intersection_update(qualifying_indexes)
     if cancellation is not None:
         cancellation.check()
-    counts = {state.pattern.key: len(state.match_spans_by_index) for state in states}
+    # Count accepted spans before the combined view merges adjacent and overlapping hits.
+    line_counts = {}
+    occurrence_counts = {}
+    for state in checked(states, cancellation):
+        spans_by_line = state.match_spans_by_index
+        line_counts[state.pattern.key] = len(spans_by_line)
+        occurrence_counts[state.pattern.key] = sum(map(len, checked(spans_by_line.values(), cancellation)))
     packed_matches = None
     if combined:
         category, packed_matches = _build_combined_results(
-            source, states, match_count=sum(counts.values()), line_offset=line_offset,
+            source, states, match_count=sum(line_counts.values()), line_offset=line_offset,
             cancellation=cancellation,
         )
         categories = {COMBINED_CATEGORY_KEY: category}
@@ -215,7 +222,8 @@ def analyze_lines(
     if cancellation is not None:
         cancellation.check()
     return AnalysisResult(
-        len(source), categories, len(states), counts,
+        len(source), categories, len(states), line_counts,
+        category_occurrence_counts=occurrence_counts,
         line_offset=line_offset, _packed_matches=packed_matches,
     )
 

@@ -116,20 +116,20 @@ class ResultsViewTests(unittest.TestCase):
                   for x in range(region.left(), region.right() + 1)}
         self.assertIn(THEME_COLORS[color], colors, (entry, character, occurrence, color))
 
-    def test_total_in_both_views_and_combined_results_follow_summary(self):
+    def test_summary_and_headings_count_source_occurrences_in_both_views(self):
         for combined in (False, True):
             with self.subTest(combined=combined):
                 config = LogreaderConfig(context=0, combined_view=combined,
-                                         enabled_patterns=("error_colon",), custom_patterns=("needle",))
-                editor = self.render(("ERROR: needle", "ERROR: second"), config)
+                                         enabled_patterns=("error", "failed"))
+                editor = self.render(("ERROR ERROR ERROR", "ERROR FAILED"), config)
                 output = editor.toPlainText()
-                self.assertTrue(output.startswith("Matches (3 total):\n"))
+                self.assertTrue(output.startswith("Matches (5 total):\nERROR 4   FAILED 1\n"))
                 self.assertNotIn("Total matches -", output)
                 if combined:
-                    self.assertIn("needle 1\n\nERROR: needle", output)
+                    self.assertIn("FAILED 1\n\nERROR ERROR ERROR", output)
                 else:
-                    self.assertIn("ERROR: - 2 matches\n\nERROR: needle", output)
-                    self.assertIn("needle - 1 matches\n\nERROR: needle", output)
+                    self.assertIn("ERROR - 4 matches\n\nERROR ERROR ERROR", output)
+                    self.assertIn("FAILED - 1 matches\n\nERROR FAILED", output)
                 for row, line in enumerate(self.view.model.iter_lines()):
                     self.assertEqual(self.cursor(row).block().text(), line.text)
 
@@ -840,6 +840,7 @@ class ResultsViewTests(unittest.TestCase):
                                          regex_pattern_names=("IDs",))
                 editor = self.render(lines, config)
                 identity = editor.result_set_id
+                self.assertIn("IDs (regex) 4", editor.toPlainText())
                 view.global_scroll.setValue(editor.presentation.display_row(143))
                 wait_for_navigation(view)
                 self.assertTrue(view.activate_pattern_search("regex_1", result_set_id=identity))

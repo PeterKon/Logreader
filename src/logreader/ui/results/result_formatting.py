@@ -7,7 +7,7 @@ from typing import Callable, Iterator
 
 from ...config import LogreaderConfig
 from ...core import COMBINED_CATEGORY_KEY, AnalysisResult, ResultLine
-from .presentation import CategoryPresentation, build_category_presentations
+from .presentation import CategoryPresentation, build_category_presentations, display_counts
 from .results_model import ResultsModel
 
 
@@ -73,23 +73,12 @@ def _iter_analysis_render_operations(
 
 
 def summary_operations(analysis: AnalysisResult, config: LogreaderConfig) -> Iterator[RenderOperation | CategoryLabel]:
-    if config.combined_view:
-        summary_counts = (
-            analysis.category_match_counts.items()
-            if analysis.category_match_counts is not None
-            else ()
-        )
-    else:
-        summary_counts = (
-            (key, result.match_count)
-            for key, result in analysis.categories.items()
-        )
-
+    counts = display_counts(analysis)
     positive_entries = []
     zero_entries = []
     # Stable ordering keeps presets first, then custom literals, then regexes.
     ordered_counts = sorted(
-        summary_counts,
+        counts.items(),
         key=lambda item: 2 if item[0].startswith("regex_") else
         1 if item[0].startswith("custom_") else 0,
     )
@@ -99,7 +88,7 @@ def summary_operations(analysis: AnalysisResult, config: LogreaderConfig) -> Ite
         else:
             positive_entries.append((key, match_count))
 
-    total_matches = sum(result.match_count for result in analysis.categories.values())
+    total_matches = sum(counts.values())
     yield f"Matches ({total_matches:,} total):\n", "summary_heading", True
     if positive_entries:
         yield from _iter_summary_entries(positive_entries, config)
