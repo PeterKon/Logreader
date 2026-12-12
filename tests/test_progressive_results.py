@@ -6,7 +6,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from qt_helpers import qt_application, retire_window
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, Qt
-from PySide6.QtGui import QWheelEvent
+from PySide6.QtGui import QTextCursor, QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QStyle, QStyleOptionSlider
 from logreader.config import LogreaderConfig
@@ -813,6 +813,51 @@ class ProgressiveResultsTests(unittest.TestCase):
                         self.assertEqual(view.loading_status, "Results loaded")
                         self.assertEqual(self.state(editor), before)
 
+
+    def test_upward_whole_line_drag_keeps_original_line_when_scrolling_across_gap(self):
+        lines = [f"ERROR: row {i:04}" for i in range(800)]
+        expected = "\n".join(lines[407:410]) + "\n"
+        for count in (10, 40):
+            with self.subTest(loaded_rows=count):
+                view = self.window(lines=lines)
+                editor = view.editor
+                view.loader.buffer_rows = 0
+                top = editor.presentation.display_row(400)
+                # The selected line can end at the gap or inside loaded text.
+                editor.insert_range(top, top + count)
+                with editor.changing():
+                    editor.set_top(TextPoint(top))
+                start = editor.cursorRect(QTextCursor(editor._block(top + 9))).center()
+                end = editor.cursorRect(QTextCursor(editor._block(top + 7))).center()
+                viewport = editor.viewport()
+                left = Qt.MouseButton.LeftButton
+                QTest.mouseDClick(viewport, left, pos=start)
+                QTest.mouseRelease(viewport, left, pos=start)
+                QTest.mousePress(viewport, left, pos=start)
+                QTest.mouseMove(viewport, end)
+                QTest.mouseRelease(viewport, left, pos=end)
+                self.assertEqual(editor.createMimeDataFromSelection().text(), expected)
+
+                self.wheel(editor, angle=120)
+                self.finish_wheel(editor)
+                self.wait_jump(editor)
+                self.assertLess(editor.top_point().row, top)
+                self.assertEqual(editor.textCursor().selectedText().replace("\u2029", "\n"), expected)
+                self.assertEqual(editor.selected_text(), expected)
+
+    def test_shift_drag_preserves_exact_anchor_inside_unloaded_gap(self):
+        view = self.window(fraction=.1, lines=[f"ERROR: row {i:04}" for i in range(800)])
+        editor = view.editor
+        anchor = TextPoint(600, 7)
+        self.assertFalse(editor.ranges.contains(anchor.row))
+        editor.select(anchor, TextPoint(12))
+        start = editor.cursorRect(QTextCursor(editor._block(10))).center()
+        end = editor.cursorRect(QTextCursor(editor._block(8))).center()
+        viewport = editor.viewport()
+        QTest.mousePress(viewport, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.ShiftModifier, start)
+        QTest.mouseMove(viewport, end)
+        QTest.mouseRelease(viewport, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.ShiftModifier, end)
+        self.assertEqual((editor.anchor, editor.caret), (anchor, TextPoint(8)))
 
     def test_selection_drag_loads_adjacent_text_and_release_stops_automatic_navigation(self):
         for direction in (1, -1):

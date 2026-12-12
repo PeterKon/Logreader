@@ -144,8 +144,13 @@ class WindowedResultsEditor(LineNumberEditor):
             return
         cursor = self.textCursor()
         self.caret = self._native_point(cursor.position())
-        if not (self._dragging or self._extending):
-            self.anchor = self._native_point(cursor.anchor())
+        if self._extending:
+            return
+        # Qt switches the anchor to the far end of a whole line when dragging
+        # upwards. Keep an unchanged anchor exact even if Qt only sees a gap.
+        if self._dragging and (not cursor.hasSelection() or cursor.anchor() == self._qt_position(self.anchor)):
+            return
+        self.anchor = self._native_point(cursor.anchor())
 
     def select(self, anchor, caret):
         top = self.top_point()
