@@ -345,7 +345,11 @@ class SourceView(QWidget):
         self._schedule_decorations()
 
     def _schedule_decorations(self, *_args):
-        if self.editor.isVisible() and not self._visible_timer.isActive():
+        # Avoid rescanning the old screen on each loading turn. Completion
+        # and cancellation both emit navigation.changed and refresh the view.
+        if self.editor.navigation.pending is not None:
+            self._visible_timer.stop()
+        elif self.editor.isVisible() and not self._visible_timer.isActive():
             self._visible_timer.start(0)
 
     def _paint_decorations(self):
@@ -356,20 +360,20 @@ class SourceView(QWidget):
             target = editor._block(self.target_line - self.first_line)
             if target.isValid() and target != editor._context_target:
                 editor.set_context_target(target)
-        # Only visible rows and visible columns participate, including on a
-        # giant wrapped line. No match causes offscreen insertion or shaping.
-        visible = editor.visible_ranges()
         geometry = editor._end_geometry()
         resized = geometry != self._screen_geometry
         self._screen_geometry = geometry
         # Enlarging or unwrapping the view can expose the next unloaded gap.
         # Fill that screen cooperatively while retaining its reading position.
-        if (resized and self._active and self._materialized and self.lines and visible
-                and editor.navigation.pending is None and not self.loader.paused
-                and not editor._pending_wheel and not editor._dragging
-                and not self.loader.error and visible[-1][0] + 1 < len(self.lines)
-                and not editor._screen_covered and not editor.viewport_evidence()["useful"]):
-            editor.navigate_to(editor.top_point())
+        if (resized and self._active and self._materialized and self.lines
+                and not self.loader.paused and not self.loader.error
+                and not editor._pending_wheel and not editor._dragging and not editor._screen_covered):
+            screen = editor.viewport_evidence()
+            if screen["rows"] and not screen["useful"]:
+                editor.navigate_to(editor.top_point())
+                return
+        # Empty ranges clear previous highlights without measuring text columns.
+        visible = editor.visible_ranges() if self.matches or self.bookmarked_lines else ()
         bookmarks = {block.blockNumber(): True for row, block, *_ in visible
                      if self.first_line + row in self.bookmarked_lines}
         spans = []

@@ -11,7 +11,7 @@ from logreader.ui.results.result_coordinates import TextPoint
 from logreader.ui.results.results_model import SourceLocation
 from logreader.ui.source_search import utf16_length
 from logreader.ui.theme import THEME_COLORS
-from qt_helpers import wait_for_search, wait_for_navigation
+from qt_helpers import wait_for_search, wait_for_navigation, wait_source
 import test_source_view as existing_source
 
 
@@ -42,6 +42,32 @@ class SourceIntegrationTests(SourceViewCase):
     def current_text(self):
         return next(s.cursor.selectedText() for s in self.source.editor.extraSelections()
                     if s.format.background().color().name() == THEME_COLORS["search_current"])
+
+    def test_source_scans_only_the_destination_and_skips_scans_after_clearing_search(self):
+        editor = self.open_source(f"row {i}" for i in range(1000))
+        self.search("row")
+        self.source.loader.max_rows = 8  # Require several turns to prepare a screen.
+        scans = []
+        visible_ranges = editor.visible_ranges
+
+        def record_scan():
+            scans.append(editor.top_point().row)
+            return visible_ranges()
+
+        with patch.object(editor, "visible_ranges", side_effect=record_scan):
+            editor.navigate_to(TextPoint(700))
+            wait_source(self.view)
+            self.assertEqual(set(scans), {700})
+            first_match = editor.extraSelections()[0]
+            self.assertEqual(first_match.cursor.block(), editor._block(700))
+
+            scans.clear()
+            self.view._search_input.clear()
+            wait_source(self.view)
+            self.assertEqual(editor.extraSelections(), [])
+            editor.scroll_visual_lines(3)
+            wait_source(self.view)
+            self.assertEqual(scans, [])
 
     def test_search_finds_unvisited_unicode_matches_without_inserting_them(self):
         lines = [f"source row {i}" for i in range(120000)]
