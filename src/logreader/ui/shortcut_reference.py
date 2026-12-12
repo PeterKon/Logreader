@@ -9,31 +9,28 @@ SHORTCUTS_TITLE = "Keyboard and mouse shortcuts"
 
 SHORTCUT_GROUPS = (
     ("Files and tabs", (
-        ("Open a file", "Alt+O"),
-        ("Analyze the current file", "Alt+A"),
-        ("Next / previous file tab", "Ctrl+Tab / Ctrl+Shift+Tab"),
-        ("Close the current tab", "Ctrl+W"),
-    ), ""),
+        ("Open new file", "Alt+O"),
+        ("Analyze file", "Alt+A"),
+        ("Next tab", "Ctrl+Tab"),
+        ("Previous tab", "Ctrl+Shift+Tab"),
+        ("Close current tab", "Ctrl+W"),
+    )),
     ("Search and matches", (
-        ("Focus the search field and select its text", "Ctrl+F"),
-        ("Run a search or find the next match", "Enter in the search field"),
-        ("Next / previous match in the search field", "↓ / ↑"),
-        ("Next / previous match in results", "Shift+wheel down / up"),
-    ), "Use Shift+wheel over the results or search bar after choosing a summary pattern "
-       "or submitting a results search."),
+        ("Search in viewer", "Ctrl+F"),
+        ("Next match", "Shift+wheel down"),
+        ("Previous match", "Shift+wheel up"),
+    )),
     ("Reading and copying", (
-        ("Show source / return to results", "Mouse Forward / Mouse Back"),
+        ("Show source", "Mouse Forward"),
+        ("Show results", "Mouse Back"),
         ("Zoom in / out", "Ctrl+wheel up / down"),
-        ("Scroll a page down / up without moving the caret", "Space / Shift+Space"),
-        ("Scroll to the beginning / end", "Home / End"),
-        ("Move the caret to the beginning / end", "Ctrl+Home / Ctrl+End"),
-        ("Select to the beginning / end", "Ctrl+Shift+Home / Ctrl+Shift+End"),
-        ("Copy all result lines", "Ctrl+A, then Ctrl+C"),
-    ), "Copying all lines from the results viewer omits the summary and scan-limit warning."),
-    ("Bookmarks and profiles", (
-        ("Choose and open a bookmark in the bookmark strip", "← / →, then Enter"),
-        ("Open options for the highlighted profile in Profiles", "→ or Shift+F10"),
-    ), ""),
+        ("Scroll to the beginning", "Home"),
+        ("Scroll to the end", "End"),
+        ("Select to the beginning", "Ctrl+Shift+Home"),
+        ("Select to the end", "Ctrl+Shift+End"),
+        ("Select all", "Ctrl+A"),
+        ("Copy selection", "Ctrl+C"),
+    )),
 )
 
 
@@ -60,7 +57,6 @@ class ShortcutReference(CompactDialog):
             QLabel#shortcutAction, QLabel#shortcutKeys {{
                 border-bottom: 1px solid {THEME_COLORS['ui_border']}; padding: 5px 0; }}
             QLabel#shortcutKeys {{ font-weight: 600; padding-left: 12px; }}
-            QLabel[secondary="true"] {{ padding-top: 6px; }}
         """)
         grid = QGridLayout(contents)
         grid.setContentsMargins(16, 0, 16, 10)
@@ -68,7 +64,7 @@ class ShortcutReference(CompactDialog):
         grid.setColumnStretch(0, 5)
         grid.setColumnStretch(1, 4)
         row = 0
-        for title, shortcuts, note in SHORTCUT_GROUPS:
+        for title, shortcuts in SHORTCUT_GROUPS:
             heading = QLabel(title)
             heading.setObjectName("shortcutHeading")
             grid.addWidget(heading, row, 0, 1, 2)
@@ -83,12 +79,6 @@ class ShortcutReference(CompactDialog):
                 binding.setWordWrap(True)
                 grid.addWidget(label, row, 0)
                 grid.addWidget(binding, row, 1)
-                row += 1
-            if note:
-                detail = QLabel(note)
-                detail.setProperty("secondary", True)
-                detail.setWordWrap(True)
-                grid.addWidget(detail, row, 0, 1, 2)
                 row += 1
         grid.setRowStretch(row, 1)
         scroll.setWidget(contents)
