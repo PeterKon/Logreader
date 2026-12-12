@@ -78,7 +78,8 @@ class ResultsView(ResultsControls):
         self._formats = {}
         self._overlays = {}
         self._bookmark_rows = {}
-        self._bookmark_projection = None
+        self._bookmark_projection = ()
+        self._highlight_view = None
         self._selection_key = None
         self._revision = 0
         self._syncing_search_input = False
@@ -149,7 +150,8 @@ class ResultsView(ResultsControls):
         self._formats.clear()
         self._overlays.clear()
         self._bookmark_rows.clear()
-        self._selection_key = self._return_position = self._bookmark_projection = None
+        self._bookmark_projection = ()
+        self._selection_key = self._return_position = self._highlight_view = None
         if self._view_stack.currentWidget() is previous:
             self._view_stack.setCurrentWidget(self._analysis_message)
         self._view_stack.removeWidget(previous)
@@ -185,6 +187,7 @@ class ResultsView(ResultsControls):
         self.loader.completed.connect(self._loaded)
         self.loader.failed.connect(self._loading_failed)
         editor.navigation.changed.connect(self._progress)
+        editor.navigation.changed.connect(self._schedule_decorations)
         editor.navigation.completed.connect(self._navigation_complete)
         editor.rows_appended.connect(self._progress)
         editor.logical_bookmarks = True
@@ -412,6 +415,10 @@ class ResultsView(ResultsControls):
 
     def rename_category(self, key, name):
         self._editor.rename_category(key, name)
+        if self._line_wrapping:
+            # A renamed heading can reflow without a resize or scroll.
+            self._editor._visible_geometry = None
+            self._highlight_view = None
         if (not self.source_active and isinstance(self._results_query, PatternSearch)
                 and self._results_query.key == key):
             self._sync_search_input()
@@ -482,8 +489,12 @@ class ResultsView(ResultsControls):
         with QSignalBlocker(self._line_wrap_check):
             self._line_wrap_check.setChecked(enabled)
 
-    def _navigation_complete(self, _measurement):
-        self._schedule_decorations()
+    def _navigation_complete(self, measurement):
+        # A wheel or key move across a gap finishes on a queued turn. Apply
+        # its highlights before the loader flushes the first destination paint.
+        if measurement["reading"] and self._visible_timer.isActive():
+            self._visible_timer.stop()
+            self._paint_decorations()
 
     def show_result_location(self, location, *, result_set_id=None):
         editor = self._editor
@@ -724,53 +735,102 @@ class ResultsView(ResultsControls):
             preferred = self.model.resolve(bookmark.location)
             for row in self.model.rows_for_source(source):
                 rows[self._editor.presentation.display_row(row)] = row == preferred
+        if rows == self._bookmark_rows:
+            return
         self._bookmark_rows = rows
         self.global_scroll.set_marker_rows(bookmarks=rows)
-        self._bookmark_projection = None
         self._schedule_decorations(force=True)
 
     def _schedule_decorations(self, *_args, force=False):
+        if force:
+            self._highlight_view = None
         if self._closed or self.source_active or self._results_stale:
             return
-        if not (force or self._searched_query or self._bookmark_rows or self._formats):
+        # Both cancellation and completion emit navigation.changed. Wait for
+        # the settled screen even if an earlier update already queued a scan.
+        if self._editor.navigation.pending is not None:
+            self._visible_timer.stop()
+            return
+        if not (self._search_matches or self._current_search_match is not None or self._formats
+                or self._bookmark_rows or self._bookmark_projection):
             return
         if not self._visible_timer.isActive():
             self._visible_timer.start(0)
 
-    def _visible_ranges(self):
+    def _visible_ranges(self, rows):
         editor = self._editor
+        if not rows:
+            return []
+        if self.is_searching:
+            # A summary click can reveal the current hit before the scan finishes.
+            if self._current_search_match is None:
+                return []
+            row = self._pending_matches.lines[self._current_search_match]
+            displays = (editor.presentation.display_row(row),)
+        else:
+            # The scrollbar already indexes each matching display row once.
+            marked = self.global_scroll.match_rows
+            first = bisect_left(marked, min(rows))
+            displays = marked[first:bisect_left(marked, max(rows) + 1, lo=first)]
         height, width = editor.viewport().height(), editor.viewport().width()
-        block = editor.firstVisibleBlock()
+        offset = editor.contentOffset()
+        unwrapped = editor.lineWrapMode() == QPlainTextEdit.LineWrapMode.NoWrap
         visible = []
-        while block.isValid():
-            if not block.isVisible():
-                block = block.next()
+        for display in displays:
+            if display not in rows:
                 continue
-            display = editor.ranges.logical_at(block.blockNumber())
-            if not isinstance(display, int):
-                break
-            rect = editor.blockBoundingGeometry(block).translated(editor.contentOffset())
-            if rect.top() >= height:
-                break
-            row = self._source_map.row(block.blockNumber())
-            if row is not None and rect.bottom() > 0:
-                if editor.lineWrapMode() == QPlainTextEdit.LineWrapMode.NoWrap:
-                    y = max(0, min(height - 1, round(rect.top() + editor.fontMetrics().height() / 2)))
-                    left = editor.cursorForPosition(QPoint(0, y)).positionInBlock()
-                    right = editor.cursorForPosition(QPoint(width - 1, y)).positionInBlock()
-                else:
-                    left = 0 if rect.top() >= 0 else editor.cursorForPosition(QPoint(0, 0)).positionInBlock()
-                    right = block.length() - 1 if rect.bottom() <= height else editor.cursorForPosition(QPoint(width - 1, height - 1)).positionInBlock()
-                visible.append((display, row, block, max(0, left - 2), right + 2))
-            block = block.next()
+            block = editor._block(display)
+            rect = editor.blockBoundingGeometry(block).translated(offset)
+            if rect.top() >= height or rect.bottom() <= 0:
+                continue
+            left, right = 0, block.length() - 1
+            if unwrapped and (rect.left() < 0 or rect.right() > width):
+                y = max(0, min(height - 1, round(rect.top() + editor.fontMetrics().height() / 2)))
+                left = editor.cursorForPosition(QPoint(0, y)).positionInBlock()
+                right = editor.cursorForPosition(QPoint(width - 1, y)).positionInBlock()
+            elif not unwrapped:
+                if rect.top() < 0:
+                    left = editor.cursorForPosition(QPoint(0, 0)).positionInBlock()
+                if rect.bottom() > height:
+                    right = editor.cursorForPosition(QPoint(width - 1, height - 1)).positionInBlock()
+            visible.append((display, editor.presentation.entry(display), block, max(0, left - 2), right + 2))
         return visible
 
     def _paint_decorations(self):
-        if self._closed or self.source_active or not self._editor.isVisible():
-            return
-        self.decoration_passes += 1
         editor = self._editor
-        visible = self._visible_ranges()
+        if self._closed or self.source_active or not editor.isVisible() or editor.navigation.pending is not None:
+            return
+        top = editor.top_point()
+        rows = editor._visible_rows
+        if editor._visible_geometry != editor.layout_geometry() or min(rows, default=None) != top.row:
+            rows = set(editor.viewport_evidence()["rows"])
+
+        # Earlier insertions can renumber bookmarked blocks without changing
+        # any visible text. Search formats and cursors follow their blocks.
+        projection = tuple((display, editor.ranges.block_for(display), self._bookmark_rows[display])
+                           for display in sorted(rows & self._bookmark_rows.keys()))
+        if projection != self._bookmark_projection:
+            self._bookmark_projection = projection
+            with editor.preserving_reading_position():
+                LineNumberEditor.set_bookmarked_blocks(editor, {number: preferred for _, number, preferred in projection})
+            editor._retained_frame = None
+            editor.viewport().update()
+
+        has_matches = bool(self._search_matches) or self._current_search_match is not None
+        if not has_matches and not self._formats:
+            return
+        # Formatting can trigger updateRequest again, and offscreen fills
+        # emit window_changed. Neither needs another scan of the same view.
+        view = (top, rows, editor.horizontalScrollBar().value(), editor._end_geometry())
+        if view == self._highlight_view:
+            return
+        self._highlight_view = view
+        self.decoration_passes += 1
+        visible = self._visible_ranges(rows) if has_matches else ()
+        self._paint_highlights(visible)
+
+    def _paint_highlights(self, visible):
+        editor = self._editor
         shown = {display for display, *_ in visible}
         changed = False
         wrap = editor.lineWrapMode()
@@ -830,12 +890,6 @@ class ResultsView(ResultsControls):
                         self.format_updates += 1
                         changed = True
                 self._formats[display] = (*version, cover_left, cover_right)
-            projection = tuple((display, block.blockNumber(), self._bookmark_rows[display])
-                               for display, _, block, _, _ in visible if display in self._bookmark_rows)
-            if projection != self._bookmark_projection:
-                self._bookmark_projection = projection
-                LineNumberEditor.set_bookmarked_blocks(editor, {number: preferred for _, number, preferred in projection})
-                changed = True
             current = None
             matches = self._pending_matches if self.is_searching else self._search_matches
             if self._current_search_match is not None and self._current_search_match < len(matches):
@@ -884,7 +938,7 @@ class ResultsView(ResultsControls):
         self._overlays.clear()
         self._bookmark_rows.clear()
         self._search_matches = LogicalMatches()
-        self._selection_key = self._return_position = None
+        self._selection_key = self._return_position = self._highlight_view = None
         self.source_view.reset()
         self.cancel_rendering()
         self._editor.navigation.invalidate()

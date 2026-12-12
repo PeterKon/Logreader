@@ -124,6 +124,60 @@ class IncrementalSearchTests(unittest.TestCase):
         wait_for_search(self.view)
         self.assertFalse(editor.firstVisibleBlock().layout().formats())
 
+    def test_loaded_scroll_highlights_once_and_skips_columns_for_bookmarks_and_no_matches(self):
+        view = self.view
+        editor = render_results(view, ("needle",) * 500)
+        view._search_input.setText("needle")
+        view.search_results()
+        wait_for_search(view)
+        with patch.object(view, "_visible_ranges", wraps=view._visible_ranges) as scans:
+            editor.scroll_visual_lines(10)
+            wait_for_search(view)
+            self.assertTrue(editor.firstVisibleBlock().layout().formats())
+            self.assertEqual(scans.call_count, 1)
+
+            scans.reset_mock()
+            view._search_input.setText("missing")
+            view.search_results()
+            wait_for_search(view)
+            self.assertFalse(editor.firstVisibleBlock().layout().formats())
+            self.assertTrue(view.bookmarks.add(view.model.location(200), "Later"))
+            view.global_scroll.setValue(editor.presentation.display_row(200))
+            wait_for_search(view)
+            self.assertIn(editor.firstVisibleBlock().blockNumber(), editor._bookmark_blocks)
+            scans.assert_not_called()
+
+    def test_unloaded_jump_and_earlier_insert_keep_highlights_and_remap_bookmark(self):
+        self.search("needle\n" * 2000, "needle")
+        view = self.view
+        wait_for_search(view)
+        editor = view.editor
+        view.loader.max_rows = 8
+        view.loader.buffer_rows = 0
+        mark = view.model.location(1500)
+        self.assertTrue(view.bookmarks.add(mark, "Destination"))
+        with patch.object(view, "_visible_ranges", wraps=view._visible_ranges) as scans:
+            view.global_scroll.setValue(editor.presentation.display_row(1500))
+            wait_for_search(view)
+            before = editor.firstVisibleBlock().blockNumber()
+            self.assertIn(before, editor._bookmark_blocks)
+            editor.insert_range(500, 550)
+            wait_for_search(view)
+            after = editor.firstVisibleBlock().blockNumber()
+            self.assertNotEqual(before, after)
+            self.assertEqual(editor._bookmark_blocks, {after: True})
+            self.assertTrue(editor.firstVisibleBlock().layout().formats())
+            self.assertEqual(scans.call_count, 1)
+
+        view.global_scroll.setValue(1000)
+        self.assertIsNotNone(editor.navigation.pending)
+        view.bookmarks.remove(mark.source)
+        view._search_input.clear()
+        editor.navigation.cancel()
+        wait_for_search(view)
+        self.assertFalse(editor._bookmark_blocks)
+        self.assertFalse(editor.firstVisibleBlock().layout().formats())
+
     def test_sparse_highlighting_leaves_unmatched_blocks_unformatted(self):
         self.search("ordinary\n" * 20000 + "TARGET", "TARGET")
         wait_for_search(self.view)
