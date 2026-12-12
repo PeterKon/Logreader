@@ -262,6 +262,7 @@ def _collect_pattern_matches(
     # literal after the regexes. Keep that scan for custom literal validators.
     fallback = regex_states + literal_states if len(literal_states) == 1 else states
     use_groups = all(s.pattern.match_validator is None for s in literal_states)
+    can_filter_unicode = use_groups and bool(groups) and not independent
     precheck = not independent and (bool(exclusions) or not use_groups)
     shared_candidates = None
 
@@ -293,6 +294,15 @@ def _collect_pattern_matches(
                 shared_candidates = re.compile(rf"(?=(?:{alternatives}))", re.IGNORECASE)
             _collect_shared_literal_matches(line_index, line, literal_states, shared_candidates, cancellation)
             candidates = regex_states
+        elif can_filter_unicode and "İ" not in line and "ı" not in line:
+            # IGNORECASE matches both I variants as "i", but casefold() does not.
+            # Folding can change offsets. Verify candidates on the original line.
+            folded = line.casefold()
+            checks = checked(groups, cancellation) if len(groups) > CANCELLATION_CHECK_INTERVAL else groups
+            candidates = []
+            for needle, group in checks:
+                if needle in folded:
+                    candidates.extend(group)
         else:
             candidates = fallback
         if not candidates:

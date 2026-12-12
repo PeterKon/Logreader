@@ -1,5 +1,7 @@
 import unittest
+from unittest.mock import patch
 
+from logreader import core
 from logreader.core import COMBINED_CATEGORY_KEY, SearchPattern, analyze_lines
 
 
@@ -161,6 +163,20 @@ class AnalyzeLinesTests(unittest.TestCase):
                 self.assertEqual(list(result.iter_pattern_matches("digit")),
                                  [(offset + 1, 6, 7), (offset + 1, 7, 8),
                                   (offset + 3, 0, 1), (offset + 3, 1, 2)])
+
+    def test_unicode_literal_filter_skips_misses_and_preserves_original_offsets(self):
+        patterns = (SearchPattern("failed", "failed"), SearchPattern("refused", "refused"))
+        lines = ("Tromsø", "ß refuſed")
+        with patch.object(core, "_find_line_matches", wraps=core._find_line_matches) as find:
+            result = analyze_lines(lines, patterns)
+        self.assertEqual([call.args[0] for call in find.call_args_list], [lines[1]])
+        self.assertEqual(list(result.iter_pattern_matches("refused")), [(2, 2, 9)])
+
+    def test_unicode_literal_filter_keeps_regex_case_rules(self):
+        # Both I variants match, but folding the ligature creates a false "failed".
+        lines = ("faİled", "faıled", "ﬀailed")
+        result = analyze_lines(lines, (SearchPattern("failed", "failed"),), combined=True)
+        self.assertEqual(list(result.iter_pattern_matches("failed")), [(1, 0, 6), (2, 0, 6)])
 
     def test_mixed_search_keeps_unicode_case_matches_and_regex_only_lines(self):
         patterns = (
