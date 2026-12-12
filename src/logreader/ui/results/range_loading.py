@@ -585,6 +585,12 @@ class SparseLoader(QObject):
             if self._rows and (elapsed + previous_ms * 1.15 >= limit_ms
                                or self._units >= self.max_units):
                 break
+            # After a jump into unloaded results, the earliest gap can be above
+            # the viewport. SparseResultsEditor._fill_gap then restores the
+            # reading position, triggering a repaint. Scrolling also invalidates
+            # the frame cached by _retain_frame. Until loading catches up, fewer
+            # rows may fit in the same time budget (6 ms by default). The loader
+            # still yields to input between turns without adding an extra delay.
             first, last = editor.ranges.gaps[0]
             end, units = first, 0
             for row in range(first, min(last, first + self.background_rows,
