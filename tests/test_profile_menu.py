@@ -344,42 +344,50 @@ class ProfileMenuTests(unittest.TestCase):
         self.assertFalse(menu.isVisible())
         self.assertEqual(page.applied_profile, first)
 
-    def test_profile_row_management_targets_clicked_profile_without_tabs_or_while_busy(self):
+    def test_profile_row_options_are_unavailable_without_tabs(self):
+        profile = Profile("First", FilterSnapshot())
+        self.controller.store.save(profile)
+        menu = self.show_menu()
+        self.addCleanup(menu.close)
+        bounds = menu.actionGeometry(self.profile_action(profile))
+        point = QPoint(bounds.right() - 10, bounds.center().y())
+        QTest.mouseMove(menu.windowHandle(), point)
+        self.assertFalse(self.controller._row_options.button.isVisible())
+        with patch("logreader.ui.profile_menu.TitleMenu.exec", return_value=None) as options:
+            QTest.mouseClick(menu, Qt.MouseButton.RightButton, pos=point)
+            options.assert_not_called()
+
+    def test_profile_row_management_targets_clicked_profile_while_busy(self):
         profiles = [Profile("First", FilterSnapshot(context=8)), Profile("Second", FilterSnapshot(context=12))]
         for profile in profiles:
             self.controller.store.save(profile)
-        for busy in (False, True):
-            with self.subTest(busy=busy):
-                workers = []
-                if busy:
-                    page = self.open_log("busy.log")
-                    with capture_analysis(workers):
-                        page.analyze()
-                try:
-                    for index, profile in enumerate(profiles):
-                        menu = self.show_menu()
-                        action = self.profile_action(profile)
-                        self.assertFalse(action.isEnabled())
-                        bounds = menu.actionGeometry(action)
-                        QTest.mouseMove(menu, QPoint(3, 3))
-                        QTest.mouseMove(menu, bounds.center())
-                        button = self.controller._row_options.button
-                        self.assertTrue(button.isVisible())
-                        with patch.object(self.controller, "delete") as delete:
-                            self.use_profile_options(
-                                lambda: QTest.mouseClick(button, Qt.MouseButton.LeftButton) if index == 0 else
-                                QTest.mouseClick(menu, Qt.MouseButton.RightButton, pos=bounds.center()),
-                                "Delete…",
-                            )
-                            delete.assert_called_once_with(profile)
-                        self.assertFalse(menu.isVisible())
-                    if busy:
-                        self.assertIsNone(page.applied_profile)
-                finally:
-                    for worker in workers:
-                        worker.run()
-                    if busy:
-                        wait_until(lambda: not page.session.is_busy)
+        workers = []
+        page = self.open_log("busy.log")
+        with capture_analysis(workers):
+            page.analyze()
+        try:
+            for index, profile in enumerate(profiles):
+                menu = self.show_menu()
+                action = self.profile_action(profile)
+                self.assertFalse(action.isEnabled())
+                bounds = menu.actionGeometry(action)
+                QTest.mouseMove(menu, QPoint(3, 3))
+                QTest.mouseMove(menu, bounds.center())
+                button = self.controller._row_options.button
+                self.assertTrue(button.isVisible())
+                with patch.object(self.controller, "delete") as delete:
+                    self.use_profile_options(
+                        lambda: QTest.mouseClick(button, Qt.MouseButton.LeftButton) if index == 0 else
+                        QTest.mouseClick(menu, Qt.MouseButton.RightButton, pos=bounds.center()),
+                        "Delete…",
+                    )
+                    delete.assert_called_once_with(profile)
+                self.assertFalse(menu.isVisible())
+            self.assertIsNone(page.applied_profile)
+        finally:
+            for worker in workers:
+                worker.run()
+            wait_until(lambda: not page.session.is_busy)
 
     def test_save_uses_current_controls_and_rejects_duplicate_names_without_replacing_files(self):
         other = self.open_log("other.log")

@@ -137,6 +137,8 @@ class _ProfileRowOptions(QObject):
         """)
 
     def set_actions(self, actions) -> None:
+        if actions is self.actions:
+            return
         self.show_for(None)
         self.actions = actions
 
@@ -312,7 +314,6 @@ class ProfileMenuController(QObject):
             action.setCheckable(True)
             action.triggered.connect(lambda _checked=False, saved=profile: self.apply(saved))
             self._profile_actions.append(action)
-        self._row_options.set_actions(self._profile_actions)
         if not self._profiles:
             self.menu.addAction(
                 "No saved profiles" if self._folder_available else "Profiles unavailable"
@@ -361,7 +362,9 @@ class ProfileMenuController(QObject):
 
     def update_state(self) -> None:
         page = self.current_page()
-        available = page is not None and not page._disposed and not page.session.is_busy
+        has_page = page is not None and not page._disposed
+        self._row_options.set_actions(self._profile_actions if has_page else [])
+        available = has_page and not page.session.is_busy
         self._save_action.setEnabled(available and self._folder_available)
         for action in self._profile_actions:
             action.setEnabled(available)
