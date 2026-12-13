@@ -21,15 +21,13 @@ from .widgets.menu_style import CONTEXT_MENU_STYLE_SHEET
 from .widgets.row_menu_button import RowMenuButton
 
 
-_PRESET_TAG = "(preset)"
 _PRESET_IDS = frozenset(profile.profile_id for profile in BUILTIN_PROFILES)
-_PROFILE_TEXT_LEFT = 30
-_TAG_GAP = 4
 
 
 class _ProfileMenuSymbols(QWidget):
-    def __init__(self, menu: QMenu) -> None:
+    def __init__(self, menu: QMenu, *, check_inset: int = 22) -> None:
         super().__init__(menu)
+        self._check_inset = check_inset
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         menu.installEventFilter(self)
 
@@ -40,9 +38,8 @@ class _ProfileMenuSymbols(QWidget):
             self.update()
         return False
 
-    @staticmethod
-    def check_rect(bounds) -> QRectF:
-        return QRectF(bounds.right() - 52, bounds.center().y() - 6.5, 14, 14)
+    def check_rect(self, bounds) -> QRectF:
+        return QRectF(bounds.right() - self._check_inset, bounds.center().y() - 6.5, 14, 14)
 
     def paintEvent(self, event) -> None:  # noqa: N802
         menu = self.parentWidget()
@@ -54,7 +51,7 @@ class _ProfileMenuSymbols(QWidget):
             if not symbol or not action.isVisible():
                 continue
             bounds = menu.actionGeometry(action)
-            muted_profile = symbol == "profile" and action is not menu.activeAction()
+            muted_profile = symbol == "profile" and action.isCheckable() and action is not menu.activeAction()
             color = THEME_COLORS["ui_disabled_text" if not action.isEnabled() or muted_profile else
                                  "ui_accent" if action.isChecked() else "ui_muted"]
             painter.setPen(QPen(QColor(color), 1.2, Qt.PenStyle.SolidLine,
@@ -65,15 +62,6 @@ class _ProfileMenuSymbols(QWidget):
             painter.translate(bounds.left() + 8, bounds.center().y() - 6.5)
             _paint_profile_symbol(painter, symbol)
             painter.restore()
-            if action.property("profilePreset"):
-                painter.save()
-                color = QColor(THEME_COLORS["ui_muted"])
-                color.setAlpha(170)
-                painter.setPen(color)
-                width = menu.fontMetrics().horizontalAdvance(action.property("profileName"))
-                tag = bounds.adjusted(_PROFILE_TEXT_LEFT + width + _TAG_GAP, 0, 0, 0)
-                painter.drawText(tag, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, _PRESET_TAG)
-                painter.restore()
             if symbol == "profile" and action.isChecked():
                 painter.save()
                 pen = painter.pen()
@@ -147,16 +135,6 @@ class _ProfileRowOptions(QObject):
         self._layout_timer.timeout.connect(self._refresh)
         menu.installEventFilter(self)
         menu.hovered.connect(self.show_for)
-        # Leave room for the painted tag, checkmark and options button.
-        metrics = menu.fontMetrics()
-        width = max(metrics.horizontalAdvance(p.name) for p in BUILTIN_PROFILES)
-        width += _TAG_GAP + metrics.horizontalAdvance(_PRESET_TAG)
-        menu.setStyleSheet(f"""
-            QMenu#profilesMenu::item {{
-                min-width: {width}px; padding-left: {_PROFILE_TEXT_LEFT}px; padding-right: 62px;
-            }}
-            QMenu#profilesMenu::indicator {{ width: 0; height: 0; }}
-        """)
 
     def set_actions(self, actions) -> None:
         if actions is self.actions:
@@ -198,7 +176,7 @@ class _ProfileRowOptions(QObject):
             event.button() == Qt.MouseButton.RightButton
         ):
             if kind == QEvent.Type.MouseButtonRelease:
-                action = self._action if watched is self.button else self.menu.actionAt(event.position().toPoint())
+                action = self._action if watched is self.button else watched.actionAt(event.position().toPoint())
                 if action in self.actions:
                     self.show_for(action)
                     self.requested.emit(action, event.globalPosition().toPoint())
@@ -291,9 +269,23 @@ class ProfileMenuController(QObject):
         self._profiles: tuple[Profile, ...] = ()
         self._load_errors = ""
         self._folder_available = True
-        self._symbols = _ProfileMenuSymbols(menu)
+        # Only saved profiles need room for the options button beside the checkmark.
+        menu.setStyleSheet("""
+            QMenu#profilesMenu::item { padding-left: 30px; padding-right: 62px; }
+            QMenu#profilePresetsMenu::item { padding-left: 30px; padding-right: 30px; }
+            QMenu::indicator { width: 0; height: 0; }
+        """)
+        self._symbols = _ProfileMenuSymbols(menu, check_inset=52)
         self._row_options = _ProfileRowOptions(menu)
         self._row_options.requested.connect(self._show_profile_options)
+        self._presets_menu = TitleMenu("Presets", menu)
+        self._presets_menu.setObjectName("profilePresetsMenu")
+        self._presets_menu.menuAction().setProperty("profileSymbol", "profile")
+        # Consume right-clicks here too, so Qt cannot apply a preset on release.
+        self._presets_menu.installEventFilter(self._row_options)
+        _ProfileMenuSymbols(self._presets_menu)
+        for profile in BUILTIN_PROFILES:
+            self._add_profile_action(self._presets_menu, profile)
         self._rebuild_menu()
         self.menu.aboutToShow.connect(self.refresh)
 
@@ -319,12 +311,11 @@ class ProfileMenuController(QObject):
                 page.sync_saved_profile(saved.get(page.applied_profile.profile_id))
         self._rebuild_menu()
 
-    def _add_profile_action(self, profile: Profile, *, preset: bool = False) -> QAction:
-        action = self.menu.addAction(profile.name.replace("&", "&&"))
+    def _add_profile_action(self, menu: QMenu, profile: Profile) -> QAction:
+        action = menu.addAction(profile.name.replace("&", "&&"))
         action.setData(profile.profile_id)
         action.setProperty("profileName", profile.name)
         action.setProperty("profileSymbol", "profile")
-        action.setProperty("profilePreset", preset)
         action.setCheckable(True)
         action.triggered.connect(lambda _checked=False: self.apply(profile))
         return action
@@ -336,14 +327,14 @@ class ProfileMenuController(QObject):
         self._save_action.setProperty("profileSymbol", "save")
         self._save_action.triggered.connect(self.save_new)
         self.menu.addSeparator()
-        self._profile_actions = [self._add_profile_action(profile) for profile in self._profiles]
+        self._profile_actions = [self._add_profile_action(self.menu, profile) for profile in self._profiles]
         if not self._folder_available:
             self.menu.addAction("Saved profiles unavailable").setEnabled(False)
         if self._load_errors:
             self.menu.addAction("Show load errors…").triggered.connect(self.show_load_errors)
         if self._profiles or self._load_errors:
             self.menu.addSeparator()
-        self._preset_actions = [self._add_profile_action(profile, preset=True) for profile in BUILTIN_PROFILES]
+        self.menu.addMenu(self._presets_menu)
         self.menu.addSeparator()
         folder = self.menu.addAction("Open profiles folder")
         folder.setProperty("profileSymbol", "folder")
@@ -390,7 +381,8 @@ class ProfileMenuController(QObject):
         self._row_options.set_actions(self._profile_actions if has_page else [])
         available = has_page and not page.session.is_busy
         self._save_action.setEnabled(available and self._folder_available)
-        for action in (*self._profile_actions, *self._preset_actions):
+        self._presets_menu.setEnabled(available)
+        for action in (*self._profile_actions, *self._presets_menu.actions()):
             action.setEnabled(available)
             selected = (page is not None and page.applied_profile is not None
                         and page.applied_profile.profile_id == action.data())

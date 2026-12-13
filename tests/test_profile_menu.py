@@ -59,6 +59,9 @@ class ProfileMenuTests(unittest.TestCase):
     def menu_action(self, text):
         return next(action for action in self.controller.menu.actions() if action.text() == text)
 
+    def preset_action(self, text):
+        return next(action for action in self.menu_action("Presets").menu().actions() if action.text() == text)
+
     def answer(self, action, choice):
         dialogs = []
 
@@ -267,11 +270,13 @@ class ProfileMenuTests(unittest.TestCase):
     def test_menu_empty_state_tab_selection_and_reopening_discover_saved_profiles(self):
         self.controller.menu.aboutToShow.emit()
         self.assertEqual([action.text() for action in self.controller.menu.actions()],
-                         ["Save as new profile…", "", "Service failures / recovery",
-                          "Crashes / startup failures", "HTTP errors", "Database issues",
-                          "Failures with request IDs", "File errors with paths", "", "Open profiles folder"])
+                         ["Save as new profile…", "", "Presets", "", "Open profiles folder"])
+        presets = self.menu_action("Presets")
+        self.assertEqual([action.text() for action in presets.menu().actions()],
+                         ["Service failures / recovery", "Crashes / startup failures", "HTTP errors",
+                          "Database issues", "Failures with request IDs", "File errors with paths"])
         self.assertFalse(self.menu_action("Save as new profile…").isEnabled())
-        self.assertFalse(self.menu_action("Service failures / recovery").isEnabled())
+        self.assertFalse(presets.isEnabled())
         self.assertTrue(self.menu_action("Open profiles folder").isEnabled())
         self.assertFalse(self.controller.store.directory.exists())
         alpha = Profile("Alpha & beta", FilterSnapshot(context=9))
@@ -306,6 +311,29 @@ class ProfileMenuTests(unittest.TestCase):
         finally:
             retire_window(reopened)
 
+    def test_presets_submenu_keeps_same_named_saved_profile_separate(self):
+        saved = Profile("HTTP errors", FilterSnapshot(context=9))
+        self.controller.store.save(saved)
+        page = self.open_log("active.log")
+        self.controller.apply(saved)
+        menu = self.show_menu()
+        self.addCleanup(menu.close)
+        presets = self.menu_action("Presets")
+        menu.setActiveAction(presets)
+        QTest.keyClick(menu, Qt.Key.Key_Right)
+        submenu = presets.menu()
+        wait_until(submenu.isVisible)
+        preset = self.preset_action(saved.name)
+        QTest.mouseClick(submenu, Qt.MouseButton.RightButton, pos=submenu.actionGeometry(preset).center())
+        self.assertEqual(page.applied_profile, saved)
+        self.assertFalse(self.controller._row_options.button.isVisible())
+        submenu.setActiveAction(preset)
+        QTest.keyClick(submenu, Qt.Key.Key_Return)
+        self.assertEqual(page.applied_profile.profile_id, preset.data())
+        self.controller.refresh()
+        self.assertTrue(self.preset_action(saved.name).isChecked())
+        self.assertFalse(self.profile_action(saved).isChecked())
+
     def test_service_preset_analyzes_failures_and_recovery_without_user_profiles(self):
         page = self.open_log("service.log", (
             "09:00:04  WARN  Connection refused by inventory\n"
@@ -319,7 +347,7 @@ class ProfileMenuTests(unittest.TestCase):
         name = "Service failures / recovery"
         with patch.object(self.controller.store, "load_all", side_effect=ProfileError("unavailable")):
             self.controller.refresh()
-            self.menu_action(name).trigger()
+            self.preset_action(name).trigger()
         self.warning.assert_not_called()
         config = page.build_config()
         self.assertEqual(config.enabled_patterns, (
@@ -334,13 +362,13 @@ class ProfileMenuTests(unittest.TestCase):
                           for line in excerpt.lines if line.is_match], [1, 2, 3, 4])
         self.controller.refresh()
         self.assertTrue(page.profile_available)
-        self.assertTrue(self.menu_action(name).isChecked())
+        self.assertTrue(self.preset_action(name).isChecked())
         self.assertFalse(self.controller.store.directory.exists())
         page.filter_panel._context_spin.setValue(4)
-        self.assertFalse(self.menu_action(name).isChecked())
+        self.assertFalse(self.preset_action(name).isChecked())
         self.controller._save_named(page, page.filter_panel.capture_snapshot(), "My services")
         self.controller.refresh()
-        self.menu_action(name).trigger()
+        self.preset_action(name).trigger()
         self.assertEqual(page.build_config().context, 5)
         self.assertEqual(self.controller.store.load_all().profiles[0].filters.context, 4)
 
@@ -356,8 +384,8 @@ class ProfileMenuTests(unittest.TestCase):
             "Segmentation fault (core dumped)\n"
         ))
         self.controller.refresh()
-        self.menu_action("Service failures / recovery").trigger()
-        self.menu_action("Crashes / startup failures").trigger()
+        self.preset_action("Service failures / recovery").trigger()
+        self.preset_action("Crashes / startup failures").trigger()
         config = page.build_config()
         self.assertEqual(config.enabled_patterns, ("configuration_startup", "memory_resources", "crashes_hangs"))
         self.assertEqual((config.context, config.combined_view), (5, True))
@@ -386,7 +414,7 @@ class ProfileMenuTests(unittest.TestCase):
             'HTTP 502\n'
         ))
         self.controller.refresh()
-        self.menu_action("HTTP errors").trigger()
+        self.preset_action("HTTP errors").trigger()
         filters = page.filter_panel.capture_snapshot()
         self.assertEqual(filters.enabled_patterns, ("http_4xx", "http_5xx"))
         self.assertEqual((filters.context, filters.combined_view), (5, True))
@@ -415,7 +443,7 @@ class ProfileMenuTests(unittest.TestCase):
             "Authentication failed X-Request-ID: auth-19\n"
         ))
         self.controller.refresh()
-        self.menu_action("Failures with request IDs").trigger()
+        self.preset_action("Failures with request IDs").trigger()
         config = page.build_config()
         self.assertEqual(config.enabled_patterns, (
             "error_colon", "exception", "http_4xx", "http_5xx", "connection_failures",
@@ -439,7 +467,7 @@ class ProfileMenuTests(unittest.TestCase):
             "duration: 999.999 ms  statement: SELECT 1\n"
         ))
         self.controller.refresh()
-        self.menu_action("Database issues").trigger()
+        self.preset_action("Database issues").trigger()
         config = page.build_config()
         self.assertEqual((config.context, config.combined_view), (5, False))
         self.analyze(page)
@@ -464,7 +492,7 @@ class ProfileMenuTests(unittest.TestCase):
             "FileNotFoundError: 'settings.ini'\n"
         ))
         self.controller.refresh()
-        self.menu_action("File errors with paths").trigger()
+        self.preset_action("File errors with paths").trigger()
         config = page.build_config()
         self.assertEqual(config.enabled_patterns, ("files_storage",))
         self.assertEqual((config.context, config.combined_view), (5, True))
@@ -502,7 +530,7 @@ class ProfileMenuTests(unittest.TestCase):
         self.assertTrue(button.isVisible())
         QTest.mouseMove(menu.windowHandle(), second_bounds.center())
         self.assertTrue(second_bounds.contains(button.geometry()))
-        preset = self.menu_action("Service failures / recovery")
+        preset = self.menu_action("Presets")
         QTest.mouseMove(menu.windowHandle(), menu.actionGeometry(preset).center())
         self.assertFalse(button.isVisible())
         with patch("logreader.ui.profile_menu.TitleMenu.exec", return_value=None) as options:
@@ -658,6 +686,7 @@ class ProfileMenuTests(unittest.TestCase):
         with capture_analysis(workers):
             page.analyze()
         self.assertFalse(self.menu_action("Save as new profile…").isEnabled())
+        self.assertFalse(self.menu_action("Presets").isEnabled())
         self.assertFalse(self.profile_action(profile).isEnabled())
         with patch.object(ProfileNameDialog, "exec") as dialog:
             self.controller.save_new()
@@ -666,6 +695,7 @@ class ProfileMenuTests(unittest.TestCase):
         self.assertEqual(page.filter_panel.capture_snapshot(), before)
         self.assertIsNone(page.applied_profile)
         other = self.open_log("idle.log")
+        self.assertTrue(self.menu_action("Presets").isEnabled())
         self.assertTrue(self.profile_action(profile).isEnabled())
         self.profile_action(profile).trigger()
         self.assertEqual(other.applied_profile, profile)
