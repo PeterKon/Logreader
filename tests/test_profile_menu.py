@@ -266,8 +266,8 @@ class ProfileMenuTests(unittest.TestCase):
     def test_menu_empty_state_tab_selection_and_reopening_discover_saved_profiles(self):
         self.controller.menu.aboutToShow.emit()
         self.assertEqual([action.text() for action in self.controller.menu.actions()],
-                         ["Save as new profile…", "", "Service failures / recovery", "",
-                          "Open profiles folder"])
+                         ["Save as new profile…", "", "Service failures / recovery",
+                          "Crashes / startup failures", "", "Open profiles folder"])
         self.assertFalse(self.menu_action("Save as new profile…").isEnabled())
         self.assertFalse(self.menu_action("Service failures / recovery").isEnabled())
         self.assertTrue(self.menu_action("Open profiles folder").isEnabled())
@@ -341,6 +341,32 @@ class ProfileMenuTests(unittest.TestCase):
         self.menu_action(name).trigger()
         self.assertEqual(page.build_config().context, 5)
         self.assertEqual(self.controller.store.load_all().profiles[0].filters.context, 4)
+
+    def test_crash_preset_replaces_service_rules_and_highlights_causes_in_context(self):
+        page = self.open_log("startup.log", (
+            "Retry succeeded\n"
+            "Application failed to start\n"
+            "  Caused by: java.lang.IllegalStateException: missing value\n"
+            "Traceback (most recent call last):\n"
+            "traceback (most recent call last):\n"
+            "12:01:15 CRITICAL Worker stopped\n"
+            "Out of memory: Killed process 42 (worker)\n"
+            "Segmentation fault (core dumped)\n"
+        ))
+        self.controller.refresh()
+        self.menu_action("Service failures / recovery").trigger()
+        self.menu_action("Crashes / startup failures").trigger()
+        config = page.build_config()
+        self.assertEqual(config.enabled_patterns, ("configuration_startup", "memory_resources", "crashes_hangs"))
+        self.assertEqual((config.context, config.combined_view), (5, True))
+        self.assertEqual(config.custom_pattern_names, ("Python traceback",))
+        self.assertEqual(config.regex_pattern_names, ("Exception cause", "Severe log levels"))
+        self.assertEqual(config.custom_pattern_match_case, (True,))
+        self.assertEqual(config.regex_pattern_match_case, (True, True))
+        self.analyze(page)
+        result = page.session.analysis.category("combined")
+        self.assertEqual([line.number for excerpt in result.excerpts for line in excerpt.lines if line.is_match],
+                         [2, 3, 4, 6, 7, 8])
 
     def test_profile_row_options_support_hover_right_click_and_keyboard_without_applying(self):
         first = Profile("First", FilterSnapshot(context=8))

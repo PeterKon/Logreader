@@ -29,6 +29,26 @@ _SUCCESSFUL_RETRY = (
     r""")\b(?!\s+(?:count|rate|ratio|metrics?)\b|["']?\s*[:=?]\s*["']?(?:false|0|no)\b)"""
 )
 
+# A standalone cause can be free text. In a prefixed message or after a .NET
+# inner-exception arrow, require an exception type to avoid matching prose.
+_EXCEPTION_CAUSE = (
+    r"(?:^|(?<=[|\]]))\s*Caused by:\s+\S+"
+    r"|(?:\bCaused by:|--->)\s+(?:[\w$+]+\.)*[\w$+]*(?:Exception|Error|Throwable)\b"
+)
+
+# Match level columns and structured fields without treating arbitrary mentions
+# of FATAL or CRITICAL in a message as the severity of that entry.
+_LEVEL_KEY = r"(?i:log\.level|level(?:name)?|lvl|severity(?:_?text)?)"
+_SEVERE_LOG_LEVELS = (
+    r"(?:^\s*|(?<=[\[<(|\]])\s*|(?<=\s-)\s+"
+    r"|(?:(?<=:\d\d)|(?<=\d{3})|(?<=\dZ)|(?<=\bUTC))\s+"
+    r"|(?<=:)\s*(?=(?:FATAL|CRITICAL):)"
+    rf"""|(?:^|["']){_LEVEL_KEY}["']?\s*[:=]\s*["']?"""
+    rf"""|(?<![\w.-])(?<!(?i:\blog)\s){_LEVEL_KEY}\s*=\s*["']?)"""
+    r"""(?:FATAL|CRITICAL)(?:["']|(?=$|[\s:|\])>]))"""
+    r"(?!\s+(?i:section|path|count|threshold)\b|(?:\s+errors?)?\s*[:=]\s*0\b)"
+)
+
 BUILTIN_PROFILES = (
     Profile(
         "Service failures / recovery",
@@ -38,6 +58,21 @@ BUILTIN_PROFILES = (
             regex_patterns=(
                 PatternSnapshot(_RETRY_PROGRESS, name="Retry progress"),
                 PatternSnapshot(_SUCCESSFUL_RETRY, name="Successful retry"),
+            ),
+            context=5,
+            combined_view=True,
+        ),
+    ),
+    Profile(
+        "Crashes / startup failures",
+        FilterSnapshot(
+            enabled_patterns=("configuration_startup", "crashes_hangs", "memory_resources"),
+            custom_patterns=(
+                PatternSnapshot("Traceback (most recent call last):", name="Python traceback", match_case=True),
+            ),
+            regex_patterns=(
+                PatternSnapshot(_EXCEPTION_CAUSE, name="Exception cause", match_case=True),
+                PatternSnapshot(_SEVERE_LOG_LEVELS, name="Severe log levels", match_case=True),
             ),
             context=5,
             combined_view=True,

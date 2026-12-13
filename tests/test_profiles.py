@@ -15,13 +15,17 @@ from logreader.profiles import Profile, ProfileError, ProfileStore, profile_dire
 from pattern_helpers import PatternAssertions
 
 
+def profile_regexes(name):
+    profile = next(p for p in BUILTIN_PROFILES if p.name == name)
+    return {
+        rule.name: SearchPattern(rule.name, rule.text, is_regex=True, case_sensitive=rule.match_case)
+        for rule in profile.filters.regex_patterns
+    }
+
+
 class ServiceRecoveryTests(PatternAssertions, unittest.TestCase):
     def setUp(self):
-        profile = next(p for p in BUILTIN_PROFILES if p.name == "Service failures / recovery")
-        self.rules = {
-            rule.name: SearchPattern(rule.name, rule.text, is_regex=True, case_sensitive=rule.match_case)
-            for rule in profile.filters.regex_patterns
-        }
+        self.rules = profile_regexes("Service failures / recovery")
 
     def test_progress_requires_a_retry_attempt_or_delay(self):
         self.patterns = (self.rules["Retry progress"],)
@@ -47,6 +51,42 @@ class ServiceRecoveryTests(PatternAssertions, unittest.TestCase):
             "no retry succeeded", "0 retry succeeded", "if the retry succeeded", "retry failed",
             "retry was unsuccessful", "retry did not succeed", "retry success rate=0.8",
             "retry succeeded=false", '{"retry successful":false}', "request failed after 2 retries",
+        ), False)
+
+
+class CrashStartupTests(PatternAssertions, unittest.TestCase):
+    def setUp(self):
+        self.rules = profile_regexes("Crashes / startup failures")
+
+    def test_exception_causes_require_content_and_a_recognizable_marker(self):
+        self.patterns = (self.rules["Exception cause"],)
+        self.assert_lines_match((
+            "Caused by: java.io.IOException: broken pipe", "\tCaused by: Connection refused",
+            "app-1 | Caused by: missing settings", "[ERROR] Caused by: invalid address",
+            "12:34:56 ERROR worker - Caused by: com.example.Outer$InnerException: bad port",
+            "   ---> System.InvalidOperationException: invalid state",
+        ), True)
+        self.assert_lines_match((
+            "Caused by:  ", "caused by: java.io.IOException", "Caused By: bad input",
+            "This was Caused by: an old setting", "at com.example.App.run(App.java:22)",
+            "input ---> output", "IOException: permission denied",
+        ), False)
+
+    def test_severe_levels_require_uppercase_values_in_log_positions(self):
+        self.patterns = (self.rules["Severe log levels"],)
+        self.assert_lines_match((
+            "FATAL", "CRITICAL:root:stopping", "[FATAL] Server stopped", "worker | CRITICAL | abort",
+            "2026-04-21T09:00:00.123Z FATAL Startup aborted", "12:12:34 [main] CRITICAL stop",
+            "2026-10-01 00:00:00 UTC CRITICAL exiting", "12:12:34,120 FATAL abort",
+            "worker[42]: FATAL: cannot continue", "ts=123 level=FATAL", 'severityText="CRITICAL"',
+            '{"log.level": "FATAL", "message": "exit"}', '{"levelname":"CRITICAL"}',
+        ), True)
+        self.assert_lines_match((
+            "nonfatal", "non-FATAL", "critical section", "CRITICAL SECTION acquired", "FATAL_ERROR",
+            "[Fatal] stopping", "level=critical", '{"level":"Critical"}', "FATAL errors=0",
+            "min_level=FATAL", "INFO configuring log level: FATAL", "No CRITICAL events",
+            '{"threshold":"CRITICAL"}', 'supported_levels=["WARN","FATAL","CRITICAL"]',
+            "enabled_levels=[FATAL,INFO]", "INFO 10 FATAL errors", "initial log level=FATAL",
         ), False)
 
 
