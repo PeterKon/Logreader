@@ -1,7 +1,23 @@
+# Local development
 /.local/
+.venv/
+
+# Python
 *.egg-info/
 __pycache__/
 *.py[cod]
 *$py.class
 *.so
+
+# Logreader
 *.lrprof
+*.lrsess
+*.log
+
+# Editors
+.idea/
+.vscode/
+
+# Windows
+Thumbs.db
+Desktop.ini
