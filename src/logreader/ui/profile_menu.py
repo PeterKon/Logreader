@@ -86,6 +86,12 @@ def _paint_profile_symbol(painter: QPainter, symbol: str) -> None:
         painter.drawPath(SAVE_PATH)
     elif symbol == "profile":
         painter.drawPath(PROFILE_PATH)
+    elif symbol == "presets":
+        stroke((1, 2.3), (7.15, 2.3))
+        stroke((10.05, 2.3), (13, 2.3))
+        painter.drawEllipse(QPointF(8.6, 2.3), 1.45, 1.45)
+        stroke((1, 6), (7, 9), (13, 6))
+        stroke((1, 9.5), (7, 12.5), (13, 9.5))
     elif symbol == "folder":
         painter.drawPath(FOLDER_PATH)
     elif symbol == "overwrite":
@@ -280,7 +286,7 @@ class ProfileMenuController(QObject):
         self._row_options.requested.connect(self._show_profile_options)
         self._presets_menu = TitleMenu("Presets", menu)
         self._presets_menu.setObjectName("profilePresetsMenu")
-        self._presets_menu.menuAction().setProperty("profileSymbol", "profile")
+        self._presets_menu.menuAction().setProperty("profileSymbol", "presets")
         # Consume right-clicks here too, so Qt cannot apply a preset on release.
         self._presets_menu.installEventFilter(self._row_options)
         _ProfileMenuSymbols(self._presets_menu)
