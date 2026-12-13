@@ -276,10 +276,10 @@ class ProfileMenuController(QObject):
         self._profiles: tuple[Profile, ...] = ()
         self._load_errors = ""
         self._folder_available = True
-        # Only saved profiles need room for the options button beside the checkmark.
+        # Fill the 180px minimum even for short names (88px plus 30px and 62px of padding).
         menu.setStyleSheet("""
             QMenu#profilesMenu::item { padding-left: 30px; padding-right: 40px; }
-            QMenu#savedProfilesMenu::item { padding-left: 30px; padding-right: 62px; }
+            QMenu#savedProfilesMenu::item { min-width: 88px; padding-left: 30px; padding-right: 62px; }
             QMenu#profilePresetsMenu::item { padding-left: 30px; padding-right: 30px; }
             QMenu::indicator { width: 0; height: 0; }
         """)

@@ -544,7 +544,7 @@ class ProfileMenuTests(unittest.TestCase):
         self.assertTrue(button.isVisible())
         self.assertEqual(button.text(), "⋯")
         self.assertTrue(first_bounds.contains(button.geometry()))
-        self.assertEqual(button.geometry().right(), first_bounds.right())
+        self.assertEqual(button.geometry().right(), menu.width() - 2)
         self.assertEqual(button.height(), first_bounds.height())
         for point in (button.rect().bottomLeft(), button.rect().topRight()):
             self.use_profile_options(lambda: QTest.mouseClick(button, Qt.MouseButton.LeftButton, pos=point))
