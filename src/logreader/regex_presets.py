@@ -64,15 +64,17 @@ def _path_expression(build_path: Callable[[str], str], invalid: str, start: str)
     return "(?:" + "|".join(forms) + ")"
 
 
+WINDOWS_PATH_PATTERN = _path_expression(_windows_path, r'\\/:*?"<>|\x00-\x1f', r"(?<![^\s=:(\[{,;])")
+UNIX_PATH_PATTERN = _path_expression(_unix_path, r"/\x00-\x1f", r"(?<![^\s=(\[{,;])")
+
 REGEX_PRESETS = (
     ("Email addresses", r"[\w.!#$%&'*+/=?^`{|}~-]+@[\w-]+(?:\.[\w-]+)+"),
     ("IPv4 addresses", rf"(?<![\w.]){_IPV4}(?!\w|\.\w)"),
     ("IPv6 addresses", _ipv6_expression()),
     ("URLs", rf"(?<![\w@+.-])(?i:[a-z][a-z0-9+.-]*://|www\.){_URL_BODY}*{_URL_END}"),
     ("UUIDs", rf"(?<![\w-]){_UUID}(?![\w-])"),
-    ("Windows paths", _path_expression(_windows_path, r'\\/:*?"<>|\x00-\x1f',
-                                       r"(?<![^\s=:(\[{,;])")),
-    ("Unix paths", _path_expression(_unix_path, r"/\x00-\x1f", r"(?<![^\s=(\[{,;])")),
+    ("Windows paths", WINDOWS_PATH_PATTERN),
+    ("Unix paths", UNIX_PATH_PATTERN),
     ("MAC addresses", r"(?<![\w.:-])(?i:(?:[0-9a-f]{2}:){5}[0-9a-f]{2}|"
                       r"(?:[0-9a-f]{2}-){5}[0-9a-f]{2}|(?:[0-9a-f]{4}\.){2}[0-9a-f]{4})"
                       r"(?![\w:-]|\.\w)"),

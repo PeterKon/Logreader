@@ -4,6 +4,7 @@ from .config import DATABASE_PATTERN_KEYS
 from .filter_snapshot import FilterSnapshot, PatternSnapshot
 from .network_matchers import HTTP_METHOD_PATTERN
 from .profiles import Profile
+from .regex_presets import UNIX_PATH_PATTERN, WINDOWS_PATH_PATTERN
 
 
 _RETRY_TOTAL = r"(?:\s+of\s+|\s*/\s*)[1-9][0-9]*"
@@ -158,6 +159,18 @@ BUILTIN_PROFILES = (
             ),
             context=2,
             combined_view=False,
+        ),
+    ),
+    Profile(
+        "File errors with paths",
+        FilterSnapshot(
+            enabled_patterns=("files_storage",),
+            regex_patterns=(
+                PatternSnapshot(WINDOWS_PATH_PATTERN, exclusive=True),
+                PatternSnapshot(UNIX_PATH_PATTERN, exclusive=True),
+            ),
+            context=1,
+            combined_view=True,
         ),
     ),
 )

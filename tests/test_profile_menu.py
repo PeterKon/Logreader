@@ -15,6 +15,7 @@ from qt_helpers import capture_analysis, qt_application, retire_window, trigger_
 from logreader.appearance import default_appearance_path
 from logreader.filter_snapshot import FilterSnapshot, PatternSnapshot
 from logreader.profiles import Profile, ProfileError, default_profile_path
+from logreader.regex_presets import REGEX_PRESET_NAMES
 from logreader.sessions import SessionStore
 from logreader.ui.dialogs import CompactDialog
 from logreader.ui.profile_menu import ProfileDeletionDialog, ProfileNameDialog, ProfileOverwriteDialog
@@ -268,7 +269,7 @@ class ProfileMenuTests(unittest.TestCase):
         self.assertEqual([action.text() for action in self.controller.menu.actions()],
                          ["Save as new profile…", "", "Service failures / recovery",
                           "Crashes / startup failures", "HTTP errors", "Failures with request IDs",
-                          "Database issues", "", "Open profiles folder"])
+                          "Database issues", "File errors with paths", "", "Open profiles folder"])
         self.assertFalse(self.menu_action("Save as new profile…").isEnabled())
         self.assertFalse(self.menu_action("Service failures / recovery").isEnabled())
         self.assertTrue(self.menu_action("Open profiles folder").isEnabled())
@@ -452,6 +453,28 @@ class ProfileMenuTests(unittest.TestCase):
             "database_transactions": [3],
             "regex_1": [4],
         })
+
+    def test_file_errors_preset_requires_a_windows_or_unix_path_on_the_error_line(self):
+        page = self.open_log("files.log", (
+            "Opened 'C:\\Exports\\report.csv' successfully\n"
+            "[WinError 5] Access is denied: 'C:\\Exports\\invoice.csv'\n"
+            "No space left on device\n"
+            "EACCES: permission denied, open '/etc/app.conf'\n"
+            "Loaded configuration from /etc/app.conf\n"
+            "FileNotFoundError: 'settings.ini'\n"
+        ))
+        self.controller.refresh()
+        self.menu_action("File errors with paths").trigger()
+        config = page.build_config()
+        self.assertEqual(config.enabled_patterns, ("files_storage",))
+        self.assertEqual((config.context, config.combined_view), (1, True))
+        self.assertEqual([REGEX_PRESET_NAMES[pattern] for pattern in config.regex_patterns],
+                         ["Windows paths", "Unix paths"])
+        self.assertEqual(config.regex_pattern_exclusive, (True, True))
+        self.analyze(page)
+        result = page.session.analysis.category("combined")
+        self.assertEqual([line.number for excerpt in result.excerpts for line in excerpt.lines if line.is_match],
+                         [2, 4])
 
     def test_profile_row_options_support_hover_right_click_and_keyboard_without_applying(self):
         first = Profile("First", FilterSnapshot(context=8))
