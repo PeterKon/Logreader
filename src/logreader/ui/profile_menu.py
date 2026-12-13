@@ -263,10 +263,11 @@ class ProfileMenuController(QObject):
         self._profiles: tuple[Profile, ...] = ()
         self._load_errors = ""
         self._folder_available = True
-        # Fill the 180px minimum even for short names (88px plus 30px and 62px of padding).
+        # Only checkable profile rows need space for the icon and options button.
         menu.setStyleSheet("""
             QMenu#profilesMenu::item { padding-left: 30px; padding-right: 40px; }
-            QMenu#savedProfilesMenu::item { min-width: 88px; padding-left: 30px; padding-right: 62px; }
+            QMenu#savedProfilesMenu::item { min-width: 160px; }
+            QMenu#savedProfilesMenu::item:non-exclusive { min-width: 88px; padding-left: 30px; padding-right: 62px; }
             QMenu#profilePresetsMenu::item { padding-left: 30px; padding-right: 30px; }
             QMenu::indicator { width: 0; height: 0; }
         """)
@@ -332,6 +333,8 @@ class ProfileMenuController(QObject):
         self._saved_menu.clear()
         self._saved_menu.setTitle("Saved profiles" if self._folder_available else "Saved profiles unavailable")
         self._profile_actions = [self._add_profile_action(self._saved_menu, profile) for profile in self._profiles]
+        if self._folder_available and not self._profile_actions:
+            self._saved_menu.addAction("(empty)").setEnabled(False)
         self.menu.addMenu(self._saved_menu)
         self.menu.addMenu(self._presets_menu)
         self.menu.addSeparator()
@@ -382,11 +385,13 @@ class ProfileMenuController(QObject):
         self._row_options.set_actions(self._profile_actions if has_page else [])
         available = has_page and not page.session.is_busy
         self._save_action.setEnabled(available and self._folder_available)
-        self._saved_menu.setEnabled(has_page and bool(self._profiles))
+        self._saved_menu.setEnabled(has_page and self._folder_available)
         self._presets_menu.setEnabled(available)
         applied = page.applied_profile if has_page and not page.profile_modified else None
-        for submenu in (self._saved_menu, self._presets_menu):
-            actions = submenu.actions()
+        for submenu, actions in (
+            (self._saved_menu, self._profile_actions),
+            (self._presets_menu, self._presets_menu.actions()),
+        ):
             for action in actions:
                 action.setEnabled(available)
                 action.setChecked(applied is not None and applied.profile_id == action.data())
