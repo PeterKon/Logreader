@@ -136,6 +136,17 @@ BUILTIN_PROFILES = (
         ),
     ),
     Profile(
+        "Database issues",
+        FilterSnapshot(
+            enabled_patterns=DATABASE_PATTERN_KEYS,
+            regex_patterns=(
+                PatternSnapshot(_SLOW_SQL, name="SQL taking 1 second or more"),
+            ),
+            context=5,
+            combined_view=False,
+        ),
+    ),
+    Profile(
         "Failures with request IDs",
         FilterSnapshot(
             enabled_patterns=(
@@ -148,17 +159,6 @@ BUILTIN_PROFILES = (
             ),
             context=5,
             combined_view=True,
-        ),
-    ),
-    Profile(
-        "Database issues",
-        FilterSnapshot(
-            enabled_patterns=DATABASE_PATTERN_KEYS,
-            regex_patterns=(
-                PatternSnapshot(_SLOW_SQL, name="SQL taking 1 second or more"),
-            ),
-            context=5,
-            combined_view=False,
         ),
     ),
     Profile(

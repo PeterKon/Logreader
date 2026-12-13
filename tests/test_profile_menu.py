@@ -268,8 +268,8 @@ class ProfileMenuTests(unittest.TestCase):
         self.controller.menu.aboutToShow.emit()
         self.assertEqual([action.text() for action in self.controller.menu.actions()],
                          ["Save as new profile…", "", "Service failures / recovery",
-                          "Crashes / startup failures", "HTTP errors", "Failures with request IDs",
-                          "Database issues", "File errors with paths", "", "Open profiles folder"])
+                          "Crashes / startup failures", "HTTP errors", "Database issues",
+                          "Failures with request IDs", "File errors with paths", "", "Open profiles folder"])
         self.assertFalse(self.menu_action("Save as new profile…").isEnabled())
         self.assertFalse(self.menu_action("Service failures / recovery").isEnabled())
         self.assertTrue(self.menu_action("Open profiles folder").isEnabled())
