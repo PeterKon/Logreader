@@ -1,5 +1,6 @@
 """Read-only profiles bundled with Logreader."""
 
+from .config import DATABASE_PATTERN_KEYS
 from .filter_snapshot import FilterSnapshot, PatternSnapshot
 from .network_matchers import HTTP_METHOD_PATTERN
 from .profiles import Profile
@@ -84,6 +85,13 @@ _REQUEST_ID = (
     rf"[a-z0-9](?:[a-z0-9._:-]*[a-z0-9])?\1{_ID_END}"
 )
 
+# Highlight the duration only. The statement or execution marker distinguishes
+# SQL from parse and bind timings, even when the SQL starts on the next line.
+_SLOW_SQL = (
+    r"(?<![\w.-])duration:\s*0*[1-9][0-9]{3,}(?:\.[0-9]+)?\s*ms"
+    r"(?=\s+(?:statement|execute(?:\s+[^\s:]+)?):)"
+)
+
 BUILTIN_PROFILES = (
     Profile(
         "Service failures / recovery",
@@ -139,6 +147,17 @@ BUILTIN_PROFILES = (
             ),
             context=1,
             combined_view=True,
+        ),
+    ),
+    Profile(
+        "Database issues",
+        FilterSnapshot(
+            enabled_patterns=DATABASE_PATTERN_KEYS,
+            regex_patterns=(
+                PatternSnapshot(_SLOW_SQL, name="SQL taking 1 second or more"),
+            ),
+            context=2,
+            combined_view=False,
         ),
     ),
 )

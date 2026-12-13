@@ -123,6 +123,28 @@ class RequestIdTests(PatternAssertions, unittest.TestCase):
         ), False)
 
 
+class DatabaseIssuesTests(PatternAssertions, unittest.TestCase):
+    def test_slow_sql_requires_at_least_one_second_and_an_execution_marker(self):
+        self.patterns = (profile_regexes("Database issues")["SQL taking 1 second or more"],)
+        self.assert_lines_match((
+            "duration: 1000 ms  statement: SELECT 1",
+            "2026-10-01 09:00:00 UTC [123] LOG:  duration: 1645.311 ms  statement: UPDATE inventory",
+            "duration: 1000.000 ms  execute <unnamed>: SELECT * FROM orders WHERE id = $1",
+            "duration: 12345.6 ms  execute S_1: INSERT INTO orders VALUES ($1)",
+            "duration: 2100 ms  statement:",
+        ), True)
+        self.assert_lines_match((
+            "duration: 999.999 ms  statement: SELECT 1",
+            "duration: 0999.1000 ms  execute S_1: SELECT 1",
+            "duration: -1000 ms  statement: SELECT 1",
+            "duration: 1200 us  statement: SELECT 1",
+            "duration: 1200 ms  parse S_1: SELECT 1",
+            "duration: 1200 ms  bind <unnamed>: SELECT 1",
+            "duration: 1200 ms",
+            "request_duration: 1200 ms  statement: SELECT 1",
+        ), False)
+
+
 class ProfileStoreTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()

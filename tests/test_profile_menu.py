@@ -268,7 +268,7 @@ class ProfileMenuTests(unittest.TestCase):
         self.assertEqual([action.text() for action in self.controller.menu.actions()],
                          ["Save as new profile…", "", "Service failures / recovery",
                           "Crashes / startup failures", "HTTP errors", "Failures with request IDs",
-                          "", "Open profiles folder"])
+                          "Database issues", "", "Open profiles folder"])
         self.assertFalse(self.menu_action("Save as new profile…").isEnabled())
         self.assertFalse(self.menu_action("Service failures / recovery").isEnabled())
         self.assertTrue(self.menu_action("Open profiles folder").isEnabled())
@@ -428,6 +428,30 @@ class ProfileMenuTests(unittest.TestCase):
         self.assertEqual(result.match_count, 5)
         self.assertEqual([line.number for excerpt in result.excerpts for line in excerpt.lines if line.is_match],
                          [1, 4, 5, 6, 8])
+
+    def test_database_preset_separates_database_failures_and_slow_sql(self):
+        page = self.open_log("postgres.log", (
+            "Database connection pool exhausted\n"
+            "SQLSTATE[23505] duplicate key value violates unique constraint\n"
+            "SQLSTATE[40P01] deadlock detected\n"
+            "duration: 1645.311 ms  statement: UPDATE inventory SET quantity = 1\n"
+            "duration: 999.999 ms  statement: SELECT 1\n"
+        ))
+        self.controller.refresh()
+        self.menu_action("Database issues").trigger()
+        config = page.build_config()
+        self.assertEqual((config.context, config.combined_view), (2, False))
+        self.analyze(page)
+        matches = {
+            key: [line.number for excerpt in category.excerpts for line in excerpt.lines if line.is_match]
+            for key, category in page.session.analysis.categories.items()
+        }
+        self.assertEqual(matches, {
+            "database_connections": [1],
+            "database_queries": [2],
+            "database_transactions": [3],
+            "regex_1": [4],
+        })
 
     def test_profile_row_options_support_hover_right_click_and_keyboard_without_applying(self):
         first = Profile("First", FilterSnapshot(context=8))
