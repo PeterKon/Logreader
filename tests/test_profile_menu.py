@@ -220,14 +220,22 @@ class ProfileMenuTests(unittest.TestCase):
         self.assertEqual(default_profile_path().read_bytes(), saved_profile)
 
     def profile_action(self, profile):
-        return next(action for action in self.controller.menu.actions()
+        return next(action for action in self.menu_action("Saved profiles").menu().actions()
                     if action.data() == profile.profile_id)
 
-    def show_menu(self):
+    def show_menu(self, submenu=None):
         self.window.show()
         self.controller.menu.popup(QPoint(80, 80))
         self.app.processEvents()
-        return self.controller.menu
+        return self.open_submenu(submenu) if submenu else self.controller.menu
+
+    def open_submenu(self, title):
+        menu = self.controller.menu
+        action = self.menu_action(title)
+        menu.setActiveAction(action)
+        QTest.keyClick(menu, Qt.Key.Key_Right)
+        wait_until(action.menu().isVisible)
+        return action.menu()
 
     def use_profile_options(self, open_options, choice=None):
         inspected = []
@@ -270,23 +278,27 @@ class ProfileMenuTests(unittest.TestCase):
     def test_menu_empty_state_tab_selection_and_reopening_discover_saved_profiles(self):
         self.controller.menu.aboutToShow.emit()
         self.assertEqual([action.text() for action in self.controller.menu.actions()],
-                         ["Save as new profile…", "", "Presets", "", "Open profiles folder"])
+                         ["Save as new profile…", "", "Saved profiles", "Presets", "", "Open profiles folder"])
         presets = self.menu_action("Presets")
         self.assertEqual([action.text() for action in presets.menu().actions()],
                          ["Service failures / recovery", "Crashes / startup failures", "HTTP errors",
                           "Database issues", "Failures with request IDs", "File errors with paths"])
         self.assertFalse(self.menu_action("Save as new profile…").isEnabled())
+        self.assertFalse(self.menu_action("Saved profiles").isEnabled())
         self.assertFalse(presets.isEnabled())
         self.assertTrue(self.menu_action("Open profiles folder").isEnabled())
         self.assertFalse(self.controller.store.directory.exists())
+        first = self.open_log("first.log")
+        self.assertFalse(self.menu_action("Saved profiles").isEnabled())
+        self.assertTrue(presets.isEnabled())
         alpha = Profile("Alpha & beta", FilterSnapshot(context=9))
         zulu = Profile("Zulu", FilterSnapshot(context=12))
         self.controller.store.save(zulu)
         self.controller.store.save(alpha)
         self.controller.menu.aboutToShow.emit()
-        self.assertEqual([action.text() for action in self.controller._profile_actions], ["Alpha && beta", "Zulu"])
-        self.assertFalse(self.profile_action(alpha).isEnabled())
-        first = self.open_log("first.log")
+        saved = self.menu_action("Saved profiles")
+        self.assertTrue(saved.isEnabled())
+        self.assertEqual([action.text() for action in saved.menu().actions()], ["Alpha && beta", "Zulu"])
         self.assertTrue(self.profile_action(alpha).isEnabled())
         self.profile_action(alpha).trigger()
         self.assertEqual(first.applied_profile, alpha)
@@ -295,8 +307,10 @@ class ProfileMenuTests(unittest.TestCase):
         second = self.open_log("second.log")
         self.assertIsNone(second.applied_profile)
         self.assertFalse(self.profile_action(alpha).isChecked())
+        self.assertFalse(saved.isChecked())
         self.profile_action(zulu).trigger()
         self.window._select_document(first)
+        self.assertTrue(saved.isChecked())
         self.assertTrue(self.profile_action(alpha).isChecked())
         self.assertFalse(self.profile_action(zulu).isChecked())
         self.assertEqual(second.applied_profile, zulu)
@@ -318,11 +332,9 @@ class ProfileMenuTests(unittest.TestCase):
         self.controller.apply(saved)
         menu = self.show_menu()
         self.addCleanup(menu.close)
-        presets = self.menu_action("Presets")
-        menu.setActiveAction(presets)
-        QTest.keyClick(menu, Qt.Key.Key_Right)
-        submenu = presets.menu()
-        wait_until(submenu.isVisible)
+        self.assertTrue(self.menu_action("Saved profiles").isChecked())
+        self.assertFalse(self.menu_action("Presets").isChecked())
+        submenu = self.open_submenu("Presets")
         preset = self.preset_action(saved.name)
         QTest.mouseClick(submenu, Qt.MouseButton.RightButton, pos=submenu.actionGeometry(preset).center())
         self.assertEqual(page.applied_profile, saved)
@@ -333,6 +345,8 @@ class ProfileMenuTests(unittest.TestCase):
         self.controller.refresh()
         self.assertTrue(self.preset_action(saved.name).isChecked())
         self.assertFalse(self.profile_action(saved).isChecked())
+        self.assertTrue(self.menu_action("Presets").isChecked())
+        self.assertFalse(self.menu_action("Saved profiles").isChecked())
 
     def test_service_preset_analyzes_failures_and_recovery_without_user_profiles(self):
         page = self.open_log("service.log", (
@@ -366,6 +380,7 @@ class ProfileMenuTests(unittest.TestCase):
         self.assertFalse(self.controller.store.directory.exists())
         page.filter_panel._context_spin.setValue(4)
         self.assertFalse(self.preset_action(name).isChecked())
+        self.assertFalse(self.menu_action("Presets").isChecked())
         self.controller._save_named(page, page.filter_panel.capture_snapshot(), "My services")
         self.controller.refresh()
         self.preset_action(name).trigger()
@@ -511,13 +526,20 @@ class ProfileMenuTests(unittest.TestCase):
             self.controller.store.save(profile)
         page = self.open_log("active.log")
         before = page.filter_panel.capture_snapshot()
-        menu = self.show_menu()
+        root = self.show_menu()
         button = self.controller._row_options.button
+        for title in ("Save as new profile…", "Saved profiles", "Presets"):
+            point = root.actionGeometry(self.menu_action(title)).center()
+            QTest.mouseMove(root.windowHandle(), point)
+            self.assertFalse(button.isVisible())
+        with patch("logreader.ui.profile_menu.TitleMenu.exec", return_value=None) as options:
+            preset_bounds = root.actionGeometry(self.menu_action("Presets"))
+            QTest.mouseClick(root, Qt.MouseButton.RightButton, pos=preset_bounds.center())
+            options.assert_not_called()
+        menu = self.open_submenu("Saved profiles")
         first_action, second_action = self.profile_action(first), self.profile_action(second)
         first_bounds = menu.actionGeometry(first_action)
         second_bounds = menu.actionGeometry(second_action)
-        QTest.mouseMove(menu.windowHandle(), menu.actionGeometry(self.menu_action("Save as new profile…")).center())
-        self.assertFalse(button.isVisible())
         QTest.mouseMove(menu.windowHandle(), first_bounds.center())
         self.assertTrue(button.isVisible())
         self.assertEqual(button.text(), "⋯")
@@ -530,12 +552,6 @@ class ProfileMenuTests(unittest.TestCase):
         self.assertTrue(button.isVisible())
         QTest.mouseMove(menu.windowHandle(), second_bounds.center())
         self.assertTrue(second_bounds.contains(button.geometry()))
-        preset = self.menu_action("Presets")
-        QTest.mouseMove(menu.windowHandle(), menu.actionGeometry(preset).center())
-        self.assertFalse(button.isVisible())
-        with patch("logreader.ui.profile_menu.TitleMenu.exec", return_value=None) as options:
-            QTest.mouseClick(menu, Qt.MouseButton.RightButton, pos=menu.actionGeometry(preset).center())
-            options.assert_not_called()
         self.assertEqual(menu.actionGeometry(first_action), first_bounds)
         self.use_profile_options(lambda: QTest.mouseClick(menu, Qt.MouseButton.RightButton, pos=second_bounds.center()))
         self.assertTrue(menu.isVisible())
@@ -548,6 +564,7 @@ class ProfileMenuTests(unittest.TestCase):
         self.assertEqual(page.filter_panel.capture_snapshot(), before)
         QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=first_bounds.center())
         self.assertFalse(menu.isVisible())
+        self.assertFalse(root.isVisible())
         self.assertEqual(page.applied_profile, first)
 
     def test_profile_row_options_are_unavailable_without_tabs(self):
@@ -555,7 +572,9 @@ class ProfileMenuTests(unittest.TestCase):
         self.controller.store.save(profile)
         menu = self.show_menu()
         self.addCleanup(menu.close)
-        bounds = menu.actionGeometry(self.profile_action(profile))
+        saved = self.menu_action("Saved profiles")
+        self.assertFalse(saved.isEnabled())
+        bounds = menu.actionGeometry(saved)
         point = QPoint(bounds.right() - 10, bounds.center().y())
         QTest.mouseMove(menu.windowHandle(), point)
         self.assertFalse(self.controller._row_options.button.isVisible())
@@ -573,7 +592,7 @@ class ProfileMenuTests(unittest.TestCase):
             page.analyze()
         try:
             for index, profile in enumerate(profiles):
-                menu = self.show_menu()
+                menu = self.show_menu("Saved profiles")
                 action = self.profile_action(profile)
                 self.assertFalse(action.isEnabled())
                 bounds = menu.actionGeometry(action)
@@ -589,6 +608,7 @@ class ProfileMenuTests(unittest.TestCase):
                     )
                     delete.assert_called_once_with(profile)
                 self.assertFalse(menu.isVisible())
+                self.assertFalse(self.controller.menu.isVisible())
             self.assertIsNone(page.applied_profile)
         finally:
             for worker in workers:
@@ -795,7 +815,7 @@ class ProfileMenuTests(unittest.TestCase):
         self.assertTrue(first.profile_modified)
         self.assertEqual(self.profile_action(profile).text(), "Shared")
         self.assertFalse(self.profile_action(profile).isChecked())
-        menu = self.show_menu()
+        menu = self.show_menu("Saved profiles")
         action = self.profile_action(profile)
         with patch.object(ProfileOverwriteDialog, "exec", return_value=QDialog.DialogCode.Accepted):
             self.use_profile_options(
@@ -849,11 +869,11 @@ class ProfileMenuTests(unittest.TestCase):
         self.controller.store.save(profile)
         page = self.open_log("active.log")
         self.controller.apply(profile)
-        menu = self.show_menu()
+        menu = self.show_menu("Saved profiles")
         action = self.profile_action(profile)
         bounds = menu.actionGeometry(action)
         QTest.mouseMove(menu, bounds.center())
-        check = self.controller._symbols.check_rect(bounds).toAlignedRect()
+        check = self.controller._saved_symbols.check_rect(bounds).toAlignedRect()
         button = self.controller._row_options.button
         self.assertLess(check.right(), button.geometry().left())
         self.assertLess(bounds.left() + 30 + menu.fontMetrics().horizontalAdvance(profile.name), check.left())
@@ -877,9 +897,10 @@ class ProfileMenuTests(unittest.TestCase):
         self.assertTrue(has_accent(check))
         page.filter_panel._context_spin.setValue(9)
         self.assertFalse(has_accent(check))
+        self.assertFalse(self.menu_action("Saved profiles").isChecked())
         page.filter_panel._context_spin.setValue(8)
         self.assertTrue(has_accent(check))
-        menu.close()
+        self.controller.menu.close()
 
     def test_overwrite_requires_confirmation_for_context_profile_using_current_tab_settings(self):
         original = Profile("Original", FilterSnapshot(context=2))
@@ -920,7 +941,7 @@ class ProfileMenuTests(unittest.TestCase):
                     return super().exec()
 
             with self.subTest(response=response), patch("logreader.ui.profile_menu.ProfileOverwriteDialog", RespondingDialog):
-                menu = self.show_menu()
+                menu = self.show_menu("Saved profiles")
                 action = self.profile_action(target)
                 QTest.mouseMove(menu, menu.actionGeometry(action).center())
                 self.use_profile_options(
@@ -968,7 +989,7 @@ class ProfileMenuTests(unittest.TestCase):
             return dialog.result()
 
         with patch.object(ProfileNameDialog, "exec", rename):
-            menu = self.show_menu()
+            menu = self.show_menu("Saved profiles")
             action = self.profile_action(profile)
             self.use_profile_options(
                 lambda: QTest.mouseClick(menu, Qt.MouseButton.RightButton, pos=menu.actionGeometry(action).center()),
