@@ -90,6 +90,39 @@ class CrashStartupTests(PatternAssertions, unittest.TestCase):
         ), False)
 
 
+class RequestIdTests(PatternAssertions, unittest.TestCase):
+    def setUp(self):
+        self.rules = profile_regexes("Failures with request IDs")
+
+    def test_request_identifiers_require_a_field_with_a_real_value(self):
+        self.patterns = (self.rules["Request, trace or correlation ID"],)
+        self.assert_lines_match((
+            'request_id=abc123', '{"requestId":12345}', '"trace.id": "4bf92f3577b34da6"',
+            "X-Correlation-ID: 00000000-1234-0000-0000-000000000000", "[TraceId=de45ff]",
+            "Request ID: 0HMQ0:0000000A", "trace_id=null correlation_id='order-123'",
+        ), True)
+        self.assert_lines_match((
+            "request_id=", 'requestId=""', "traceId=unknown", '{"correlationId":null}',
+            "trace_id=00000000000000000000000000000000", "request-id=-", "request_id=missing",
+            "request_id= ERROR Payment failed", "request_id= ERROR: missing", "request_id= status=500",
+            "request_id_count=1", "request_id=not available",
+            "parent_request_id=abc", "spanId=def", "GET /lookup?requestId=abc",
+        ), False)
+
+    def test_failure_levels_avoid_counters_and_duplicates_of_common_patterns(self):
+        self.patterns = (self.rules["Failure levels"],)
+        self.assert_lines_match((
+            "ERROR request_id=abc", "error request_id=abc", "request_id=abc [ERR] Payment declined",
+            "CRITICAL exiting",
+            'level=error,requestId=abc', '{"level":"Error"}', 'severityText="Fatal"', "[FTL] abort",
+        ), True)
+        self.assert_lines_match((
+            "ERROR: refused", "EXCEPTION: invalid state", "INFO request_id=abc Payment started",
+            "error_count=0", "no ERROR entries", "0 ERROR events", "minimum level=ERROR",
+            "FAILED=0", "requestId=ERROR", '{"error":null}',
+        ), False)
+
+
 class ProfileStoreTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()

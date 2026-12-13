@@ -267,7 +267,8 @@ class ProfileMenuTests(unittest.TestCase):
         self.controller.menu.aboutToShow.emit()
         self.assertEqual([action.text() for action in self.controller.menu.actions()],
                          ["Save as new profile…", "", "Service failures / recovery",
-                          "Crashes / startup failures", "HTTP errors", "", "Open profiles folder"])
+                          "Crashes / startup failures", "HTTP errors", "Failures with request IDs",
+                          "", "Open profiles folder"])
         self.assertFalse(self.menu_action("Save as new profile…").isEnabled())
         self.assertFalse(self.menu_action("Service failures / recovery").isEnabled())
         self.assertTrue(self.menu_action("Open profiles folder").isEnabled())
@@ -400,6 +401,33 @@ class ProfileMenuTests(unittest.TestCase):
         self.assertEqual(result_lines(), [1, 2, 4, 7, 8, 9, 10, 11, 12])
         trigger_pattern_action(page.filter_panel._regex_pattern_list, 1, "Enable")
         self.assertEqual(result_lines(), [1, 2, 8, 11])
+
+    def test_request_id_preset_requires_a_failure_and_id_on_the_same_line(self):
+        page = self.open_log("payments.log", (
+            "ERROR request_id=abc123 Payment failed\n"
+            "ERROR Payment failed\n"
+            "INFO request_id=abc123 Payment started\n"
+            "HTTP 503 traceId=de45ff\n"
+            "ERROR: requestId=abc123 Payment rejected\n"
+            "EXCEPTION: correlation_id=order-45 Invalid state\n"
+            "connection refused trace_id=null\n"
+            "Authentication failed X-Request-ID: auth-19\n"
+        ))
+        self.controller.refresh()
+        self.menu_action("Failures with request IDs").trigger()
+        config = page.build_config()
+        self.assertEqual(config.enabled_patterns, (
+            "error_colon", "exception", "http_4xx", "http_5xx", "connection_failures",
+            "reachability_timeouts", "access_credentials", "services_jobs",
+        ))
+        self.assertEqual((config.context, config.combined_view), (1, True))
+        self.assertEqual(config.regex_pattern_names, ("Failure levels", "Request, trace or correlation ID"))
+        self.assertEqual(config.regex_pattern_exclusive, (False, True))
+        self.analyze(page)
+        result = page.session.analysis.category("combined")
+        self.assertEqual(result.match_count, 5)
+        self.assertEqual([line.number for excerpt in result.excerpts for line in excerpt.lines if line.is_match],
+                         [1, 4, 5, 6, 8])
 
     def test_profile_row_options_support_hover_right_click_and_keyboard_without_applying(self):
         first = Profile("First", FilterSnapshot(context=8))

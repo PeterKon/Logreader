@@ -64,6 +64,26 @@ _API_REQUEST = (
     r"""(?:https?://[^/\s"'?#]+)?/api(?=[/?\s"',]|$)"""
 )
 
+# Leave ERROR: and EXCEPTION: to the common patterns. Accept mixed case at
+# the start of a line, in a bracketed level or in an explicit level field.
+_FAILURE_LEVEL = r"(?:ERROR(?!:)|EXCEPTION(?!:)|ERR|FTL|FATAL|CRIT(?:ICAL)?|SEVERE|FAIL(?:ED)?)"
+_FAILURE_LEVELS = (
+    r"(?:(?:^|(?<=[\[<|])|(?<![\w.-])(?<!(?i:\blog)\s)(?<!(?i:\bminimum)\s)"
+    rf"""["']?{_LEVEL_KEY}["']?\s*[:=]\s*["']?)(?i:{_FAILURE_LEVEL})"""
+    rf"|(?<!\S)(?<!\b0\s)(?<!(?i:\bno)\s)(?<!(?i:\bnot)\s){_FAILURE_LEVEL})"
+    r"""(?:["']|(?=$|[\s,:;|}\])>]))(?!\s*=|\s+(?i:count|rate|section)\b)"""
+)
+
+# Match an ID field and its value together. Reject placeholders as whole
+# values so a legitimate UUID starting with zeroes still qualifies.
+_ID_END = r"""(?=$|[\s,;|}\])"'])"""
+_REQUEST_ID = (
+    r"""(?<![\w./?&-])(?:x-)?(?:request|trace|correlation)[_. -]?id["']?\s*[:=]\s*(["']?)"""
+    r"(?!(?:null|none|nil|undefined|unknown|missing|unset|unavailable|not[ _-](?:set|available)"
+    rf"|n/?a|true|false|0+(?:[.-]0+)*|info|warn|debug|{_FAILURE_LEVEL})\1{_ID_END})"
+    rf"[a-z0-9](?:[a-z0-9._:-]*[a-z0-9])?\1{_ID_END}"
+)
+
 BUILTIN_PROFILES = (
     Profile(
         "Service failures / recovery",
@@ -103,6 +123,21 @@ BUILTIN_PROFILES = (
                                 enabled=False, match_case=True),
             ),
             context=0,
+            combined_view=True,
+        ),
+    ),
+    Profile(
+        "Failures with request IDs",
+        FilterSnapshot(
+            enabled_patterns=(
+                "error_colon", "exception", "http_4xx", "http_5xx", "connection_failures",
+                "reachability_timeouts", "access_credentials", "services_jobs",
+            ),
+            regex_patterns=(
+                PatternSnapshot(_FAILURE_LEVELS, name="Failure levels", match_case=True),
+                PatternSnapshot(_REQUEST_ID, name="Request, trace or correlation ID", exclusive=True),
+            ),
+            context=1,
             combined_view=True,
         ),
     ),
