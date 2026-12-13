@@ -42,9 +42,9 @@ class ProfileMenuTests(unittest.TestCase):
         self.addCleanup(retire_window, self.window)
         self.controller = self.window._profiles_menu
 
-    def open_log(self, name):
+    def open_log(self, name, contents="ERROR: first\nWARNING: second\nINFO: other\n"):
         path = self.root / name
-        path.write_text("ERROR: first\nWARNING: second\nINFO: other\n", encoding="utf-8")
+        path.write_text(contents, encoding="utf-8")
         self.window.load_file(path)
         page = self.window._document
         wait_for_load(page)
@@ -266,10 +266,10 @@ class ProfileMenuTests(unittest.TestCase):
     def test_menu_empty_state_tab_selection_and_reopening_discover_saved_profiles(self):
         self.controller.menu.aboutToShow.emit()
         self.assertEqual([action.text() for action in self.controller.menu.actions()],
-                         ["Save as new profile…", "", "No saved profiles", "",
+                         ["Save as new profile…", "", "Service failures / recovery", "",
                           "Open profiles folder"])
         self.assertFalse(self.menu_action("Save as new profile…").isEnabled())
-        self.assertFalse(self.menu_action("No saved profiles").isEnabled())
+        self.assertFalse(self.menu_action("Service failures / recovery").isEnabled())
         self.assertTrue(self.menu_action("Open profiles folder").isEnabled())
         self.assertFalse(self.controller.store.directory.exists())
         alpha = Profile("Alpha & beta", FilterSnapshot(context=9))
@@ -304,6 +304,44 @@ class ProfileMenuTests(unittest.TestCase):
         finally:
             retire_window(reopened)
 
+    def test_service_preset_analyzes_failures_and_recovery_without_user_profiles(self):
+        page = self.open_log("service.log", (
+            "09:00:04  WARN  Connection refused by inventory\n"
+            "09:00:05  INFO  Retry 1 of 3\n"
+            "09:00:05  INFO  Connection restored to inventory\n"
+            "09:00:05  INFO  Retry succeeded\n"
+        ))
+        page.filter_panel.restore_snapshot(FilterSnapshot(
+            max_lines_scanned=500, separate_entries=False, combined_view=False,
+        ))
+        name = "Service failures / recovery"
+        with patch.object(self.controller.store, "load_all", side_effect=ProfileError("unavailable")):
+            self.controller.refresh()
+            self.menu_action(name).trigger()
+        self.warning.assert_not_called()
+        config = page.build_config()
+        self.assertEqual(config.enabled_patterns, (
+            "connection_failures", "reachability_timeouts", "tls_certificates", "services_jobs",
+        ))
+        self.assertEqual((config.context, config.combined_view), (5, True))
+        self.assertEqual((config.max_lines_scanned, config.separate_entries), (500, False))
+        self.assertEqual(config.regex_pattern_names, ("Retry progress", "Successful retry"))
+        self.analyze(page)
+        result = page.session.analysis
+        self.assertEqual([line.number for excerpt in result.category("combined").excerpts
+                          for line in excerpt.lines if line.is_match], [1, 2, 3, 4])
+        self.controller.refresh()
+        self.assertTrue(page.profile_available)
+        self.assertTrue(self.menu_action(name).isChecked())
+        self.assertFalse(self.controller.store.directory.exists())
+        page.filter_panel._context_spin.setValue(4)
+        self.assertFalse(self.menu_action(name).isChecked())
+        self.controller._save_named(page, page.filter_panel.capture_snapshot(), "My services")
+        self.controller.refresh()
+        self.menu_action(name).trigger()
+        self.assertEqual(page.build_config().context, 5)
+        self.assertEqual(self.controller.store.load_all().profiles[0].filters.context, 4)
+
     def test_profile_row_options_support_hover_right_click_and_keyboard_without_applying(self):
         first = Profile("First", FilterSnapshot(context=8))
         second = Profile("Second", FilterSnapshot(context=12))
@@ -330,6 +368,12 @@ class ProfileMenuTests(unittest.TestCase):
         self.assertTrue(button.isVisible())
         QTest.mouseMove(menu.windowHandle(), second_bounds.center())
         self.assertTrue(second_bounds.contains(button.geometry()))
+        preset = self.menu_action("Service failures / recovery")
+        QTest.mouseMove(menu.windowHandle(), menu.actionGeometry(preset).center())
+        self.assertFalse(button.isVisible())
+        with patch("logreader.ui.profile_menu.TitleMenu.exec", return_value=None) as options:
+            QTest.mouseClick(menu, Qt.MouseButton.RightButton, pos=menu.actionGeometry(preset).center())
+            options.assert_not_called()
         self.assertEqual(menu.actionGeometry(first_action), first_bounds)
         self.use_profile_options(lambda: QTest.mouseClick(menu, Qt.MouseButton.RightButton, pos=second_bounds.center()))
         self.assertTrue(menu.isVisible())
@@ -561,13 +605,13 @@ class ProfileMenuTests(unittest.TestCase):
         self.controller._store = None
         with patch.dict(os.environ, {"LOGREADER_PROFILE_DIR": " "}):
             self.controller.refresh()
-            self.assertFalse(self.menu_action("Profiles unavailable").isEnabled())
+            self.assertFalse(self.menu_action("Saved profiles unavailable").isEnabled())
             self.menu_action("Show load errors…").trigger()
             self.assertIn("LOGREADER_PROFILE_DIR", self.warning.call_args.args[2])
             self.controller.open_folder()
             self.assertIn("LOGREADER_PROFILE_DIR", self.warning.call_args.args[2])
         self.controller.refresh()
-        self.assertIsNotNone(self.menu_action("No saved profiles"))
+        self.assertNotIn("Show load errors…", [action.text() for action in self.controller.menu.actions()])
 
     def test_update_marks_other_tabs_modified_without_changing_their_controls_or_results(self):
         profile = Profile("Shared", FilterSnapshot())

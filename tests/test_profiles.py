@@ -8,8 +8,46 @@ from unittest.mock import patch
 
 from PySide6.QtCore import QSaveFile, QStandardPaths
 
+from logreader.builtin_profiles import BUILTIN_PROFILES
+from logreader.core import SearchPattern
 from logreader.filter_snapshot import FilterSnapshot, PatternSnapshot
 from logreader.profiles import Profile, ProfileError, ProfileStore, profile_directory
+from pattern_helpers import PatternAssertions
+
+
+class ServiceRecoveryTests(PatternAssertions, unittest.TestCase):
+    def setUp(self):
+        profile = next(p for p in BUILTIN_PROFILES if p.name == "Service failures / recovery")
+        self.rules = {
+            rule.name: SearchPattern(rule.name, rule.text, is_regex=True, case_sensitive=rule.match_case)
+            for rule in profile.filters.regex_patterns
+        }
+
+    def test_progress_requires_a_retry_attempt_or_delay(self):
+        self.patterns = (self.rules["Retry progress"],)
+        self.assert_lines_match((
+            "Retry 1 of 3", "RETRYING (2/5)", "Retrying request, attempt 2 of 4",
+            "retry attempt #3", "retrying in 250ms", "will retry after 1.5 seconds",
+        ), True)
+        self.assert_lines_match((
+            "attempt 2 of 3", "retry 0/5", "retry 3 times", "retry limit=3",
+            "max_retries=5", "Retry-After: 120", "retry in progress", "retry attempt 2 succeeded",
+            "Retrying (3/3) succeeded",
+        ), False)
+
+    def test_recovery_requires_a_reported_success(self):
+        self.patterns = (self.rules["Successful retry"],)
+        self.assert_lines_match((
+            "RETRY SUCCEEDED", "retry later succeeded", "retry was successful",
+            "retry attempt 2 succeeded", "Retry 2/3: successful", "Retrying (3/3) succeeded",
+            "Successfully retried delivery",
+            "request succeeded after 2 retries", "no retry succeeded; retry finally succeeded",
+        ), True)
+        self.assert_lines_match((
+            "no retry succeeded", "0 retry succeeded", "if the retry succeeded", "retry failed",
+            "retry was unsuccessful", "retry did not succeed", "retry success rate=0.8",
+            "retry succeeded=false", '{"retry successful":false}', "request failed after 2 retries",
+        ), False)
 
 
 class ProfileStoreTests(unittest.TestCase):
