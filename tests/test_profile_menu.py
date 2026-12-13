@@ -840,7 +840,7 @@ class ProfileMenuTests(unittest.TestCase):
         self.assertTrue(self.profile_action(profile).isChecked())
         self.assertEqual(second.filter_panel.capture_snapshot(), updated.filters)
 
-    def test_profile_checkmark_tracks_saved_settings_including_disabled_options_but_not_drafts(self):
+    def test_profile_selection_tracks_saved_settings_including_disabled_options_but_not_drafts(self):
         profile = Profile("Retained", FilterSnapshot(
             custom_patterns=(PatternSnapshot("inactive", enabled=False, exclude=True, match_case=True),),
         ))
@@ -864,21 +864,12 @@ class ProfileMenuTests(unittest.TestCase):
         self.assertFalse(page.profile_modified)
         self.assertTrue(self.profile_action(profile).isChecked())
 
-    def test_profile_checkmark_renders_beside_options_and_updates_while_menu_is_open(self):
+    def test_only_the_selected_profile_and_group_icons_stay_blue_without_hover(self):
         profile = Profile("Errors, warnings and network connections", FilterSnapshot(context=8))
         self.controller.store.save(profile)
         page = self.open_log("active.log")
-        self.controller.apply(profile)
-        menu = self.show_menu("Saved profiles")
-        action = self.profile_action(profile)
-        bounds = menu.actionGeometry(action)
-        QTest.mouseMove(menu, bounds.center())
-        check = self.controller._saved_symbols.check_rect(bounds).toAlignedRect()
-        button = self.controller._row_options.button
-        self.assertLess(check.right(), button.geometry().left())
-        self.assertLess(bounds.left() + 30 + menu.fontMetrics().horizontalAdvance(profile.name), check.left())
 
-        def has_accent(rect):
+        def has_accent(menu, rect):
             self.app.processEvents()
             image = menu.grab(rect).toImage()
             return any(
@@ -887,20 +878,38 @@ class ProfileMenuTests(unittest.TestCase):
                 for color in (image.pixelColor(x, y),)
             )
 
-        icon = QRect(bounds.left() + 8, bounds.center().y() - 7, 14, 15)
-        self.assertTrue(has_accent(icon))
+        def assert_selected_icon(menu, action):
+            bounds = menu.actionGeometry(action)
+            icon = QRect(bounds.left() + 8, bounds.center().y() - 7, 14, 15)
+            self.assertTrue(has_accent(menu, icon))
+            self.assertFalse(has_accent(menu, bounds.adjusted(30, 0, 0, 0)))
+            return icon
+
+        self.controller.apply(profile)
+        menu = self.show_menu("Saved profiles")
+        action = self.profile_action(profile)
+        bounds = menu.actionGeometry(action)
+        QTest.mouseMove(menu, bounds.center())
+        button = self.controller._row_options.button
+        self.assertLess(bounds.left() + 30 + menu.fontMetrics().horizontalAdvance(profile.name), button.x())
+        self.assertTrue(has_accent(menu, bounds))
         menu.setActiveAction(None)
-        self.assertFalse(has_accent(icon))
-        self.assertTrue(has_accent(check))
-        menu.setActiveAction(action)
-        self.assertTrue(has_accent(icon))
-        self.assertTrue(has_accent(check))
+        icon = assert_selected_icon(menu, action)
+        root = self.controller.menu
+        assert_selected_icon(root, self.menu_action("Saved profiles"))
         page.filter_panel._context_spin.setValue(9)
-        self.assertFalse(has_accent(check))
+        self.assertFalse(has_accent(menu, icon))
         self.assertFalse(self.menu_action("Saved profiles").isChecked())
         page.filter_panel._context_spin.setValue(8)
-        self.assertTrue(has_accent(check))
-        self.controller.menu.close()
+        self.assertTrue(has_accent(menu, icon))
+        root.close()
+
+        self.preset_action("HTTP errors").trigger()
+        menu = self.show_menu("Presets")
+        menu.setActiveAction(None)
+        assert_selected_icon(menu, self.preset_action("HTTP errors"))
+        assert_selected_icon(root, self.menu_action("Presets"))
+        root.close()
 
     def test_overwrite_requires_confirmation_for_context_profile_using_current_tab_settings(self):
         original = Profile("Original", FilterSnapshot(context=2))

@@ -25,9 +25,8 @@ _PRESET_IDS = frozenset(profile.profile_id for profile in BUILTIN_PROFILES)
 
 
 class _ProfileMenuSymbols(QWidget):
-    def __init__(self, menu: QMenu, *, check_inset: int = 22) -> None:
+    def __init__(self, menu: QMenu) -> None:
         super().__init__(menu)
-        self._check_inset = check_inset
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         menu.installEventFilter(self)
 
@@ -37,9 +36,6 @@ class _ProfileMenuSymbols(QWidget):
             self.setGeometry(watched.rect())
             self.update()
         return False
-
-    def check_rect(self, bounds) -> QRectF:
-        return QRectF(bounds.right() - self._check_inset, bounds.center().y() - 6.5, 14, 14)
 
     def paintEvent(self, event) -> None:  # noqa: N802
         menu = self.parentWidget()
@@ -51,28 +47,19 @@ class _ProfileMenuSymbols(QWidget):
             if not symbol or not action.isVisible():
                 continue
             bounds = menu.actionGeometry(action)
-            muted_profile = symbol == "profile" and action.menu() is None and action is not menu.activeAction()
-            color = THEME_COLORS["ui_disabled_text" if not action.isEnabled() or muted_profile else
-                                 "ui_accent" if action.isChecked() else "ui_muted"]
+            painter.save()
+            if action.isChecked():
+                color = THEME_COLORS["ui_accent"]
+            elif symbol == "profile" and action.menu() is None and action is not menu.activeAction():
+                color = THEME_COLORS["ui_disabled_text"]
+                painter.setOpacity(0.20)
+            else:
+                color = THEME_COLORS["ui_muted" if action.isEnabled() else "ui_disabled_text"]
             painter.setPen(QPen(QColor(color), 1.2, Qt.PenStyle.SolidLine,
                                 Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-            painter.save()
-            if muted_profile:
-                painter.setOpacity(0.20)
             painter.translate(bounds.left() + 8, bounds.center().y() - 6.5)
             _paint_profile_symbol(painter, symbol)
             painter.restore()
-            if action.isChecked():
-                painter.save()
-                pen = painter.pen()
-                pen.setColor(QColor(THEME_COLORS["ui_accent" if action.isEnabled() else "ui_disabled_text"]))
-                painter.setPen(pen)
-                painter.translate(self.check_rect(bounds).topLeft())
-                path = QPainterPath(QPointF(2, 7))
-                path.lineTo(5.3, 10.3)
-                path.lineTo(12, 3.6)
-                painter.drawPath(path)
-                painter.restore()
 
 
 def _paint_profile_symbol(painter: QPainter, symbol: str) -> None:
@@ -283,12 +270,12 @@ class ProfileMenuController(QObject):
             QMenu#profilePresetsMenu::item { padding-left: 30px; padding-right: 30px; }
             QMenu::indicator { width: 0; height: 0; }
         """)
-        _ProfileMenuSymbols(menu, check_inset=36)
+        _ProfileMenuSymbols(menu)
         self._saved_menu = TitleMenu(menu)
         self._saved_menu.setObjectName("savedProfilesMenu")
         self._saved_menu.menuAction().setProperty("profileSymbol", "profile")
         self._saved_menu.menuAction().setCheckable(True)
-        self._saved_symbols = _ProfileMenuSymbols(self._saved_menu, check_inset=52)
+        _ProfileMenuSymbols(self._saved_menu)
         self._row_options = _ProfileRowOptions(self._saved_menu)
         self._row_options.requested.connect(self._show_profile_options)
         self._presets_menu = TitleMenu("Presets", menu)
