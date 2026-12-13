@@ -268,7 +268,12 @@ _HTTP_ACCESS_RECORD = re.compile(
     rf'{_HTTP_QUOTED}\s+(?P<status>[0-9]{{3}})\s+(?:[0-9]+|-)'
     rf'(?:\s+{_HTTP_QUOTED}\s+{_HTTP_QUOTED})?\s*$'
 )
-_HTTP_REQUEST = re.compile(r'"[A-Z]+\s+[^"\r\n]+\s+HTTP/[0-9]+(?:\.[0-9]+)?"')
+HTTP_METHOD_PATTERN = r"(?:GET|HEAD|POST|PUT|DELETE|CONNECT|OPTIONS|TRACE|PATCH)"
+# An access-log excerpt may start at the method, just after the opening quote.
+# Only accept this shortened form at the start of the line with a request path.
+_HTTP_REQUEST = re.compile(
+    rf'(?:"[A-Z]+\s+[^"\r\n]+|^\s*{HTTP_METHOD_PATTERN}\s+/[^\s"]*)\s+HTTP/[0-9]+(?:\.[0-9]+)?"'
+)
 _HTTP_REQUEST_STATUS = re.compile(r"\s+(?P<status>[0-9]{3})(?=\s|$)")
 _HTTP_URL_OR_PATH = re.compile(r"(?:[a-z][a-z0-9+.-]*://|[/\\?&])[^\s\"'<>]*", re.IGNORECASE)
 _HTTP_RESPONSE_PREFIX = re.compile(
@@ -299,7 +304,7 @@ _HTTP_RECORD_CONTEXT = re.compile(
 )
 _HTTP_METHOD_FIELD = re.compile(
     r"(?<![\w.-])[\"']?(?:method|request_method)[\"']?\s*[:=]\s*[\"']?"
-    r"(?:GET|HEAD|POST|PUT|DELETE|CONNECT|OPTIONS|TRACE|PATCH)\b",
+    rf"{HTTP_METHOD_PATTERN}\b",
     re.IGNORECASE,
 )
 _HTTP_TARGET_FIELD = re.compile(

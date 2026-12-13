@@ -125,6 +125,13 @@ class HttpPatternTests(PatternAssertions, unittest.TestCase):
         self.assert_statuses('INFO: 127.0.0.1:500 - "GET / HTTP/1.1" 404 Not Found', {"http_4xx": ["404"]})
         self.assert_statuses('INFO: 127.0.0.1:404 - "GET / HTTP/1.1" 503 Service Unavailable', {"http_5xx": ["503"]})
 
+    def test_access_log_excerpts_starting_at_the_request_method(self):
+        self.assert_statuses('GET /orders?http_status=500 HTTP/1.1" 404 503', {"http_4xx": ["404"]})
+        self.assert_statuses('  POST /checkout HTTP/2" 503', {"http_5xx": ["503"]})
+        self.assert_statuses('GET /index.html HTTP/1.1" 200 503', {})
+        self.assert_statuses('INFO /orders HTTP/1.1" 404', {})
+        self.assert_statuses('example GET /orders HTTP/1.1" 404', {})
+
     def test_mixed_fields_and_messages_only_highlight_observed_statuses(self):
         examples = (
             ('{"http.response.status_code":503,"duration_ms":450}', {"http_5xx": ["503"]}),

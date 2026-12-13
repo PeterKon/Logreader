@@ -267,7 +267,7 @@ class ProfileMenuTests(unittest.TestCase):
         self.controller.menu.aboutToShow.emit()
         self.assertEqual([action.text() for action in self.controller.menu.actions()],
                          ["Save as new profile…", "", "Service failures / recovery",
-                          "Crashes / startup failures", "", "Open profiles folder"])
+                          "Crashes / startup failures", "HTTP errors", "", "Open profiles folder"])
         self.assertFalse(self.menu_action("Save as new profile…").isEnabled())
         self.assertFalse(self.menu_action("Service failures / recovery").isEnabled())
         self.assertTrue(self.menu_action("Open profiles folder").isEnabled())
@@ -367,6 +367,39 @@ class ProfileMenuTests(unittest.TestCase):
         result = page.session.analysis.category("combined")
         self.assertEqual([line.number for excerpt in result.excerpts for line in excerpt.lines if line.is_match],
                          [2, 3, 4, 6, 7, 8])
+
+    def test_http_preset_excludes_favicon_404_and_can_restrict_results_to_api_requests(self):
+        page = self.open_log("access.log", (
+            'GET /api/orders HTTP/1.1" 404\n'
+            'POST /api/payment HTTP/1.1" 503\n'
+            'GET /favicon.ico HTTP/1.1" 404\n'
+            'GET /favicon.ico HTTP/1.1" 503\n'
+            'GET /index.html HTTP/1.1" 200\n'
+            '"HEAD /favicon.ico?v=1 HTTP/2" 404 503\n'
+            '"GET /favicon.ico HTTP/1.1" 503 404\n'
+            '"GET /api?limit=5 HTTP/1.1" 403\n'
+            '"GET /apix HTTP/1.1" 404\n'
+            '"GET /home?path=/api/users HTTP/1.1" 500 404 "-" "GET /api HTTP/1.1"\n'
+            '{"method":"PATCH","path":"/api/items","status":409}\n'
+            'HTTP 502\n'
+        ))
+        self.controller.refresh()
+        self.menu_action("HTTP errors").trigger()
+        filters = page.filter_panel.capture_snapshot()
+        self.assertEqual(filters.enabled_patterns, ("http_4xx", "http_5xx"))
+        self.assertEqual((filters.context, filters.combined_view), (0, True))
+        favicon, api = filters.regex_patterns
+        self.assertEqual((favicon.name, favicon.exclude), ("Favicon 404", True))
+        self.assertEqual((api.name, api.exclusive, api.enabled), ("Only /api requests", True, False))
+
+        def result_lines():
+            self.analyze(page)
+            result = page.session.analysis.category("combined")
+            return [line.number for excerpt in result.excerpts for line in excerpt.lines]
+
+        self.assertEqual(result_lines(), [1, 2, 4, 7, 8, 9, 10, 11, 12])
+        trigger_pattern_action(page.filter_panel._regex_pattern_list, 1, "Enable")
+        self.assertEqual(result_lines(), [1, 2, 8, 11])
 
     def test_profile_row_options_support_hover_right_click_and_keyboard_without_applying(self):
         first = Profile("First", FilterSnapshot(context=8))

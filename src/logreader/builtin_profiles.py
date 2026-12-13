@@ -1,6 +1,7 @@
 """Read-only profiles bundled with Logreader."""
 
 from .filter_snapshot import FilterSnapshot, PatternSnapshot
+from .network_matchers import HTTP_METHOD_PATTERN
 from .profiles import Profile
 
 
@@ -49,6 +50,20 @@ _SEVERE_LOG_LEVELS = (
     r"(?!\s+(?i:section|path|count|threshold)\b|(?:\s+errors?)?\s*[:=]\s*0\b)"
 )
 
+# Require the response status immediately after the request, never a byte count.
+_FAVICON_404 = (
+    r'(?:"|^\s*)(?:GET|HEAD)\s+/favicon\.ico(?:\?[^"\s]*)?\s+'
+    r'HTTP/[0-9]+(?:\.[0-9]+)?"\s+404(?=\s|$)'
+)
+
+# In access logs the request precedes the quoted referrer and user agent.
+# Also recognize explicit request targets in application logs.
+_API_REQUEST = (
+    rf'(?:^[^"]*"?\b{HTTP_METHOD_PATTERN}\s+'
+    r"""|(?<![\w./?&-])(?:url|path|uri|route|request_uri)["']?\s*[:=]\s*["']?)"""
+    r"""(?:https?://[^/\s"'?#]+)?/api(?=[/?\s"',]|$)"""
+)
+
 BUILTIN_PROFILES = (
     Profile(
         "Service failures / recovery",
@@ -75,6 +90,19 @@ BUILTIN_PROFILES = (
                 PatternSnapshot(_SEVERE_LOG_LEVELS, name="Severe log levels", match_case=True),
             ),
             context=5,
+            combined_view=True,
+        ),
+    ),
+    Profile(
+        "HTTP errors",
+        FilterSnapshot(
+            enabled_patterns=("http_4xx", "http_5xx"),
+            regex_patterns=(
+                PatternSnapshot(_FAVICON_404, name="Favicon 404", exclude=True, match_case=True),
+                PatternSnapshot(_API_REQUEST, name="Only /api requests", exclusive=True,
+                                enabled=False, match_case=True),
+            ),
+            context=0,
             combined_view=True,
         ),
     ),
