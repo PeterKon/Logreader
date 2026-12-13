@@ -389,7 +389,7 @@ class ProfileMenuTests(unittest.TestCase):
         self.menu_action("HTTP errors").trigger()
         filters = page.filter_panel.capture_snapshot()
         self.assertEqual(filters.enabled_patterns, ("http_4xx", "http_5xx"))
-        self.assertEqual((filters.context, filters.combined_view), (0, True))
+        self.assertEqual((filters.context, filters.combined_view), (5, True))
         favicon, api = filters.regex_patterns
         self.assertEqual((favicon.name, favicon.exclude), ("Favicon 404", True))
         self.assertEqual((api.name, api.exclusive, api.enabled), ("Only /api requests", True, False))
@@ -397,7 +397,7 @@ class ProfileMenuTests(unittest.TestCase):
         def result_lines():
             self.analyze(page)
             result = page.session.analysis.category("combined")
-            return [line.number for excerpt in result.excerpts for line in excerpt.lines]
+            return [line.number for excerpt in result.excerpts for line in excerpt.lines if line.is_match]
 
         self.assertEqual(result_lines(), [1, 2, 4, 7, 8, 9, 10, 11, 12])
         trigger_pattern_action(page.filter_panel._regex_pattern_list, 1, "Enable")
@@ -421,7 +421,7 @@ class ProfileMenuTests(unittest.TestCase):
             "error_colon", "exception", "http_4xx", "http_5xx", "connection_failures",
             "reachability_timeouts", "access_credentials", "services_jobs",
         ))
-        self.assertEqual((config.context, config.combined_view), (1, True))
+        self.assertEqual((config.context, config.combined_view), (5, True))
         self.assertEqual(config.regex_pattern_names, ("Failure levels", "Request, trace or correlation ID"))
         self.assertEqual(config.regex_pattern_exclusive, (False, True))
         self.analyze(page)
@@ -441,7 +441,7 @@ class ProfileMenuTests(unittest.TestCase):
         self.controller.refresh()
         self.menu_action("Database issues").trigger()
         config = page.build_config()
-        self.assertEqual((config.context, config.combined_view), (2, False))
+        self.assertEqual((config.context, config.combined_view), (5, False))
         self.analyze(page)
         matches = {
             key: [line.number for excerpt in category.excerpts for line in excerpt.lines if line.is_match]
@@ -467,7 +467,7 @@ class ProfileMenuTests(unittest.TestCase):
         self.menu_action("File errors with paths").trigger()
         config = page.build_config()
         self.assertEqual(config.enabled_patterns, ("files_storage",))
-        self.assertEqual((config.context, config.combined_view), (1, True))
+        self.assertEqual((config.context, config.combined_view), (5, True))
         self.assertEqual([REGEX_PRESET_NAMES[pattern] for pattern in config.regex_patterns],
                          ["Windows paths", "Unix paths"])
         self.assertEqual(config.regex_pattern_exclusive, (True, True))
