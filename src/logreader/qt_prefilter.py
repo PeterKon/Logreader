@@ -26,7 +26,7 @@ _REVIEWED = {
     "database_connections": "059d6674e52dc6d692788929f8c75c52a580e2bbdd1641e07fada4be455855cb",
     "database_queries": "6318ffda7698e550809abd04c88b23b9a3f4800250b113a899662a895c5d01ff",
     "database_transactions": "a5cff1185f61de45ba2762732d109244cb8486a5146f1991c12799747a94de65",
-    "files_storage": "7bad38cd621583ac0f7d809511751dc3a9557a902cc5d86b8a2e74e2b8f84b67",
+    "files_storage": "5d2d9f41d4ee2da9188731b98f068cb1b13d07400da67cd82fcffc225b3b054f",
     "memory_resources": "4dad17cc8778beebe1573a1e32f80900e6745fc4318d315a6f646e5d8911b0e1",
     "crashes_hangs": "be418fef9ffa0b60ced86434fb832d8f8c0908e1cc714efbb87286f7ba2b1899",
 }

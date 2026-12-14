@@ -512,6 +512,10 @@ class ProfileMenuTests(unittest.TestCase):
             "EACCES: permission denied, open '/etc/app.conf'\n"
             "Loaded configuration from /etc/app.conf\n"
             "FileNotFoundError: 'settings.ini'\n"
+            r'{"message":"The file was not found: \/home\/data\/report.sas."}' "\n"
+            r'{"message":"The path requested \"\/home\/data\/report.sas\" is not available."}' "\n"
+            r'{"message":"File not found: C:\\Exports\\report.csv"}' "\n"
+            r'{"message":"File not found: \t\t\tlibname"}' "\n"
         ))
         self.controller.refresh()
         self.preset_action("File errors with paths").trigger()
@@ -524,7 +528,7 @@ class ProfileMenuTests(unittest.TestCase):
         self.analyze(page)
         result = page.session.analysis.category("combined")
         self.assertEqual([line.number for excerpt in result.excerpts for line in excerpt.lines if line.is_match],
-                         [2, 4])
+                         [2, 4, 7, 8, 9])
 
     def test_profile_row_options_support_hover_right_click_and_keyboard_without_applying(self):
         first = Profile("First", FilterSnapshot(context=8))

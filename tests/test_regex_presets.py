@@ -219,8 +219,22 @@ class RegexPresetTests(unittest.TestCase):
             for quote in ('"', "'"):
                 self.assert_matches("Unix paths", f"file={quote}{path}{quote}, next", [path])
         self.assert_matches("Unix paths", '''"/tmp/O'Connor.txt"''', ["/tmp/O'Connor.txt"])
+        self.assert_matches("Unix paths", r'"/tmp/a\b.txt"', [r"/tmp/a\b.txt"])
         self.assert_matches("Unix paths", ''''/tmp/say "hello".txt' ''', ['/tmp/say "hello".txt'])
         self.assert_matches("Unix paths", '"/tmp/broken\npath.txt"', [])
+
+    def test_json_paths_keep_original_separators_and_exclude_wrapping_quotes(self):
+        for name, path in (
+            ("Unix paths", r"\/home\/data\/report.sas"),
+            ("Unix paths", r"\/home/My Files\/report.sas"),
+            ("Windows paths", r"C:\\Logs\\app.log"),
+            ("Windows paths", r"\\Windows"),
+            ("Windows paths", r"\\\\server\\Shared Files\\app.log"),
+        ):
+            self.assert_matches(name, rf'{{"path":"{path}"}}', [path])
+            self.assert_matches(name, rf'{{"message":"Cannot open \"{path}\"."}}', [path])
+            if " " not in path:
+                self.assert_matches(name, rf'{{"message":"The file was not found: {path}."}}', [path])
 
     def test_path_presets_reject_separators_comments_and_escaped_punctuation(self):
         noise = ["/", "//", "./", "../", "~/", "../../", "\\", ".\\", "..\\",
@@ -229,7 +243,10 @@ class RegexPresetTests(unittest.TestCase):
                  "/*==========================================================================*",
                  "/*Compliance Analytics*/", "value / count", "value /2*3", "/tmp/*.sas",
                  r"EC|EU|Europe|FCDO \(UK\) Sanctions List - Asset Freeze",
-                 r"\(UK\)", r"\[value\]", r"\.*", "/ID.CF0009%(WorkTable%)"]
+                 r"\(UK\)", r"\[value\]", r"\.*", "/ID.CF0009%(WorkTable%)",
+                 r'{"message":"604  \t\t\tlibname SASDQREF \"&dqpath\";"}',
+                 r'{"message":"\r\nnext \t \u0020"}', r'{"url":"https:\/\/example.org\/a\/b"}',
+                 r'{"message":"\/* Session creation failed. *\/"}']
         for name in ("Windows paths", "Unix paths"):
             for line in noise:
                 with self.subTest(name=name, line=line):

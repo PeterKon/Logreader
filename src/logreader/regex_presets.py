@@ -33,28 +33,43 @@ _URL_BODY = rf"(?:{_URL_CHAR}|{_URL_PARENS}|{_URL_HOST})"
 _URL_END = rf"(?:[^\s<>\"'`(){{}}\[\].,;:!?]|{_URL_PARENS}|{_URL_HOST})"
 
 
+# Match separators in the source text, including their JSON-escaped forms.
+_SLASH = r"\\?/"
+
+
 def _windows_path(component: str) -> str:
+    backslash = r"\\{1,2}"
+    separator = rf"(?:{backslash}|{_SLASH})"
+    unc = r"(?:\\\\){1,2}"
+    # A lone root backslash can also introduce a JSON control or Unicode escape.
+    root = r"(?<!:)(?!\\(?-i:[bfnrt]\b|u[0-9a-fA-F]{4}))" + backslash
     segment = rf"(?:{component}|\.{{1,2}})"
-    tail = rf"(?:\.{{1,2}}[\\/])*{component}(?:[\\/]{segment})*[\\/]?"
-    drive = rf"[A-Za-z]:[\\/](?:{tail})?"
-    drive_relative = rf"[A-Za-z]:{component}(?:[\\/]{component})*[\\/]?"
-    share = rf"{component}\\{component}(?:\\{component})*\\?"
-    volume = rf"(?i:Volume)\{{{_UUID}\}}\\(?:{tail})?"
-    extended = rf"\\\\[?.]\\(?:{drive}|{volume}|(?i:UNC)\\{share}|{component}(?:\\{component})*\\?)"
-    return rf"(?:{extended}|\\\\{share}|{drive}|{drive_relative}|(?:\.{{1,2}}[\\/]|(?<!:)\\(?!\\)){tail})"
+    tail = rf"(?:\.{{1,2}}{separator})*{component}(?:{separator}{segment})*{separator}?"
+    drive = rf"[A-Za-z]:{separator}(?:{tail})?"
+    drive_relative = rf"[A-Za-z]:{component}(?:{separator}{component})*{separator}?"
+    share = rf"{component}(?:{backslash}{component})+(?:{backslash})?"
+    volume = rf"(?i:Volume)\{{{_UUID}\}}{backslash}(?:{tail})?"
+    device = rf"{component}(?:{backslash}{component})*(?:{backslash})?"
+    extended = rf"{unc}[?.]{backslash}(?:{drive}|{volume}|(?i:UNC){backslash}{share}|{device})"
+    return rf"(?:{extended}|{unc}{share}|{drive}|{drive_relative}|(?:\.{{1,2}}{separator}|{root}){tail})"
 
 
 def _unix_path(component: str) -> str:
-    prefix = r"(?:/+(?!\*)|\.{1,2}/|~[\w.-]*/)"
+    slashes = rf"(?:{_SLASH})+"
+    prefix = rf"(?:{slashes}(?!\*)|\.{{1,2}}{_SLASH}|~[\w.-]*{_SLASH})"
     segment = rf"(?:{component}|\.{{1,2}})"
-    return rf"{prefix}(?:\.{{1,2}}/+)*{component}(?:/+{segment})*/?"
+    return rf"{prefix}(?:\.{{1,2}}{slashes})*{component}(?:{slashes}{segment})*(?:{_SLASH})?"
 
 
-def _path_expression(build_path: Callable[[str], str], invalid: str, start: str) -> str:
+def _path_expression(build_path: Callable[[str], str], quoted_character: str, start: str) -> str:
     forms = []
     for quote in ('"', "'"):
-        component = rf"(?=[^{invalid}{quote}]*\w)[^{invalid}{quote}]+"
-        forms.append(rf"(?<={quote}){build_path(component)}(?={quote})")
+        character = quoted_character.format(quote=quote)
+        path = build_path(rf"(?={character}*\w){character}+")
+        # Try escaped quotes first so the closing \" stays outside the match.
+        if quote == '"':
+            forms.append(rf'(?<=\\"){path}(?=\\")')
+        forms.append(rf"(?<={quote}){path}(?={quote})")
     # Unquoted log tokens need stricter characters than filesystem names.
     character = r"(?:[\w.@+~$!#&=-]|%[0-9A-Fa-f]{2})"
     component = rf"(?={character}*\w){character}+"
@@ -64,8 +79,13 @@ def _path_expression(build_path: Callable[[str], str], invalid: str, start: str)
     return "(?:" + "|".join(forms) + ")"
 
 
-WINDOWS_PATH_PATTERN = _path_expression(_windows_path, r'\\/:*?"<>|\x00-\x1f', r"(?<![^\s=:(\[{,;])")
-UNIX_PATH_PATTERN = _path_expression(_unix_path, r"/\x00-\x1f", r"(?<![^\s=(\[{,;])")
+WINDOWS_PATH_PATTERN = _path_expression(
+    _windows_path, r'[^\\/:*?"<>|\x00-\x1f{quote}]', r"(?<![^\s=:(\[{,;])",
+)
+# A quoted Unix name may contain a backslash unless it starts an escaped separator.
+UNIX_PATH_PATTERN = _path_expression(
+    _unix_path, r"(?:[^\\/\x00-\x1f{quote}]|\\(?!/))", r"(?<![^\s=(\[{,;])",
+)
 
 REGEX_PRESETS = (
     ("Email addresses", r"[\w.!#$%&'*+/=?^`{|}~-]+@[\w-]+(?:\.[\w-]+)+"),

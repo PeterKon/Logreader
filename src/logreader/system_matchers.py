@@ -39,6 +39,7 @@ _SCOPED_SIGNALS = r"""
     EACCES|EPERM|EIO|EBUSY|ERROR_ACCESS_DENIED
     | PermissionError|PermissionDenied|AccessDeniedException|UnauthorizedAccessException|IOException
     | (?:permission|access)\s+(?:is\s+)?denied
+    | path\s+requested\s+(?:\\?"[^"\r\n]+"|'[^'\r\n]+')\s+is\s+not\s+available
     | operation\s+not\s+permitted
     | (?:input/output|I/O|read|write)\s+(?:errors?|failures?|failed)
     | (?:failed\s+to|unable\s+to|cannot|can't|could\s+not|couldn't)\s+
