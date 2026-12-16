@@ -5,7 +5,7 @@ from PySide6.QtTest import QTest
 from logreader.ui.results.result_coordinates import TextPoint
 from logreader.ui.results.results_model import SourceLocation
 from logreader.ui.source_model import SourcePresentation
-from qt_helpers import wait_for_load, wait_until
+from qt_helpers import groove_rect, slider_rect, wait_for_load, wait_until
 
 
 class SourceRetentionTests(SourceViewCase):
@@ -46,14 +46,16 @@ class SourceRetentionTests(SourceViewCase):
         self.assertIsNone(self.page.session.analysis)
 
     def test_wrapped_seek_into_unloaded_long_row_preserves_sparse_loading(self):
-        lines = ["short"] * 120000
+        lines = ["short"] * 600000
         lines[80000] = "x" * 80000
         self.stage(tuple(lines))
         self.view.set_line_wrapping(True)
         self.view.set_source_active(True)
         self.settle_source()
         editor, bar = self.source.editor, self.source.global_scroll
-        wait_until(lambda: editor.wrapped_lines.complete)
+        near_end = len(lines) - 100
+        self.source.set_bookmarks([self.source.first_line + 80000, near_end])
+        wait_until(lambda: editor.wrapped_lines.settled)
         self.assertLess(editor.ranges.loaded_count, 256)
         self.assertFalse(editor.ranges.contains(80000))
         self.assertGreater(bar.maximum(), len(lines) + 100)
@@ -64,6 +66,10 @@ class SourceRetentionTests(SourceViewCase):
         self.assertEqual(bar.value(), 80100)
         self.assertLess(editor.ranges.loaded_count, 512)
         self.assertFalse(editor.ranges.contains(40000))
+        markers = bar._marker_rows_for_groove(groove_rect(bar), bookmarks=True)
+        self.source.go_to_line(near_end)
+        self.settle_source()
+        self.assertEqual(markers[-1], slider_rect(bar).center().y())
 
     def test_global_scrollbar_seeks_and_revisit_does_not_insert_again(self):
         lines = tuple(f"Source row {i}" for i in range(5000))

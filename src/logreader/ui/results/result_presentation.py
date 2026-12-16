@@ -32,6 +32,7 @@ class PresentationModel:
         self.row_count = 0
         self.starts, self.runs = [], []
         self.source_starts, self.display_starts = [], []
+        self._section_rows = []
         self.match_labels: dict[str, str] = {}
         self._label_fragments = {}
         if not defer:
@@ -49,6 +50,7 @@ class PresentationModel:
         self.runs.clear()
         self.source_starts.clear()
         self.display_starts.clear()
+        self._section_rows.clear()
         self.match_labels.clear()
         self._label_fragments.clear()
         self._decorations(self.header_operations)
@@ -64,6 +66,8 @@ class PresentationModel:
                 self._decorations([("\n", "heading", True), CategoryLabel(presentation.key, "heading"),
                                    (presentation.heading("") + "\n\n", "heading", True)])
             for index, excerpt in enumerate(presentation.excerpts):
+                if index == 0:
+                    self._section_rows.append(self.row_count)
                 self.source_starts.append(section.row_starts[index])
                 self.display_starts.append(self.row_count)
                 self._append(section.row_starts[index], len(excerpt.lines))
@@ -128,6 +132,12 @@ class PresentationModel:
     def display_row(self, logical_row):
         index = bisect_right(self.source_starts, logical_row) - 1
         return self.display_starts[index] + logical_row - self.source_starts[index]
+
+    def gaps_before(self, row):
+        if not self.config.separate_entries:
+            return 0
+        # Every excerpt except the first in a section has a separator.
+        return bisect_right(self.display_starts, row) - bisect_right(self._section_rows, row)
 
     def line(self, row):
         entry = self.entry(row)

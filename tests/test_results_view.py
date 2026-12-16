@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from qt_helpers import painted_character, qt_application, retire_window, wait_source
+from qt_helpers import groove_rect, painted_character, qt_application, retire_window, slider_rect, wait_source
 from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtGui import QContextMenuEvent, QFont, QTextCursor, QWheelEvent
 from PySide6.QtTest import QTest
@@ -633,6 +633,33 @@ class ResultsViewTests(unittest.TestCase):
         self.assertFalse(self.view.show_result_location(SourceLocation("snapshot", 1)))
         self.assertEqual(editor.textCursor().position(), before)
 
+    def test_wrapped_search_pips_survive_layout_eviction(self):
+        lines = ["ERROR: ordinary"] * 650
+        for row in (20, 200, 400, 610):
+            lines[row] = "ERROR: needle " + "alpha-long-word " * 1200 + "needle"
+        self.view.set_line_wrapping(True)
+        editor = self.render(lines)
+        editor.cache_units = 25000
+        bar = self.view.global_scroll
+        self.view._search_input.setText("needle")
+        self.view.search_results()
+        wait_for_search(self.view)
+        wait_until(lambda: editor.wrapped_lines.settled and editor.end_top() is not None)
+        groove = groove_rect(bar)
+        markers = bar._marker_rows_for_groove(groove)
+        self.assertEqual(len(markers), 8)
+        for i, marker in enumerate(markers):
+            self.view._navigate_search(i)
+            wait_for_search(self.view)
+            self.assertEqual(slider_rect(bar).center().y(), marker)
+            self.assertIs(bar._marker_rows_for_groove(groove), markers)
+
+        self.assertNotIn(bar.match_rows[0], editor._cached_rows)
+        editor._block(bar.match_rows[0]).layout().clearLayout()
+        # A fresh projection must still distinguish both hits on the evicted row.
+        bar.set_marker_rows(matches=bar.match_rows, hits=self.view._search_matches)
+        self.assertEqual(bar._marker_rows_for_groove(groove), markers)
+
     def test_search_controls_center_matches_in_both_viewers_and_result_modes(self):
         prefix = "ERROR: 😀 " + "wrapped words " * 40
         lines = tuple((prefix + "needle tail" if i in (120, 220) else
@@ -658,6 +685,9 @@ class ResultsViewTests(unittest.TestCase):
                         wait_for_search(self.view)
                         wait_source(self.view)
                         self.assertEqual(editor.top_point(), TextPoint(0))
+                        if wrapped:
+                            wait_until(lambda: editor.wrapped_lines.settled)
+                        bar = (self.view.source_view if source_active else self.view).global_scroll
                         for action, row in (
                             (lambda: QTest.keyClick(self.view.windowHandle(), Qt.Key.Key_Down), 120),
                             (self.view._search_navigation.stepDown, 220),
@@ -668,6 +698,8 @@ class ResultsViewTests(unittest.TestCase):
                             self.assertEqual(editor.source_number(editor.textCursor().blockNumber()),
                                              10000001 + row)
                             self.assertEqual(editor.caret.column, utf16_length(prefix))
+                            markers = bar._marker_rows_for_groove(groove_rect(bar))
+                            self.assertIn(slider_rect(bar).center().y(), markers)
                             self.assertLess(abs(editor.cursorRect().center().y() - editor.viewport().height() / 2),
                                             editor.fontMetrics().height())
                             self.assertTrue(editor.viewport_evidence()["useful"])

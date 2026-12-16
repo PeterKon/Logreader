@@ -368,6 +368,7 @@ class SparseResultsEditor(ProgressiveResultsEditor):
         self._context_insertion_id = None
         self._end_screen = None
         self._gap_format = None
+        self.text_line_height = self.gap_height = None
         super().__init__(presentation, parent)
         # QObject destruction can leave Python wrapper cycles alive. Drop the
         # large result graph when Qt retires the editor, without forcing GC.
@@ -392,6 +393,12 @@ class SparseResultsEditor(ProgressiveResultsEditor):
         self.wrapped_lines = None
         self._retained_frame = None
 
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.FontChange:
+            # The base handler has now resized the excerpt separators.
+            self.text_line_height = self.gap_height = None
+
     def set_results(self, presentation):
         self.navigation.reset()
         self._cancel_wheel()
@@ -406,6 +413,7 @@ class SparseResultsEditor(ProgressiveResultsEditor):
             self._retained_frame = None
             self._cached_rows.clear()
             self._prepared_layouts.clear()
+            self._gap_format = self.text_line_height = self.gap_height = None
             self.wrapped_lines = None
             self._visible_rows.clear()
             self._visible_geometry = None
@@ -697,6 +705,13 @@ class SparseResultsEditor(ProgressiveResultsEditor):
         return self.wrapped_lines
 
     def remember_layout(self, row, block, geometry):
+        # Use the same rounded line heights as centered navigation, even
+        # after these individual block layouts have been evicted.
+        if self.text_line_height is None or (self.gap_height is None and self._gap_format is not None):
+            if isinstance(block.userData(), ExcerptGapBlock):
+                self.gap_height = round(block.layout().lineAt(0).height())
+            elif self.text_line_height is None:
+                self.text_line_height = round(block.layout().lineAt(0).height())
         if geometry[2] != self.LineWrapMode.NoWrap:
             self.wrap_index(geometry).measure(row, block)
         self._prepared_layouts[row] = geometry, block.userState()

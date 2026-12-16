@@ -9,7 +9,7 @@ from unittest.mock import patch
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QThreadPool, Qt
 from PySide6.QtGui import QFont, QFontDatabase, QTextCursor, QTextLine
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QStyle, QStyleOptionSlider
 
 from logreader.document_session import LoadPhase
 from logreader.search_storage import utf16_length
@@ -83,6 +83,20 @@ def wait_until(predicate):
             return
         QTest.qWait(10)
     raise AssertionError("Work did not reach the expected state")
+
+
+def _scroll_rect(bar, control):
+    option = QStyleOptionSlider()
+    bar.initStyleOption(option)
+    return bar.style().subControlRect(QStyle.ComplexControl.CC_ScrollBar, option, control, bar)
+
+
+def slider_rect(bar):
+    return _scroll_rect(bar, QStyle.SubControl.SC_ScrollBarSlider)
+
+
+def groove_rect(bar):
+    return _scroll_rect(bar, QStyle.SubControl.SC_ScrollBarGroove)
 
 
 def wait_source(view):

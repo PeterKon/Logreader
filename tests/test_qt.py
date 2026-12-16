@@ -9,7 +9,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
-    from qt_helpers import qt_application, retire_window, trigger_pattern_action, wait_until
+    from qt_helpers import groove_rect, qt_application, retire_window, slider_rect, trigger_pattern_action, wait_until
     from qt_helpers import render_results, wait_for_navigation, wait_for_render, wait_for_search, wait_for_load
     from PySide6.QtCore import QEvent, QMimeData, QObject, QPoint, QPointF, Qt, QUrl
     from PySide6.QtGui import (
@@ -1202,14 +1202,8 @@ class LogreaderQtTests(unittest.TestCase):
         self.window.resize(1_000, 700)
         self.window.show()
         self._wait_for_controls_layout()
-        option = QStyleOptionSlider()
-        scrollbar.initStyleOption(option)
-        groove = scrollbar.style().subControlRect(
-            QStyle.ComplexControl.CC_ScrollBar,
-            option,
-            QStyle.SubControl.SC_ScrollBarGroove,
-            scrollbar,
-        )
+        wait_until(lambda: results.end_top() is not None)
+        groove = groove_rect(scrollbar)
         marker_rows = scrollbar._marker_rows_for_groove(groove)
 
         self.assertEqual(len(scrollbar.match_rows), match_count)
@@ -1219,12 +1213,7 @@ class LogreaderQtTests(unittest.TestCase):
             all(groove.top() <= row <= groove.bottom() for row in marker_rows)
         )
 
-        slider = scrollbar.style().subControlRect(
-            QStyle.ComplexControl.CC_ScrollBar,
-            option,
-            QStyle.SubControl.SC_ScrollBarSlider,
-            scrollbar,
-        )
+        slider = slider_rect(scrollbar)
         scrollbar_image = scrollbar.grab().toImage()
         visible_marker_pixels = [
             (x, y)
@@ -1248,15 +1237,14 @@ class LogreaderQtTests(unittest.TestCase):
         self.assertEqual(scrollbar._marker_rows_for_groove(groove), ())
 
 
-    def test_results_search_marker_alignment_uses_blocks_after_resize(self):
+    def test_results_search_marker_alignment_uses_thumb_center_after_resize(self):
         results_view = self.window.findChild(ResultsView, "resultsPanel")
-        results = results_view.editor
         search = self.window.findChild(QLineEdit, "resultsSearch")
         lines = ["ordinary"] * 2_001
         lines[100] = "TARGET short"
         lines[1_000] = f"{'x' * 100_000} TARGET"
         lines[1_900] = "TARGET short"
-        results = render_results(self.window._document.results_view, ("\n".join(lines)).splitlines())
+        results = render_results(results_view, lines)
         search.setText("TARGET")
         search.returnPressed.emit()
         wait_for_search(self.window)
@@ -1267,23 +1255,13 @@ class LogreaderQtTests(unittest.TestCase):
                 self.window.show()
                 self.app.processEvents()
                 scrollbar = results_view.global_scroll
-                option = QStyleOptionSlider()
-                scrollbar.initStyleOption(option)
-                groove = scrollbar.style().subControlRect(
-                    QStyle.ComplexControl.CC_ScrollBar,
-                    option,
-                    QStyle.SubControl.SC_ScrollBarGroove,
-                    scrollbar,
-                )
-
-                marker_rows = scrollbar._marker_rows_for_groove(groove)
-                row_span = groove.height() - 1
-                block_span = results.presentation.row_count - 1
-                expected_rows = tuple(
-                    groove.top() + results.presentation.display_row(block) * row_span // block_span
-                    for block in (100, 1_000, 1_900)
-                )
-                self.assertEqual(marker_rows, expected_rows)
+                for i in range(3):
+                    results_view._navigate_search(i)
+                    wait_for_search(results_view)
+                    wait_until(lambda: results.end_top() is not None)
+                    # Visiting the long line can reveal a horizontal scrollbar.
+                    markers = scrollbar._marker_rows_for_groove(groove_rect(scrollbar))
+                    self.assertEqual(markers[i], slider_rect(scrollbar).center().y())
 
 
     def test_wrapped_search_markers_follow_visual_line_layout(self):
@@ -1314,27 +1292,14 @@ class LogreaderQtTests(unittest.TestCase):
                 self.app.processEvents()
                 wait_until(lambda: results.end_top() is not None)
                 scrollbar = results_view.global_scroll
-                option = QStyleOptionSlider()
-                scrollbar.initStyleOption(option)
-                groove = scrollbar.style().subControlRect(
-                    QStyle.ComplexControl.CC_ScrollBar,
-                    option,
-                    QStyle.SubControl.SC_ScrollBarGroove,
-                    scrollbar,
-                )
-
-                first, middle, last = map(results.presentation.display_row, (20, 100, 180))
-                layout = results._block(middle).layout()
-                extra = layout.lineCount() - 1
-                self.assertGreater(extra, 0)
-                end_hit = layout.lineForTextPosition(lines[100].rindex("TARGET")).lineNumber()
-                extent = results.presentation.row_count + extra - 1
-                expected_rows = tuple(groove.top() + row * (groove.height() - 1) // extent
-                                      for row in (first, middle, middle + end_hit, last + extra))
-                self.assertEqual(
-                    scrollbar._marker_rows_for_groove(groove),
-                    expected_rows,
-                )
+                wait_until(lambda: results.wrapped_lines.settled)
+                markers = scrollbar._marker_rows_for_groove(groove_rect(scrollbar))
+                centers = []
+                for i in range(4):
+                    results_view._navigate_search(i)
+                    wait_for_search(results_view)
+                    centers.append(slider_rect(scrollbar).center().y())
+                self.assertEqual(markers, tuple(centers))
 
 
     def test_search_entry_clear_buttons_use_white_glyphs(self):

@@ -4,7 +4,7 @@ import unittest
 from time import perf_counter
 from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from qt_helpers import qt_application, retire_window
+from qt_helpers import qt_application, retire_window, slider_rect
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, Qt
 from PySide6.QtGui import QTextCursor, QWheelEvent
 from PySide6.QtTest import QTest
@@ -71,13 +71,6 @@ class PaintObserver(QObject):
         if event.type() == QEvent.Type.Paint:
             self.rows.append(self.editor.top_point())
         return False
-
-
-def slider_rect(bar):
-    option = QStyleOptionSlider()
-    bar.initStyleOption(option)
-    return bar.style().subControlRect(QStyle.ComplexControl.CC_ScrollBar, option,
-                                     QStyle.SubControl.SC_ScrollBarSlider, bar)
 
 
 class ProgressiveResultsTests(unittest.TestCase):

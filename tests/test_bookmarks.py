@@ -10,9 +10,9 @@ from qt_helpers import qt_application, retire_window, wait_source
 from PySide6.QtCore import QPoint, QPointF, Qt, QTimer
 from PySide6.QtGui import QColor, QContextMenuEvent, QFont, QTextCursor, QWheelEvent
 from PySide6.QtTest import QSignalSpy, QTest
-from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QLineEdit, QMenu, QStyle, QStyleOptionSlider, QTabBar, QToolTip
+from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QLineEdit, QMenu, QTabBar, QToolTip
 
-from qt_helpers import wait_for_search, wait_for_navigation, wait_until
+from qt_helpers import groove_rect, slider_rect, wait_for_search, wait_for_navigation, wait_until
 from logreader.ui.bookmarks import BookmarkDeletionDialog, BookmarkNameDialog, BookmarkNotesDialog
 from logreader.config import LogreaderConfig
 from logreader.core import analyze_lines
@@ -402,12 +402,8 @@ class BookmarkTests(unittest.TestCase):
                 wait_source(self.view)
                 marks = scrollbar.bookmark_rows
                 self.assertEqual(len(marks), 4 if source_active else 3)
-                option = QStyleOptionSlider()
-                scrollbar.initStyleOption(option)
-                groove = scrollbar.style().subControlRect(QStyle.ComplexControl.CC_ScrollBar, option,
-                                                         QStyle.SubControl.SC_ScrollBarGroove, scrollbar)
-                slider = scrollbar.style().subControlRect(QStyle.ComplexControl.CC_ScrollBar, option,
-                                                         QStyle.SubControl.SC_ScrollBarSlider, scrollbar)
+                groove = groove_rect(scrollbar)
+                slider = slider_rect(scrollbar)
                 bookmarks = scrollbar._marker_rows_for_groove(groove, bookmarks=True)
                 search = scrollbar._marker_rows_for_groove(groove)
                 overlap = set(bookmarks) & set(search)
@@ -425,7 +421,7 @@ class BookmarkTests(unittest.TestCase):
                         self.assertEqual(image.pixelColor(groove.center().x(), row).name(), THEME_COLORS["bookmark_marker"])
                 self.view._search_input.clear()
                 self.assertFalse(scrollbar.match_rows)
-                self.assertEqual(scrollbar._marker_rows_for_groove(groove, bookmarks=True), bookmarks)
+                self.assertIs(scrollbar._marker_rows_for_groove(groove, bookmarks=True), bookmarks)
                 image = scrollbar.grab().toImage()
                 for row in bookmarks:
                     if not slider.top() <= row <= slider.bottom():
@@ -458,17 +454,15 @@ class BookmarkTests(unittest.TestCase):
                         wait_for_navigation(self.view)
                         wait_until(lambda: editor.end_top() is not None)
                     scrollbar = self.view.source_view.global_scroll if source_active else self.view.global_scroll
-                    option = QStyleOptionSlider()
-                    scrollbar.initStyleOption(option)
-                    groove = scrollbar.style().subControlRect(QStyle.ComplexControl.CC_ScrollBar, option,
-                                                             QStyle.SubControl.SC_ScrollBarGroove, scrollbar)
-                    first, middle, last = scrollbar.bookmark_rows
-                    extra = editor._block(middle).layout().lineCount() - 1
-                    self.assertGreater(extra, 0)
-                    extent = editor.presentation.row_count + extra - 1
-                    expected = tuple(groove.top() + row * (groove.height() - 1) // extent
-                                     for row in (first, middle, last + extra))
-                    self.assertEqual(scrollbar._marker_rows_for_groove(groove, bookmarks=True), expected)
+                    wait_until(lambda: editor.wrapped_lines.settled)
+                    marks = scrollbar._marker_rows_for_groove(groove_rect(scrollbar), bookmarks=True)
+                    centers = []
+                    for number in (1021, 1101, 1181):
+                        self.bookmarks.activate(SourceLocation("snapshot", number))
+                        wait_source(self.view)
+                        wait_for_navigation(self.view)
+                        centers.append(slider_rect(scrollbar).center().y())
+                    self.assertEqual(marks, tuple(centers))
 
     def test_bookmark_markers_update_on_reanalysis_removal_and_source_replacement(self):
         lines = tuple(f"ERROR: {i}" for i in range(100))
