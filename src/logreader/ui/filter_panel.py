@@ -1213,6 +1213,8 @@ class FilterPanel(QGroupBox):
         if toggle_object_name is not None:
             toggle_button = self._build_pattern_toggle(pattern_keys, toggle_object_name)
             toggle_button.setProperty("patternGroupToggle", True)
+            if pattern_keys == PAIRED_PATTERN_KEYS:
+                toggle_button.setMinimumWidth(toggle_button.fontMetrics().horizontalAdvance("Select all"))
             header.addWidget(toggle_button, 0, Qt.AlignmentFlag.AlignVCenter)
             group.set_border_widgets(heading, toggle_button)
         outer_layout.addLayout(header)

@@ -1007,6 +1007,18 @@ class FilterPanelTests(unittest.TestCase):
                 )
                 self.assertEqual(self.panel.build_config().custom_patterns, ("keep",))
 
+    def test_paired_pattern_group_keeps_its_select_all_width(self):
+        self.panel.setStyleSheet(INTERFACE_STYLE_SHEET)
+        self.panel.resize(975, 500)
+        self.panel.show()
+        self.app.processEvents()
+        group = self.panel.findChild(QGroupBox, "pairedPatternGroup")
+        toggle = group.findChild(QPushButton, "togglePairedButton")
+        width = group.width()
+        toggle.click()
+        self.app.processEvents()
+        self.assertEqual(group.width(), width)
+
     def test_pattern_tab_widths_stay_fixed_for_every_selection_count(self):
         self.panel.setStyleSheet(INTERFACE_STYLE_SHEET)
         self.panel.resize(975, 500)
