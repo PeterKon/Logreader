@@ -280,6 +280,19 @@ class ProgressiveResultsTests(unittest.TestCase):
                 self.wait_jump(editor)
                 self.assertEqual(editor.top_point(), TextPoint(0))
 
+    def test_wrapped_resize_can_seek_to_the_new_end_before_estimates_finish(self):
+        lines = ["ERROR: ordinary"] * 100 + ["ERROR: " + "long payload " * 300]
+        view = self.window(fraction=1, wrapped=True, lines=lines)
+        editor, bar = view.editor, view.global_scroll
+        self.wait(lambda: editor.end_top() is not None and editor.wrapped_lines.complete)
+        view.resize(560, view.height())
+        self.wait(lambda: editor.end_top() is not None)
+        bar.setValue(bar.maximum())
+        self.wait_jump(editor)
+        self.assert_final_screen(view)
+        self.wait(lambda: editor.wrapped_lines.complete)
+        self.assert_final_screen(view)
+
     def test_resize_keeps_scrollbar_range_stable_until_new_geometry_is_ready(self):
         for wrapped in (False, True):
             with self.subTest(wrapped=wrapped):

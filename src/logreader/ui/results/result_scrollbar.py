@@ -96,6 +96,7 @@ class GlobalMarkerScrollBar(QScrollBar):
         self.match_rows = array("I")
         self._hits = None
         self._wrap = None
+        self._resize_wrap = None
         self._wrap_revision = None
         self.bookmark_rows = array("I")
         self._marker_cache = {}
@@ -130,9 +131,15 @@ class GlobalMarkerScrollBar(QScrollBar):
         cached = self._marker_cache.get(bookmarks)
         if cached is not None and cached[0] == key:
             return cached[1]
+        scale = _MarkerScale(self.editor, groove, slider, self.maximum(), wrap)
+        if cached is not None and self._resize_wrap is not None:
+            # Scale the original pixels to the new thumb travel on diagonal
+            # drags. Never round an already scaled projection a second time.
+            _, rows, first, travel = cached
+            if travel:
+                return tuple(scale.first + round((row - first) * scale.travel / travel) for row in rows)
         if wrap and not bookmarks:
             wrap.estimated_hits.clear()
-        scale = _MarkerScale(self.editor, groove, slider, self.maximum(), wrap)
         rows = []
         index = 0
         # Skip all matches sharing a pixel so painting stays bounded by height.
@@ -162,7 +169,7 @@ class GlobalMarkerScrollBar(QScrollBar):
                 # already covers that pixel regardless of either hit's column.
                 index += 1
         result = tuple(rows)
-        self._marker_cache[bookmarks] = (key, result)
+        self._marker_cache[bookmarks] = (key, result, scale.first, scale.travel)
         return result
 
     def _hit_pixels(self, row, start, scale):
@@ -303,6 +310,8 @@ class ProgressivePositionScrollBar(GlobalMarkerScrollBar):
 
 
 class SparsePositionScrollBar(ProgressivePositionScrollBar):
+    _resize_delay_ms = 100
+
     def __init__(self, editor, parent=None):
         self._painted_option = None
         self._estimate_timer = None
@@ -311,7 +320,8 @@ class SparsePositionScrollBar(ProgressivePositionScrollBar):
         self.setVisible(editor.presentation.row_count > 0)
 
     def _paint_bar(self, event):
-        if (self.editor.end_top() is None and self.editor._end_screen is not None
+        if (self._resize_wrap is None and self.editor.end_top() is None
+                and self.editor._end_screen is not None
                 and self._painted_option is not None and not self.isSliderDown()
                 and not self._navigating):
             option = QStyleOptionSlider()
@@ -340,12 +350,14 @@ class SparsePositionScrollBar(ProgressivePositionScrollBar):
 
     def set_marker_rows(self, **markers):
         super().set_marker_rows(**markers)
-        if self._wrap and not self._wrap.settled:
-            self._schedule_measurement(self._wrap)
+        wrap = self._resize_wrap or self._wrap
+        if wrap and self._needs_measurement(wrap):
+            self._schedule_measurement()
 
-    def _schedule_measurement(self, wrap):
-        if wrap.complete and not (self.match_rows or self.bookmark_rows):
-            return
+    def _needs_measurement(self, wrap):
+        return not wrap.complete or (wrap.refining and bool(self.match_rows or self.bookmark_rows))
+
+    def _schedule_measurement(self, *, resized=False):
         if not self.editor.isVisible() or self.isSliderDown():
             return
         if self._estimate_timer is None:
@@ -353,11 +365,13 @@ class SparsePositionScrollBar(ProgressivePositionScrollBar):
             self._estimate_timer.setSingleShot(True)
             self._estimate_timer.setTimerType(Qt.TimerType.PreciseTimer)
             self._estimate_timer.timeout.connect(self._estimate)
-        if not self._estimate_timer.isActive():
+        if resized:
+            self._estimate_timer.start(self._resize_delay_ms)
+        elif not self._estimate_timer.isActive():
             self._estimate_timer.start(1)
 
     def _estimate(self):
-        wrap = self._wrap
+        wrap = self._resize_wrap or self._wrap
         if (wrap is None or wrap is not self.editor.wrapped_lines
                 or not self.editor.isVisible() or self.isSliderDown()):
             return
@@ -369,7 +383,7 @@ class SparsePositionScrollBar(ProgressivePositionScrollBar):
                 return
             wrap.refine(self.editor)
             if wrap.refining:
-                self._schedule_measurement(wrap)
+                self._schedule_measurement()
                 return
         self.sync_position()
 
@@ -387,21 +401,35 @@ class SparsePositionScrollBar(ProgressivePositionScrollBar):
         # Keep the settled thumb until navigation publishes the actual top.
         if request is not None and request.center:
             return
-        # Keep the measured thumb geometry while a resize is being measured.
-        # Falling back to the full row count makes short results visibly jump.
-        if editor._end_screen is not None and editor.end_top() is None:
-            return
         wrap = None
         if editor.lineWrapMode() != editor.LineWrapMode.NoWrap and editor.presentation.row_count:
             wrap = editor.wrap_index(editor.layout_geometry())
             wrap.commit()
+            # Keep using the published index for painting and seeking while
+            # the editor lays out the new width. Only a new width resets the
+            # delay, never a subsequent measurement or loader notification.
+            if (wrap is not self._wrap and self._wrap and self._wrap.complete
+                    and (self._resize_wrap is not None or wrap.geometry[0] != self._wrap.geometry[0])
+                    and self._needs_measurement(wrap)):
+                resized = wrap is not self._resize_wrap
+                self._resize_wrap = wrap
+                self._schedule_measurement(resized=resized)
+                return
+        elif self._resize_wrap is not None:
+            self._estimate_timer.stop()
+            self._resize_wrap = None
+        # Keep the measured thumb geometry while a resize is being measured.
+        # Falling back to the full row count makes short results visibly jump.
+        if editor._end_screen is not None and editor.end_top() is None:
+            return
         if wrap is not self._wrap:
+            self._resize_wrap = None
             self._wrap = wrap
             self._wrap_revision = self._hit_revision = None
             self._marker_cache.clear()
             self.update()
-        if wrap and not wrap.settled:
-            self._schedule_measurement(wrap)
+        if wrap and self._needs_measurement(wrap):
+            self._schedule_measurement()
         elif wrap:
             if self._wrap_revision != wrap.revision:
                 self._wrap_revision = wrap.revision
@@ -435,7 +463,9 @@ class SparsePositionScrollBar(ProgressivePositionScrollBar):
         row, offset = self._wrap.locate(value)
         self._navigating = True
         try:
-            if value == self.maximum() and self.editor.end_top() is None:
+            if value == self.maximum() and (self._resize_wrap is not None or self.editor.end_top() is None):
+                # The last screen can start on a different row at the new width.
+                row = self._wrap.rows - 1
                 self.editor.navigate_to(TextPoint(row, self.editor._units(row)))
             elif offset:
                 # A warm drag can resolve straight to a column. Cold seeks

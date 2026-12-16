@@ -633,6 +633,35 @@ class ResultsViewTests(unittest.TestCase):
         self.assertFalse(self.view.show_result_location(SourceLocation("snapshot", 1)))
         self.assertEqual(editor.textCursor().position(), before)
 
+    def test_wrapped_resize_publishes_thumb_and_search_pips_together(self):
+        lines = ["ERROR: ordinary"] * 600
+        for row in (30, 120, 250, 510):
+            lines[row] = "ERROR: needle " + "long payload " * 300 + "needle"
+        self.view.set_line_wrapping(True)
+        editor = self.render(lines)
+        bar = self.view.global_scroll
+        self.view._search_input.setText("needle")
+        self.view.search_results()
+        wait_for_search(self.view)
+        editor.navigate_to(TextPoint(editor.presentation.display_row(300)))
+        wait_for_navigation(self.view)
+        wait_until(lambda: editor.wrapped_lines.settled and editor.end_top() is not None)
+        top = editor.top_point()
+        before = bar.grab().toImage()
+        original = bar.maximum(), bar.value()
+        for width in (860, 810, 650):
+            self.view.resize(width, self.view.height())
+            wait_until(lambda: editor.end_top() is not None)
+            self.assertEqual((bar.maximum(), bar.value()), original)
+            self.assertEqual(bar.grab().toImage(), before)
+
+        wait_until(lambda: editor.wrapped_lines.settled)
+        self.assertEqual(editor.top_point(), top)
+        self.assertGreater(bar.maximum(), original[0])
+        self.assertEqual(bar.maximum(), editor.end_scroll_maximum())
+        self.assertEqual(bar.value(), editor.wrapped_lines.start(top.row))
+        self.assertNotEqual(bar.grab().toImage(), before)
+
     def test_wrapped_search_pips_survive_layout_eviction(self):
         lines = ["ERROR: ordinary"] * 650
         for row in (20, 200, 400, 610):
