@@ -135,6 +135,15 @@ class PresentationModel:
             return self.logical.line(entry)
         return ResultLine(0, "".join(fragment.text for fragment in entry.fragments))
 
+    def iter_texts(self):
+        lines = self.logical.iter_lines()
+        for i, run in enumerate(self.runs):
+            if isinstance(run, int):
+                for _ in range(self.starts[i], self.starts[i + 1]):
+                    yield next(lines).text
+            else:
+                yield "".join(fragment.text for fragment in run.fragments)
+
     def resolve(self, location):
         row = self.logical.resolve(location)
         return self.display_row(row) if row is not None else None

@@ -15,6 +15,7 @@ class ReadingMove:
     origin: TextPoint
     delta: int
     keep_x: bool
+    row_lines: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,9 +61,9 @@ class SparseNavigation(ProgressiveNavigation):
             self.changed.emit()
         return True
 
-    def request_reading(self, origin, delta, *, move_caret=False, anchor=None):
+    def request_reading(self, origin, delta, *, move_caret=False, anchor=None, row_lines=0):
         return self.request(origin, move_caret=move_caret, anchor=anchor, reading=True,
-                            movement=ReadingMove(origin, delta, move_caret))
+                            movement=ReadingMove(origin, delta, move_caret, row_lines))
 
 
     def ready(self, request, point=None, *, top=None, immediate=False):
@@ -402,6 +403,13 @@ class SparseLoader(QObject):
                 return False
             layout = block.layout()
             count = layout.lineCount()
+            if request.movement.row_lines:
+                # Absolute thumb seeks stay within their selected row, even
+                # if its estimated height changes when Qt first lays it out.
+                index = self.motion_delta * count // request.movement.row_lines
+                self.target = TextPoint(self.motion_row, layout.lineAt(index).textStart())
+                self.row, self.height = self.target.row, 0
+                return True
             if self.motion_column is not None:
                 line = layout.lineForTextPosition(min(self.motion_column, block.length() - 1))
                 base = line.lineNumber()

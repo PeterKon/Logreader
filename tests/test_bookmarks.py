@@ -12,7 +12,7 @@ from PySide6.QtGui import QColor, QContextMenuEvent, QFont, QTextCursor, QWheelE
 from PySide6.QtTest import QSignalSpy, QTest
 from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QLineEdit, QMenu, QStyle, QStyleOptionSlider, QTabBar, QToolTip
 
-from qt_helpers import wait_for_search, wait_for_navigation
+from qt_helpers import wait_for_search, wait_for_navigation, wait_until
 from logreader.ui.bookmarks import BookmarkDeletionDialog, BookmarkNameDialog, BookmarkNotesDialog
 from logreader.config import LogreaderConfig
 from logreader.core import analyze_lines
@@ -454,16 +454,20 @@ class BookmarkTests(unittest.TestCase):
                     editor.ensureCursorVisible()
                     self.app.processEvents()
                     wait_source(self.view)
+                    if not source_active:
+                        wait_for_navigation(self.view)
+                        wait_until(lambda: editor.end_top() is not None)
                     scrollbar = self.view.source_view.global_scroll if source_active else self.view.global_scroll
                     option = QStyleOptionSlider()
                     scrollbar.initStyleOption(option)
                     groove = scrollbar.style().subControlRect(QStyle.ComplexControl.CC_ScrollBar, option,
                                                              QStyle.SubControl.SC_ScrollBarGroove, scrollbar)
-                    extent = scrollbar.maximum() + scrollbar.pageStep()
-                    self.assertGreater(extent, 0)
-                    expected = tuple(sorted({groove.top() + row * (groove.height() - 1)
-                                             // max(1, editor.presentation.row_count - 1)
-                                             for row in scrollbar.bookmark_rows}))
+                    first, middle, last = scrollbar.bookmark_rows
+                    extra = editor._block(middle).layout().lineCount() - 1
+                    self.assertGreater(extra, 0)
+                    extent = editor.presentation.row_count + extra - 1
+                    expected = tuple(groove.top() + row * (groove.height() - 1) // extent
+                                     for row in (first, middle, last + extra))
                     self.assertEqual(scrollbar._marker_rows_for_groove(groove, bookmarks=True), expected)
 
     def test_bookmark_markers_update_on_reanalysis_removal_and_source_replacement(self):

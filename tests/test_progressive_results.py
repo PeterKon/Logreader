@@ -223,6 +223,37 @@ class ProgressiveResultsTests(unittest.TestCase):
         self.assertEqual(editor.top_point(), TextPoint(0))
         self.assertEqual(bar.maximum(), 0)
 
+    def test_thumb_follows_wheel_and_seeks_inside_a_wrapped_middle_row(self):
+        lines = ["ERROR: short"] * 100
+        lines[40] = "ERROR: " + "long payload " * 3000
+        view = self.window(fraction=1, lines=lines, wrapped=True)
+        editor, bar = view.editor, view.global_scroll
+        row = editor.presentation.display_row(40)
+        self.jump(editor, row)
+        self.wait(lambda: editor.end_top() is not None and editor.wrapped_lines.complete)
+        layout = editor._block(row).layout()
+        self.assertEqual(bar.value(), row)
+        self.assertEqual(bar.maximum() + bar.pageStep(),
+                         editor.presentation.row_count + layout.lineCount() - 1)
+        before = slider_rect(bar).top()
+        self.wheel(editor, pixels=-10 * editor.fontMetrics().height())
+        self.finish_wheel(editor)
+        self.assertEqual(bar.value(), row + 10)
+        self.assertGreater(slider_rect(bar).top(), before)
+        offset = layout.lineCount() // 2
+        bar.setSliderDown(True)
+        bar.setSliderPosition(row + offset)
+        self.wait_jump(editor)
+        bar.setSliderDown(False)
+        self.assertEqual(editor.top_point(), TextPoint(row, layout.lineAt(offset).textStart()))
+        self.assertEqual(bar.value(), row + offset)
+        view.set_line_wrapping(False)
+        self.wait(lambda: editor.end_top() is not None)
+        self.assertEqual(bar.value(), row)
+        bar.setValue(row + 1)
+        self.wait_jump(editor)
+        self.assertEqual(editor.top_point(), TextPoint(row + 1))
+
     def test_scrollbar_drag_has_no_unused_travel_after_the_final_screen(self):
         for wrapped in (False, True):
             with self.subTest(wrapped=wrapped):

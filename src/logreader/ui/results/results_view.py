@@ -662,7 +662,7 @@ class ResultsView(ResultsControls):
             except StopIteration:
                 self._search_work = None
                 self._search_matches, self._pending_matches = self._pending_matches, LogicalMatches()
-                self.global_scroll.set_marker_rows(matches=self._pending_blocks)
+                self.global_scroll.set_marker_rows(matches=self._pending_blocks, hits=self._search_matches)
                 self._pending_blocks = array("Q")
                 self._revision += 1
                 self._apply_pending_navigation()

@@ -1292,7 +1292,7 @@ class LogreaderQtTests(unittest.TestCase):
         search = self.window.findChild(QLineEdit, "resultsSearch")
         lines = ["ordinary"] * 201
         lines[20] = "TARGET short"
-        lines[100] = f"{'x' * 4_000} TARGET"
+        lines[100] = f"TARGET {'x' * 4_000} TARGET"
         lines[180] = "TARGET short"
         results = render_results(self.window._document.results_view, ("\n".join(lines)).splitlines())
         results_view.set_line_wrapping(True)
@@ -1312,6 +1312,7 @@ class LogreaderQtTests(unittest.TestCase):
                 self.app.processEvents()
                 results.ensureCursorVisible()
                 self.app.processEvents()
+                wait_until(lambda: results.end_top() is not None)
                 scrollbar = results_view.global_scroll
                 option = QStyleOptionSlider()
                 scrollbar.initStyleOption(option)
@@ -1322,9 +1323,14 @@ class LogreaderQtTests(unittest.TestCase):
                     scrollbar,
                 )
 
-                expected_rows = tuple(groove.top() + results.presentation.display_row(row)
-                                      * (groove.height() - 1) // (results.presentation.row_count - 1)
-                                      for row in (20, 100, 180))
+                first, middle, last = map(results.presentation.display_row, (20, 100, 180))
+                layout = results._block(middle).layout()
+                extra = layout.lineCount() - 1
+                self.assertGreater(extra, 0)
+                end_hit = layout.lineForTextPosition(lines[100].rindex("TARGET")).lineNumber()
+                extent = results.presentation.row_count + extra - 1
+                expected_rows = tuple(groove.top() + row * (groove.height() - 1) // extent
+                                      for row in (first, middle, middle + end_hit, last + extra))
                 self.assertEqual(
                     scrollbar._marker_rows_for_groove(groove),
                     expected_rows,

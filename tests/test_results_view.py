@@ -12,7 +12,7 @@ from PySide6.QtGui import QContextMenuEvent, QFont, QTextCursor, QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QToolButton
 
-from qt_helpers import wait_for_search, wait_for_navigation, retire_results
+from qt_helpers import wait_for_search, wait_for_navigation, retire_results, wait_until
 from logreader.config import LogreaderConfig
 from logreader.core import analyze_lines
 from logreader.regex_presets import REGEX_PRESETS
@@ -64,6 +64,7 @@ class ResultsViewTests(unittest.TestCase):
     def assert_search_scroll_settles_once(self, action):
         viewer = self.view.source_view if self.view.source_active else self.view
         bar = viewer.global_scroll
+        editor = viewer.editor
         before = bar.value()
         positions = [before]
         paint = bar._paint_bar
@@ -82,10 +83,18 @@ class ResultsViewTests(unittest.TestCase):
             wait_for_navigation(self.view)
             wait_for_search(self.view)
             wait_source(self.view)
+            # A newly exposed horizontal bar can trigger a final resize.
+            if editor._end_screen is not None:
+                wait_until(lambda: editor.end_top() is not None)
             bar.repaint()
         after = bar.value()
         self.assertEqual(positions, [before, after] if after != before else [before])
-        self.assertEqual(after, viewer.editor.top_point().row)
+        if editor.wrapped_lines is None:
+            self.assertEqual(after, editor.top_point().row)
+        else:
+            row, offset = editor.wrapped_lines.locate(after)
+            line = editor._block(row).layout().lineAt(offset)
+            self.assertEqual(editor.top_point(), TextPoint(row, line.textStart()))
 
     def click_painted_point(self, point, *, active=True):
         editor = self.view.editor

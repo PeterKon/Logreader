@@ -35,6 +35,9 @@ class SourcePresentation:
         for row in range(self.row_count):
             yield self.line(row)
 
+    def iter_texts(self):
+        return iter(self.lines)
+
     def resolve(self, location):
         source = location.source if isinstance(location, ResultLocation) else location
         if source.snapshot_id != self.snapshot_id:

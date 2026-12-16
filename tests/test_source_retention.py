@@ -5,7 +5,7 @@ from PySide6.QtTest import QTest
 from logreader.ui.results.result_coordinates import TextPoint
 from logreader.ui.results.results_model import SourceLocation
 from logreader.ui.source_model import SourcePresentation
-from qt_helpers import wait_for_load
+from qt_helpers import wait_for_load, wait_until
 
 
 class SourceRetentionTests(SourceViewCase):
@@ -44,6 +44,26 @@ class SourceRetentionTests(SourceViewCase):
         self.assertEqual(self.window.statusBar().currentMessage(), "120,000 of 170,000 lines shown - UTF-8")
         self.assertFalse(self.page.session.is_busy)
         self.assertIsNone(self.page.session.analysis)
+
+    def test_wrapped_seek_into_unloaded_long_row_preserves_sparse_loading(self):
+        lines = ["short"] * 120000
+        lines[80000] = "x" * 80000
+        self.stage(tuple(lines))
+        self.view.set_line_wrapping(True)
+        self.view.set_source_active(True)
+        self.settle_source()
+        editor, bar = self.source.editor, self.source.global_scroll
+        wait_until(lambda: editor.wrapped_lines.complete)
+        self.assertLess(editor.ranges.loaded_count, 256)
+        self.assertFalse(editor.ranges.contains(80000))
+        self.assertGreater(bar.maximum(), len(lines) + 100)
+        bar.setValue(80100)
+        self.settle_source()
+        layout = editor._block(80000).layout()
+        self.assertEqual(editor.top_point(), TextPoint(80000, layout.lineAt(100).textStart()))
+        self.assertEqual(bar.value(), 80100)
+        self.assertLess(editor.ranges.loaded_count, 512)
+        self.assertFalse(editor.ranges.contains(40000))
 
     def test_global_scrollbar_seeks_and_revisit_does_not_insert_again(self):
         lines = tuple(f"Source row {i}" for i in range(5000))

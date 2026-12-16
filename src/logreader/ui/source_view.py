@@ -484,7 +484,7 @@ class SourceView(QWidget):
             except StopIteration:
                 self._search_work = None
                 self.matches, self._pending = self._pending, SourceMatches()
-                self.global_scroll.set_marker_rows(matches=self._pending_markers)
+                self.global_scroll.set_marker_rows(matches=self._pending_markers, hits=self.matches)
                 self._pending_markers = array("Q")
                 direction, self._pending_navigation = self._pending_navigation, None
                 self._status(f"0 / {len(self.matches):,}" if self.matches else "No matches")

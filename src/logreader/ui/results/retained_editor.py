@@ -10,6 +10,7 @@ from .result_coordinates import TextPoint, WindowedResultsEditor
 from .results_editor import SUMMARY_PATTERN_PROPERTY, ExcerptGapBlock, ResultsStructureArea, StructuralBlock, SummaryBlock, size_excerpt_gap
 from .results_style import _results_editor_style_sheet
 from .range_loading import SparseNavigation
+from .wrapped_lines import WrappedLines
 from .loaded_ranges import RangeIndex, RetainedBoundary, Span, UnloadedGap
 from ..widgets.search_widgets import SearchMarkerScrollBar
 from ..widgets.line_number_editor import LineNumberEditor
@@ -361,6 +362,7 @@ class SparseResultsEditor(ProgressiveResultsEditor):
         self._visible_rows = set()
         self._visible_geometry = None
         self._prepared_layouts = OrderedDict()
+        self.wrapped_lines = None
         self._gap_pixels = 2048
         self._covered_edit = False
         self._context_insertion_id = None
@@ -387,6 +389,7 @@ class SparseResultsEditor(ProgressiveResultsEditor):
     def _release_result_data(self):
         # Only Python attributes: the native editor is being destroyed.
         self.presentation = self.model = None
+        self.wrapped_lines = None
         self._retained_frame = None
 
     def set_results(self, presentation):
@@ -403,6 +406,7 @@ class SparseResultsEditor(ProgressiveResultsEditor):
             self._retained_frame = None
             self._cached_rows.clear()
             self._prepared_layouts.clear()
+            self.wrapped_lines = None
             self._visible_rows.clear()
             self._visible_geometry = None
             self._cached_units = self.layout_visits = self._max_horizontal = 0
@@ -556,6 +560,7 @@ class SparseResultsEditor(ProgressiveResultsEditor):
             return
         with self.preserving_reading_position():
             self._retained_frame = self._end_screen = None
+            self.wrapped_lines = None
             for row in rows:
                 block = self._block(row)
                 if not block.isValid():
@@ -684,7 +689,16 @@ class SparseResultsEditor(ProgressiveResultsEditor):
         return (self.viewport().width(), self.font().toString(), self.lineWrapMode(),
                 self.devicePixelRatioF(), self.tabStopDistance())
 
+    def wrap_index(self, geometry):
+        if self.wrapped_lines is None or self.wrapped_lines.geometry != geometry:
+            width = geometry[0] - 2 * self.document().documentMargin()
+            advance = max(1, QFontMetricsF(self.font()).horizontalAdvance("x"))
+            self.wrapped_lines = WrappedLines(self.presentation, geometry, int(width / advance))
+        return self.wrapped_lines
+
     def remember_layout(self, row, block, geometry):
+        if geometry[2] != self.LineWrapMode.NoWrap:
+            self.wrap_index(geometry).measure(row, block)
         self._prepared_layouts[row] = geometry, block.userState()
         self._prepared_layouts.move_to_end(row)
         if len(self._prepared_layouts) > 512:
@@ -755,7 +769,10 @@ class SparseResultsEditor(ProgressiveResultsEditor):
 
     def end_scroll_maximum(self):
         point = self.end_top()
-        return point.row + self._end_screen[2] if point is not None else None
+        if point is None:
+            return None
+        start = self.wrapped_lines.start(point.row) if self.wrapped_lines else point.row
+        return start + self._end_screen[2]
 
     def at_bottom(self):
         point = self.end_top()
@@ -1093,6 +1110,7 @@ class SparseResultsEditor(ProgressiveResultsEditor):
         if enabled == (self.lineWrapMode() != self.LineWrapMode.NoWrap):
             return
         was_bottom = self.at_bottom() and self.top_point() != TextPoint(0)
+        self.wrapped_lines = None
         super().set_wrapping(enabled)
         self._refresh_end_screen(was_bottom)
 
