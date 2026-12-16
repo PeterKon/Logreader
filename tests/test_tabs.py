@@ -176,9 +176,11 @@ class TabTests(unittest.TestCase):
         view = page.results_view
         self.assertTrue(navigate.isEnabled())
         self.assertTrue(zoom.isEnabled())
+        button_width = view._source_button.width()
         navigate.trigger()
         self.assertTrue(view.source_active)
         wait_source(view)
+        self.assertEqual(view._source_button.width(), button_width)
         self.assertIn("ERROR: example", view.source_view.editor.toPlainText())
         self.assertEqual(navigate.text(), "Go to results")
         self.assertNotEqual(navigate.icon().cacheKey(), source_icon)
