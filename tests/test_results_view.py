@@ -481,7 +481,7 @@ class ResultsViewTests(unittest.TestCase):
                 self.view.search_results()
                 wait_for_search(self.view)
                 self.assertEqual(len(self.view._search_matches), expected)
-                for row, start, end in self.view._search_matches:
+                for row, _, end in self.view._search_matches:
                     block = self.cursor(row).block()
                     self.assertIsNotNone(self.view._source_map.row(block.blockNumber()))
                     self.assertLessEqual(end, block.length() - 1)

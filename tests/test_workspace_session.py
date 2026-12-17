@@ -159,7 +159,7 @@ class WorkspaceSessionTests(unittest.TestCase):
                 release_last.set()
             wait_for_load(pages[2])
 
-        self.assertEqual(reads, list(zip(paths, (1, 2, 3))))
+        self.assertEqual(reads, list(zip(paths, (1, 2, 3), strict=True)))
         self.assertEqual([len(page.session.lines) for page in pages], [1, 0, 3])
         self.assertTrue(all(page.session.analysis is None for page in pages))
         self.assertEqual(self.window.capture_session(), (saved.tabs, 2))

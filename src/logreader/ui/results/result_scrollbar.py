@@ -466,9 +466,10 @@ class SparsePositionScrollBar(ProgressivePositionScrollBar):
         if maximum is not None:
             self.setVisible(maximum > 0)
 
-    def _seek(self, value):
+    def _seek(self, value) -> None:
         if not self._wrap:
-            return super()._seek(value)
+            super()._seek(value)
+            return
         row, offset = self._wrap.locate(value)
         self._navigating = True
         try:

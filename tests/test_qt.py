@@ -153,12 +153,14 @@ class LogreaderQtTests(unittest.TestCase):
                 self.window.resize(975, 1097)
                 self.app.processEvents()
 
-    def _drop_urls(self, target, urls):
+    def _drop_urls(self, target, urls, *, actions: "Qt.DropAction | None" = None):
+        if actions is None:
+            actions = Qt.DropAction.CopyAction
         mime = QMimeData()
         mime.setUrls(urls)
         events = [
             event_type(
-                position, Qt.DropAction.CopyAction, mime,
+                position, actions, mime,
                 Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
             )
             for event_type, position in (
@@ -208,13 +210,16 @@ class LogreaderQtTests(unittest.TestCase):
             self._click_analyze_and_wait()
             results = self.window.findChild(QPlainTextEdit, "resultsView")
             original = results.toPlainText()
-            for urls in (
-                [], [QUrl("https://example.com/server.log")],
-                [QUrl.fromLocalFile(directory)],
-                [QUrl.fromLocalFile(str(path.with_name("missing.log")))],
+            missing = QUrl.fromLocalFile(str(path.with_name("missing.log")))
+            for urls, actions in (
+                ([], Qt.DropAction.CopyAction),
+                ([QUrl("https://example.com/server.log")], Qt.DropAction.CopyAction),
+                ([QUrl.fromLocalFile(directory)], Qt.DropAction.CopyAction),
+                ([missing], Qt.DropAction.CopyAction),
+                ([QUrl.fromLocalFile(str(path))], Qt.DropAction.MoveAction),
             ):
-                with self.subTest(urls=urls):
-                    events = self._drop_urls(self.window, urls)
+                with self.subTest(urls=urls, actions=actions):
+                    events = self._drop_urls(self.window, urls, actions=actions)
                     self.assertFalse(any(event.isAccepted() for event in events))
                     self.assertEqual(self.window._document.session.path, path)
                     self.assertEqual(results.toPlainText(), original)
@@ -521,7 +526,7 @@ class LogreaderQtTests(unittest.TestCase):
         self.assertTrue(filters._pattern_checkboxes["http_4xx"].isVisible())
         self.assertFalse(filters._pattern_checkboxes["unavailable"].isVisible())
         self.assertFalse(grip.isVisible())
-        for widget, geometry in zip(widgets, before):
+        for widget, geometry in zip(widgets, before, strict=True):
             self.assertEqual(widget.geometry(), geometry, widget.objectName())
 
         filters._tabs.setCurrentIndex(2)
@@ -562,7 +567,7 @@ class LogreaderQtTests(unittest.TestCase):
                                  expected_height - previous_list_height)
         self.assertEqual(page.build_config(), config)
         self.assertEqual(page.results_view.editor.toPlainText(), output)
-        for widget, geometry in zip(widgets, before):
+        for widget, geometry in zip(widgets, before, strict=True):
             self.assertEqual(widget.geometry(), geometry, widget.objectName())
 
         page.results_view.set_maximized(True)

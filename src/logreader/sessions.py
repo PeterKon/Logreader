@@ -74,11 +74,13 @@ class SessionStore:
                 path = self.directory / (session.name + SESSION_EXTENSION)
                 try:
                     write_json(path, session.to_dict(), overwrite=overwrite)
-                except FileExistsError:
+                except FileExistsError as error:
                     if overwrite or not os.path.lexists(path):
                         raise
                     if name is not None:
-                        raise SessionExistsError(f"A session named '{name}' already exists")
+                        raise SessionExistsError(
+                            f"A session named '{name}' already exists",
+                        ) from error
                     continue  # Another writer claimed this default name.
                 return path
         except SessionExistsError:

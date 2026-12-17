@@ -1214,7 +1214,9 @@ class FilterPanelTests(unittest.TestCase):
             previous = checkbox
 
     def test_each_colon_and_regular_pattern_remains_independent(self):
-        for colon, regular in zip(PAIRED_PATTERN_KEYS[::2], PAIRED_PATTERN_KEYS[1::2]):
+        for colon, regular in zip(
+            PAIRED_PATTERN_KEYS[::2], PAIRED_PATTERN_KEYS[1::2], strict=True,
+        ):
             with self.subTest(colon=colon, regular=regular):
                 colon_box = self.panel._pattern_checkboxes[colon]
                 regular_box = self.panel._pattern_checkboxes[regular]
@@ -1359,7 +1361,7 @@ class FilterPanelTests(unittest.TestCase):
                    "550e8400-e29b-41d4-a716-446655440000", r"C:\Logs\app.log", "/var/log/app.log",
                    "00:1A:2B:3C:4D:5E", "2026-09-28T14:32:08.123+02:00"]
         self.assertEqual(len(actions) - 1, len(samples))
-        for action, sample in zip(actions[1:], samples):
+        for action, sample in zip(actions[1:], samples, strict=True):
             action.trigger()
             expression = self.panel.build_config().regex_patterns[-1]
             self.assertEqual(re.findall(expression, sample),

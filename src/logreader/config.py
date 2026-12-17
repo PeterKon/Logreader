@@ -372,7 +372,10 @@ class LogreaderConfig:
             exclusive = _pattern_flags(
                 getattr(self, field), len(values), kind, "Exclusive matching",
             )
-            if any(only and excluded for only, excluded in zip(exclusive, exclusions)):
+            if any(
+                only and excluded
+                for only, excluded in zip(exclusive, exclusions, strict=True)
+            ):
                 raise ValueError("A search pattern cannot be both excluded and exclusive")
             object.__setattr__(self, field, exclusive)
 

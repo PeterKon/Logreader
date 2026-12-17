@@ -50,7 +50,7 @@ class SearchMatches(Sequence[tuple[int, int]]):
 
     def __getitem__(self, index):
         if isinstance(index, slice):
-            return tuple(zip(self.starts[index], self.ends[index]))
+            return tuple(zip(self.starts[index], self.ends[index], strict=True))
         return self.starts[index], self.ends[index]
 
 
@@ -115,7 +115,8 @@ class BlockSet:
             if bits == (1 << 256) - 1:
                 yield from range(page << 8, (page + 1) << 8)
                 continue
-            while bits:
-                lowest = bits & -bits
+            remaining = bits
+            while remaining:
+                lowest = remaining & -remaining
                 yield (page << 8) + lowest.bit_length() - 1
-                bits ^= lowest
+                remaining ^= lowest

@@ -95,12 +95,14 @@ class MenuStyleTests(unittest.TestCase):
                     colors = [image.pixelColor(x, y)
                               for y in range(image.height()) for x in range(image.width())
                               if image.pixelColor(x, y).alpha() >= 128]
-                    expected = QColor(THEME_COLORS["ui_muted"] if mode == QIcon.Mode.Disabled else "#ffffff")
+                    disabled = mode == QIcon.Mode.Disabled
+                    expected = QColor(THEME_COLORS["ui_muted"] if disabled else "#ffffff")
+                    expected_rgb = expected.getRgb()[:3]
                     self.assertTrue(colors)
                     for color in colors:
                         # Fractional display scaling rounds premultiplied alpha.
-                        self.assertLessEqual(max(abs(actual - target) for actual, target in
-                                                 zip(color.getRgb()[:3], expected.getRgb()[:3])), 3)
+                        channels = zip(color.getRgb()[:3], expected_rgb, strict=True)
+                        self.assertLessEqual(max(abs(a - b) for a, b in channels), 3)
 
     def test_short_menu_rows_highlight_and_activate_at_the_right_edge(self):
         dialog = CompactDialog("Example")

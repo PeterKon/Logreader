@@ -123,7 +123,7 @@ class TabClosingTests(unittest.TestCase):
                 self.assertEqual(list(self.window._documents_by_path.values()), kept)
                 self.assertEqual(self.window._tabs.count(), len(kept))
                 self.assertIs(self.window._document, pages[1])
-                for page, worker in zip(pages, workers):
+                for page, worker in zip(pages, workers, strict=True):
                     self.assertEqual(worker.cancellation.is_cancelled, page not in kept)
                 while self.window._tabs.count():
                     self.window.close_tab(self.window._tabs.count() - 1)

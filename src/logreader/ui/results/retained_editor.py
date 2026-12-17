@@ -473,10 +473,11 @@ class SparseResultsEditor(ProgressiveResultsEditor):
         cursor.block().setVisible(True)
         cursor.block().setLineCount(1)
 
-    def _write_row(self, cursor, number):
+    def _write_row(self, cursor, number) -> None:
         entry = self.presentation.entry(number)
         if not isinstance(entry, int) and entry.kind != "gap":
-            return self._write_decoration(cursor, entry)
+            self._write_decoration(cursor, entry)
+            return
         # _fill_gap creates each source block with empty formats and no user
         # data. Accessing/resetting its layout here only allocates wrappers for
         # untouched offscreen text. The reused first gap pad is empty as well.
@@ -748,10 +749,10 @@ class SparseResultsEditor(ProgressiveResultsEditor):
         point = self.end_top()
         return point is not None and point == self.top_point()
 
-    def set_top(self, point, *, cancel_wheel=True):
+    def set_top(self, point, *, cancel_wheel=True) -> None:
         if not self._guard and hasattr(self, "navigation") and not self.navigation._applying:
-            return self.navigate_to(point)
-        if self.ranges.contains(point.row):
+            self.navigate_to(point)
+        elif self.ranges.contains(point.row):
             point = min(point, self.end_top() or point)
             self._set_loaded_top(point, cancel_wheel=cancel_wheel)
 

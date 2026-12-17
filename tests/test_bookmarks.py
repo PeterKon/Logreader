@@ -373,6 +373,7 @@ class BookmarkTests(unittest.TestCase):
         wait_source(self.view)
         strip = self.bookmarks.strip
         for index, location in enumerate((full, converted, source)):
+            self.assertEqual(strip.tabData(index), location)
             icon = strip.tabButton(index, QTabBar.ButtonPosition.RightSide)
             self.assertIsNotNone(icon)
             self.assertTrue(icon.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents))
@@ -853,11 +854,14 @@ class BookmarkTests(unittest.TestCase):
                 image = menu.grab().toImage()
                 scale = image.devicePixelRatio()
                 row = menu.actionGeometry(toggle)
-                accent = QColor(THEME_COLORS["ui_accent"])
+                accent = QColor(THEME_COLORS["ui_accent"]).getRgb()[:3]
                 accent_pixels = [x for y in range(round(row.top() * scale), round(row.bottom() * scale))
                                  for x in range(image.width())
                                  if max(abs(actual - target) for actual, target in zip(
-                                     image.pixelColor(x, y).getRgb()[:3], accent.getRgb()[:3])) < 15]
+                                     image.pixelColor(x, y).getRgb()[:3],
+                                     accent,
+                                     strict=True,
+                                 )) < 15]
                 self.assertTrue(any(x > (menu.width() - 30) * scale for x in accent_pixels))
         menu.setActiveAction(toggle)
         for key, checked in ((Qt.Key.Key_Space, True), (Qt.Key.Key_Return, False)):

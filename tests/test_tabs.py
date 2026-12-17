@@ -153,8 +153,10 @@ class TabTests(unittest.TestCase):
         QTest.keyClick(view._search_input, Qt.Key.Key_Return)
         wait_source(view)
         matches = view.source_view.matches
-        self.assertEqual(list(zip(matches.lines, matches.starts, matches.ends)),
-                         [(0, 9, 12), (0, line.rindex("503"), len(line))])
+        self.assertEqual(
+            list(zip(matches.lines, matches.starts, matches.ends, strict=True)),
+            [(0, 9, 12), (0, line.rindex("503"), len(line))],
+        )
 
     def test_line_wrapping_is_shared_between_views_but_independent_between_tabs(self):
         self.window.show()

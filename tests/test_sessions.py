@@ -13,7 +13,12 @@ from PySide6.QtCore import QSaveFile
 from logreader.core import CategoryIdentity
 from logreader.filter_snapshot import FilterSnapshot, PatternSnapshot
 from logreader.session_snapshot import BookmarkSnapshot, SavedSession, SessionTab
-from logreader.sessions import SessionError, SessionStore, session_directory
+from logreader.sessions import (
+    SessionError,
+    SessionExistsError,
+    SessionStore,
+    session_directory,
+)
 
 
 class SessionStoreTests(unittest.TestCase):
@@ -139,8 +144,9 @@ class SessionStoreTests(unittest.TestCase):
     def test_overwrite_requires_an_explicit_name_and_failed_commit_preserves_file(self):
         path = self.save("Keep")
         before = path.read_bytes()
-        with self.assertRaisesRegex(SessionError, "already exists"):
+        with self.assertRaisesRegex(SessionExistsError, "already exists") as conflict:
             self.save("Keep")
+        self.assertIsInstance(conflict.exception.__cause__, FileExistsError)
         with self.assertRaisesRegex(SessionError, "name to overwrite"):
             self.save(overwrite=True)
         with patch.object(QSaveFile, "commit", return_value=False):

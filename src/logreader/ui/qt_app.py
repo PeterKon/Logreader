@@ -819,93 +819,130 @@ class LogreaderWindow(TitleBarWindow):
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         """Handle window-wide input and menu events."""
 
-        if (event.type() in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick,
-                             QEvent.Type.MouseButtonRelease)
-                and event.button() in (Qt.MouseButton.BackButton, Qt.MouseButton.ForwardButton)
-                and isinstance(watched, QWidget) and watched.window() is self and self._document is not None):
-            if event.type() == QEvent.Type.MouseButtonRelease:
-                self._document.results_view.set_source_active(event.button() == Qt.MouseButton.ForwardButton)
-            event.accept()
+        kind = event.type()
+        if kind in (
+            QEvent.Type.MouseButtonPress,
+            QEvent.Type.MouseButtonDblClick,
+            QEvent.Type.MouseButtonRelease,
+        ) and self._handle_navigation_button(watched, event):
             return True
 
-        if watched in (getattr(self, "_view_menu", None), getattr(self, "_zoom_menu", None)):
-            action = None
-            if event.type() == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
-                action = watched.actionAt(event.position().toPoint())
-            elif event.type() == QEvent.Type.KeyPress and event.key() in (
-                Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space,
-            ):
-                action = watched.activeAction()
-            if action is not None and action in (
-                self._toggle_source_action, self._expand_results_action,
-                self._zoom_in_action, self._zoom_out_action, self._reset_zoom_action,
-            ) and action.isEnabled():
-                action.trigger()
-                event.accept()
-                return True
+        if (
+            kind in (QEvent.Type.MouseButtonRelease, QEvent.Type.KeyPress)
+            and watched in (
+                getattr(self, "_view_menu", None),
+                getattr(self, "_zoom_menu", None),
+            )
+            and self._handle_view_menu_input(watched, event)
+        ):
+            return True
 
-        if watched is self._empty_page and event.type() in (
+        if watched is self._empty_page and kind in (
             QEvent.Type.Resize, QEvent.Type.Move, QEvent.Type.Show,
         ):
-            # Balance the file bar so the open/drop heading is centered in the
-            # full content area above the status bar.
-            top = self._empty_page.mapTo(
-                self.centralWidget(), self._empty_page.rect().topLeft(),
-            ).y()
-            self._empty_page.setContentsMargins(12, 0, 12, max(0, top))
+            self._center_empty_page_heading()
 
         if watched is self:
-            if event.type() in (
-                QEvent.Type.Show, QEvent.Type.WinIdChange,
-                QEvent.Type.ActivationChange, QEvent.Type.ThemeChange,
-            ):
-                # Apply after Qt has updated activation and native frame styling.
-                QTimer.singleShot(0, self._update_title_bar)
-            if event.type() == QEvent.Type.Resize:
-                self._drop_overlay.setGeometry(self.rect())
-            elif event.type() == QEvent.Type.Hide:
-                self._drop_overlay.hide()
+            self._handle_window_event(kind)
 
         if (
-            event.type() in (
-                QEvent.Type.DragEnter,
-                QEvent.Type.DragMove,
-                QEvent.Type.Drop,
-                QEvent.Type.DragLeave,
+            kind in (
+                QEvent.Type.DragEnter, QEvent.Type.DragMove,
+                QEvent.Type.Drop, QEvent.Type.DragLeave,
             )
             and isinstance(watched, QWidget)
             and watched.window() is self
         ):
-            if event.type() == QEvent.Type.DragLeave:
-                # A new child target can receive DragEnter in the same event loop.
-                self._drop_leave_timer.start(0)
-                return True
-            self._drop_leave_timer.stop()
-            if event.type() == QEvent.Type.Drop:
-                self._drop_overlay.hide()
-            urls = event.mimeData().urls()
-            paths = [
-                Path(url.toLocalFile()) for url in urls
-                if url.isLocalFile() and Path(url.toLocalFile()).is_file()
-            ]
-            if (
-                not paths
-                or not event.possibleActions() & Qt.DropAction.CopyAction
-            ):
-                self._drop_overlay.hide()
-                event.ignore()
-            elif event.type() != QEvent.Type.Drop or self.load_files(paths):
-                if event.type() != QEvent.Type.Drop:
-                    self._drop_overlay.setText("Drop file" if len(paths) == 1 else f"Drop {len(paths)} files")
-                    self._drop_overlay.setGeometry(self.rect())
-                    self._drop_overlay.show()
-                    self._drop_overlay.raise_()
-                event.setDropAction(Qt.DropAction.CopyAction)
-                event.accept()
-            else:
-                event.ignore()
+            self._handle_file_drag(event)
             return True
         return super().eventFilter(watched, event)
+
+    def _handle_navigation_button(self, watched: QObject, event: QEvent) -> bool:
+        button = event.button()
+        if button not in (Qt.MouseButton.BackButton, Qt.MouseButton.ForwardButton):
+            return False
+        if not isinstance(watched, QWidget) or watched.window() is not self:
+            return False
+        page = self._document
+        if page is None:
+            return False
+        if event.type() == QEvent.Type.MouseButtonRelease:
+            page.results_view.set_source_active(button == Qt.MouseButton.ForwardButton)
+        event.accept()
+        return True
+
+    def _handle_view_menu_input(self, menu: QMenu, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.MouseButtonRelease:
+            if event.button() != Qt.MouseButton.LeftButton:
+                return False
+            action = menu.actionAt(event.position().toPoint())
+        elif event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            action = menu.activeAction()
+        else:
+            return False
+
+        # Trigger these actions without closing the menu.
+        if action is None or not action.isEnabled():
+            return False
+        if action not in (
+            self._toggle_source_action, self._expand_results_action,
+            self._zoom_in_action, self._zoom_out_action, self._reset_zoom_action,
+        ):
+            return False
+        action.trigger()
+        event.accept()
+        return True
+
+    def _center_empty_page_heading(self) -> None:
+        # Balance the file bar so the open/drop heading is centered in the
+        # full content area above the status bar.
+        top = self._empty_page.mapTo(
+            self.centralWidget(), self._empty_page.rect().topLeft(),
+        ).y()
+        self._empty_page.setContentsMargins(12, 0, 12, max(0, top))
+
+    def _handle_window_event(self, kind: QEvent.Type) -> None:
+        if kind in (
+            QEvent.Type.Show, QEvent.Type.WinIdChange,
+            QEvent.Type.ActivationChange, QEvent.Type.ThemeChange,
+        ):
+            # Apply after Qt has updated activation and native frame styling.
+            QTimer.singleShot(0, self._update_title_bar)
+        elif kind == QEvent.Type.Resize:
+            self._drop_overlay.setGeometry(self.rect())
+        elif kind == QEvent.Type.Hide:
+            self._drop_overlay.hide()
+
+    def _handle_file_drag(self, event: QEvent) -> None:
+        if event.type() == QEvent.Type.DragLeave:
+            # A new child target can receive DragEnter in the same event loop.
+            self._drop_leave_timer.start(0)
+            return
+        self._drop_leave_timer.stop()
+        local_paths = (
+            Path(url.toLocalFile())
+            for url in event.mimeData().urls()
+            if url.isLocalFile()
+        )
+        paths = [path for path in local_paths if path.is_file()]
+        if not paths or not event.possibleActions() & Qt.DropAction.CopyAction:
+            self._drop_overlay.hide()
+            event.ignore()
+            return
+
+        if event.type() == QEvent.Type.Drop:
+            self._drop_overlay.hide()
+            if not self.load_files(paths):
+                event.ignore()
+                return
+        else:
+            label = "Drop file" if len(paths) == 1 else f"Drop {len(paths)} files"
+            self._drop_overlay.setText(label)
+            self._drop_overlay.setGeometry(self.rect())
+            self._drop_overlay.show()
+            self._drop_overlay.raise_()
+        event.setDropAction(Qt.DropAction.CopyAction)
+        event.accept()
 
     def _build_interface(self) -> None:
         self._documents_by_path: dict[str, DocumentPage] = {}
