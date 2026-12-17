@@ -1,11 +1,12 @@
 import unittest
 
-from source_test_case import SourceViewCase
 from PySide6.QtTest import QTest
+
 from logreader.ui.results.result_coordinates import TextPoint
 from logreader.ui.results.results_model import SourceLocation
 from logreader.ui.source_model import SourcePresentation
 from qt_helpers import groove_rect, slider_rect, wait_for_load, wait_until
+from source_test_case import SourceViewCase
 
 
 class SourceRetentionTests(SourceViewCase):

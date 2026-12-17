@@ -11,7 +11,6 @@ from uuid import uuid4
 from .filter_snapshot import FilterSnapshot
 from .local_storage import data_directory, write_json
 
-
 PROFILE_VERSION = 1
 PROFILE_EXTENSION = ".lrprof"
 

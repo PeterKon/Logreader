@@ -5,13 +5,22 @@ from dataclasses import dataclass
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import (
-    QColor, QFont, QFontMetricsF, QMouseEvent, QPainter, QTextBlockUserData,
-    QTextCharFormat, QTextCursor, QTextFormat, QTextLayout, QTextLine,
+    QColor,
+    QFont,
+    QFontMetricsF,
+    QMouseEvent,
+    QPainter,
+    QTextBlockUserData,
+    QTextCharFormat,
+    QTextCursor,
+    QTextFormat,
+    QTextLayout,
+    QTextLine,
 )
 from PySide6.QtWidgets import QApplication, QWidget
 
-from ..widgets.line_number_editor import GUTTER_LEFT_PADDING
 from ..theme import THEME_COLORS
+from ..widgets.line_number_editor import GUTTER_LEFT_PADDING
 
 SUMMARY_PATTERN_PROPERTY = QTextFormat.Property.UserProperty
 

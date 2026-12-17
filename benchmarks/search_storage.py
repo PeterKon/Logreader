@@ -2,16 +2,16 @@
 
 import argparse
 import gc
+import importlib
+import io
 import json
-from pathlib import Path
 import statistics
 import subprocess
 import sys
-from time import perf_counter
-import io
 import tarfile
 import tempfile
-import importlib
+from pathlib import Path
+from time import perf_counter
 
 from documents import distribution, memory_mib
 
@@ -95,13 +95,15 @@ def _load_baseline_view(reference):
 
 def _run_current(args):
     from array import array
+
     from PySide6 import __version__ as qt_version
     from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, QTimer
     from PySide6.QtWidgets import QApplication
+
     from logreader.config import LogreaderConfig
     from logreader.core import analyze_lines
-    from logreader.ui.results.results_view import ResultsView
     from logreader.ui.results.result_coordinates import TextPoint
+    from logreader.ui.results.results_view import ResultsView
 
     app = QApplication([])
     view = ResultsView()
@@ -228,6 +230,7 @@ def run_child(args):
     from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, QTimer
     from PySide6.QtGui import QTextCursor
     from PySide6.QtWidgets import QApplication
+
     from logreader.config import LogreaderConfig
     from logreader.core import analyze_lines
 

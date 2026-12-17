@@ -4,7 +4,6 @@ from PySide6.QtWidgets import QFrame, QGridLayout, QLabel, QScrollArea, QWidget
 from .dialogs import CompactDialog
 from .theme import THEME_COLORS
 
-
 SHORTCUTS_TITLE = "Keyboard and mouse shortcuts"
 
 SHORTCUT_GROUPS = (

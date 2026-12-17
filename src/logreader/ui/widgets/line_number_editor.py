@@ -6,7 +6,6 @@ from PySide6.QtWidgets import QPlainTextEdit, QTextEdit, QWidget
 
 from ..theme import THEME_COLORS
 
-
 GUTTER_LEFT_PADDING = 2
 GUTTER_RIGHT_PADDING = 4
 BOOKMARK_MARKER_GAP = 3

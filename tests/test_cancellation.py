@@ -2,7 +2,9 @@ import unittest
 from unittest.mock import patch
 
 from logreader.cancellation import (
-    AnalysisCancelled, CancellationToken, CANCELLATION_CHECK_INTERVAL,
+    CANCELLATION_CHECK_INTERVAL,
+    AnalysisCancelled,
+    CancellationToken,
 )
 from logreader.core import ResultLine, SearchPattern, analyze_lines
 

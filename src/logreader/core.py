@@ -7,12 +7,11 @@ already-decoded lines and decide how the structured results are rendered.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from struct import Struct
-from typing import Callable, Iterable, Iterator, Mapping, Sequence
 
 from .cancellation import CANCELLATION_CHECK_INTERVAL, CancellationToken, checked
-
 
 MatchValidator = Callable[[str, int, int], bool]
 COMBINED_CATEGORY_KEY = "combined"

@@ -6,22 +6,32 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from qt_helpers import groove_rect, painted_character, qt_application, retire_window, slider_rect, wait_source
 from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtGui import QContextMenuEvent, QFont, QTextCursor, QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QToolButton
 
-from qt_helpers import wait_for_search, wait_for_navigation, retire_results, wait_until
 from logreader.config import LogreaderConfig
 from logreader.core import analyze_lines
 from logreader.regex_presets import REGEX_PRESETS
+from logreader.ui.results.result_coordinates import TextPoint
 from logreader.ui.results.results_editor import StructuralBlock
 from logreader.ui.results.results_model import SourceLocation
 from logreader.ui.results.results_view import ResultsView
-from logreader.ui.results.result_coordinates import TextPoint
 from logreader.ui.source_search import utf16_length
 from logreader.ui.theme import THEME_COLORS
+from qt_helpers import (
+    groove_rect,
+    painted_character,
+    qt_application,
+    retire_results,
+    retire_window,
+    slider_rect,
+    wait_for_navigation,
+    wait_for_search,
+    wait_source,
+    wait_until,
+)
 
 
 class ResultsViewTests(unittest.TestCase):
@@ -161,7 +171,9 @@ class ResultsViewTests(unittest.TestCase):
                              layout.lineForTextPosition(end).lineNumber(), label)
 
     def test_total_uses_thousands_separator_in_both_views(self):
-        from logreader.ui.results.result_formatting import _iter_analysis_render_operations
+        from logreader.ui.results.result_formatting import (
+            _iter_analysis_render_operations,
+        )
 
         for combined in (False, True):
             with self.subTest(combined=combined):

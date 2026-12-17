@@ -7,16 +7,23 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
-    from qt_helpers import capture_analysis, click_summary_count, rename_pattern, trigger_pattern_action
-    from qt_helpers import wait_for_search, wait_source, wait_until
-    from PySide6.QtCore import QRegularExpression, QThreadPool, Qt
+    from PySide6.QtCore import QRegularExpression, Qt, QThreadPool
     from PySide6.QtTest import QSignalSpy, QTest
     from PySide6.QtWidgets import QApplication, QLineEdit, QSpinBox
 
-    from logreader.ui.document_page import DocumentPage
     from logreader.core import analyze_lines
     from logreader.document_session import AnalysisPhase
     from logreader.file_loader import LoadedLog
+    from logreader.ui.document_page import DocumentPage
+    from qt_helpers import (
+        capture_analysis,
+        click_summary_count,
+        rename_pattern,
+        trigger_pattern_action,
+        wait_for_search,
+        wait_source,
+        wait_until,
+    )
 except ModuleNotFoundError:
     PYSIDE_AVAILABLE = False
 else:

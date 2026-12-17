@@ -8,7 +8,10 @@ from unittest.mock import patch
 from logreader.cancellation import AnalysisCancelled, CancellationToken
 from logreader.core import SearchPattern, analyze_lines
 from logreader.file_loader import (
-    DEFAULT_MAX_LINES_SCANNED, LogDecodeError, _read_tail, load_log,
+    DEFAULT_MAX_LINES_SCANNED,
+    LogDecodeError,
+    _read_tail,
+    load_log,
 )
 
 

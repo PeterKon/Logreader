@@ -1,8 +1,8 @@
 """Build the desktop application into the project's local output directory."""
 
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
 
 def main():

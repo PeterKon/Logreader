@@ -1,7 +1,7 @@
 """Optional ASCII candidate checks for the built-in advanced patterns."""
 
-from hashlib import sha256
 import re
+from hashlib import sha256
 from threading import Lock
 
 from PySide6.QtCore import QRegularExpression
@@ -9,7 +9,6 @@ from PySide6.QtCore import QRegularExpression
 from .cancellation import AnalysisCancelled
 from .config import PATTERN_PRESETS_BY_KEY
 from .core import RegexCheck, RegexPrefilter, SearchPattern
-
 
 # Pin the reviewed expressions. Edits to a built-in must fall back to Python
 # until its flags, character classes, boundaries and lookarounds are rechecked.

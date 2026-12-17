@@ -5,17 +5,17 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 from time import time_ns
-from typing import Sequence
 
 from PySide6.QtCore import (
     QEvent,
     QObject,
-    Qt,
-    QSize,
     QSignalBlocker,
+    QSize,
+    Qt,
     QThreadPool,
     QTimer,
     Signal,
@@ -24,14 +24,14 @@ from PySide6.QtCore import (
 from PySide6.QtGui import (
     QColor,
     QKeySequence,
-    QPalette,
     QPainter,
+    QPalette,
     QPen,
     QShortcut,
 )
 from PySide6.QtWidgets import (
-    QApplication,
     QAbstractButton,
+    QApplication,
     QFileDialog,
     QGridLayout,
     QHBoxLayout,
@@ -46,29 +46,38 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..appearance import AppearanceSettings, default_appearance_path, load_default_appearance, save_default_appearance
+from ..appearance import (
+    AppearanceSettings,
+    default_appearance_path,
+    load_default_appearance,
+    save_default_appearance,
+)
 from ..config import APP_VERSION, LogreaderConfig
+from ..document_session import AnalysisPhase, LoadPhase
 from ..filter_snapshot import FilterSnapshot
 from ..profiles import default_profile_path, load_default_profile, save_default_profile
 from ..recent_files import record_recent_file
 from ..session_snapshot import SavedSession, SessionTab
+from ..workers.work_queue import WorkScheduler
 from .about import ABOUT_TITLE, AboutDialog
-from .app_icon import about_menu_icon, application_icon, application_logo, set_windows_app_id
+from .app_icon import (
+    about_menu_icon,
+    application_icon,
+    application_logo,
+    set_windows_app_id,
+)
+from .dialogs import confirm_action, show_warning
 from .document_page import DocumentPage
 from .file_labels import file_label
 from .menu_icons import KEYBOARD_PATH, PROFILE_PATH, SAVE_PATH, menu_icon
 from .profile_menu import ProfileMenuController
 from .session_menu import SessionMenuController
 from .shortcut_reference import SHORTCUTS_TITLE, ShortcutReference
-from .dialogs import confirm_action, show_warning
-from .widgets.menu_style import MenuTheme
-from ..document_session import AnalysisPhase, LoadPhase
 from .theme import THEME_COLORS, analyze_icon, configure_action_button
-from .window_frame import TitleBarShadow, apply_title_bar_colors
 from .title_bar import TitleBarWindow, TitleMenu
 from .view_menu import view_menu_icons
-from ..workers.work_queue import WorkScheduler
-
+from .widgets.menu_style import MenuTheme
+from .window_frame import TitleBarShadow, apply_title_bar_colors
 
 COLORS = {role: QColor(value) for role, value in THEME_COLORS.items()}
 
@@ -1088,8 +1097,8 @@ class LogreaderWindow(TitleBarWindow):
         self._pages.setCurrentIndex(index)
         self._tabs.setVisible(self._tabs.count() > 0)
         page = self._document
-        for index in range(self._pages.count()):
-            other = self._pages.widget(index)
+        for page_index in range(self._pages.count()):
+            other = self._pages.widget(page_index)
             if other is not page:
                 other.set_render_active(False)
         if page is not None:

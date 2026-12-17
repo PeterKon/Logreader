@@ -4,21 +4,19 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from qt_helpers import qt_application, retire_window, wait_source
 from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtGui import QContextMenuEvent, QFont, QFontDatabase, QTextCursor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QMenu
 
-from logreader.ui.bookmarks import BookmarkNameDialog
-
-from qt_helpers import wait_for_search
 from logreader.config import LogreaderConfig
 from logreader.core import analyze_lines
+from logreader.ui.bookmarks import BookmarkNameDialog
 from logreader.ui.results.result_coordinates import TextPoint
 from logreader.ui.results.result_presentation import PresentationModel
 from logreader.ui.results.results_model import ResultsModel, SourceLocation
 from logreader.ui.results.results_view import ResultsView
+from qt_helpers import qt_application, retire_window, wait_for_search, wait_source
 
 
 class ContextTargetTests(unittest.TestCase):

@@ -4,18 +4,17 @@ from bisect import bisect_left
 from math import ceil
 from time import perf_counter
 from uuid import uuid4
-from PySide6.QtCore import QPoint, QSignalBlocker, Qt, QTimer, Signal, QThreadPool, Slot
-from PySide6.QtGui import QColor, QKeySequence, QTextCharFormat, QTextCursor, QTextLayout
+
+from PySide6.QtCore import QPoint, QSignalBlocker, Qt, QThreadPool, QTimer, Signal, Slot
+from PySide6.QtGui import (
+    QColor,
+    QKeySequence,
+    QTextCharFormat,
+    QTextCursor,
+    QTextLayout,
+)
 from PySide6.QtWidgets import QPlainTextEdit, QTextEdit
-from .results_controls import PatternSearch, ResultsControls, SearchDestination
-from .result_coordinates import TextPoint
-from .retained_editor import SparseResultsEditor
-from .result_scrollbar import ScrollSurface
-from .range_loading import SparseLoader
-from .result_presentation import PresentationModel
-from .result_preparation import PreparationWorker
-from .result_headers import scan_limit_operations
-from .results_model import ResultsModel
+
 from logreader.appearance import AppearanceSettings
 from logreader.config import LogreaderConfig
 from logreader.core import AnalysisResult
@@ -23,6 +22,17 @@ from logreader.ui.source_search import SourceMatches, iter_source_matches
 from logreader.ui.theme import THEME_COLORS
 from logreader.ui.widgets.input_menus import ScrollbarContextMenu
 from logreader.ui.widgets.line_number_editor import LineNumberEditor
+
+from .range_loading import SparseLoader
+from .result_coordinates import TextPoint
+from .result_headers import scan_limit_operations
+from .result_preparation import PreparationWorker
+from .result_presentation import PresentationModel
+from .result_scrollbar import ScrollSurface
+from .results_controls import PatternSearch, ResultsControls, SearchDestination
+from .results_model import ResultsModel
+from .retained_editor import SparseResultsEditor
+
 
 class LogicalMatches(SourceMatches):
     def __getitem__(self, index):

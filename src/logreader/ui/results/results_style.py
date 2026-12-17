@@ -1,5 +1,6 @@
 from ..theme import THEME_COLORS
 
+
 def _results_editor_style_sheet() -> str:
     return (
         "QPlainTextEdit {"

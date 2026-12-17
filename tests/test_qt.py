@@ -5,23 +5,24 @@ from pathlib import Path
 from threading import Event
 from unittest.mock import patch
 
-
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
-    from qt_helpers import groove_rect, qt_application, retire_window, slider_rect, trigger_pattern_action, wait_until
-    from qt_helpers import render_results, wait_for_navigation, wait_for_render, wait_for_search, wait_for_load
     from PySide6.QtCore import QEvent, QMimeData, QObject, QPoint, QPointF, Qt, QUrl
     from PySide6.QtGui import (
-        QDragEnterEvent, QDragLeaveEvent, QDragMoveEvent, QDropEvent,
-        QTextCursor, QWheelEvent,
+        QDragEnterEvent,
+        QDragLeaveEvent,
+        QDragMoveEvent,
+        QDropEvent,
+        QTextCursor,
+        QWheelEvent,
     )
     from PySide6.QtTest import QSignalSpy, QTest
     from PySide6.QtWidgets import (
         QCheckBox,
         QFrame,
-        QGroupBox,
         QGridLayout,
+        QGroupBox,
         QLabel,
         QLineEdit,
         QListWidget,
@@ -40,8 +41,8 @@ try:
         APP_VERSION,
     )
     from logreader.core import analyze_lines
-    from logreader.file_loader import load_log
     from logreader.document_session import AnalysisPhase
+    from logreader.file_loader import load_log
     from logreader.ui.filter_panel import (
         FilterPanel,
         VisibleSpinBox,
@@ -52,6 +53,19 @@ try:
     )
     from logreader.ui.results.results_view import (
         ResultsView,
+    )
+    from qt_helpers import (
+        groove_rect,
+        qt_application,
+        render_results,
+        retire_window,
+        slider_rect,
+        trigger_pattern_action,
+        wait_for_load,
+        wait_for_navigation,
+        wait_for_render,
+        wait_for_search,
+        wait_until,
     )
 except ModuleNotFoundError:
     PYSIDE_AVAILABLE = False
@@ -1770,7 +1784,9 @@ class LogreaderQtTests(unittest.TestCase):
     def test_summary_inline_groups_wrap_between_entries_and_preserve_long_labels(self):
         from logreader.config import LogreaderConfig
         from logreader.core import AnalysisResult
-        from logreader.ui.results.result_formatting import _iter_analysis_render_operations
+        from logreader.ui.results.result_formatting import (
+            _iter_analysis_render_operations,
+        )
 
         def text(entries):
             config = LogreaderConfig(custom_patterns=tuple(label for label, _ in entries))
@@ -1801,8 +1817,11 @@ class LogreaderQtTests(unittest.TestCase):
 
     def test_summary_places_custom_and_regex_entries_after_presets(self):
         from dataclasses import replace
+
         from logreader.config import LogreaderConfig
-        from logreader.ui.results.result_formatting import _iter_analysis_render_operations
+        from logreader.ui.results.result_formatting import (
+            _iter_analysis_render_operations,
+        )
 
         for combined in (False, True):
             config = LogreaderConfig(

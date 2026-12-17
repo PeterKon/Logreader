@@ -11,7 +11,6 @@ from pathlib import Path
 from .core import CategoryIdentity
 from .filter_snapshot import FilterSnapshot, object_fields
 
-
 SESSION_VERSION = 1
 SESSION_EXTENSION = ".lrsess"
 

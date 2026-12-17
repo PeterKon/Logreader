@@ -1,6 +1,8 @@
 from collections import deque
 from dataclasses import dataclass
+
 from PySide6.QtCore import QObject, QTimer, Signal
+
 from .result_coordinates import TextPoint
 
 

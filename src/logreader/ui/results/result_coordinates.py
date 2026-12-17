@@ -1,18 +1,20 @@
 """Logical selection and native text interaction."""
 
-from contextlib import contextmanager
 from collections import deque
+from contextlib import contextmanager
 from dataclasses import dataclass
-from time import perf_counter
 from math import ceil
+from time import perf_counter
+
 from PySide6.QtCore import QMimeData, QPoint, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QKeySequence, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import QApplication, QMenu, QPlainTextEdit
-from logreader.ui.widgets.line_number_editor import LineNumberEditor
-from logreader.ui.widgets.menu_style import style_menu
+
 from logreader.ui.results.results_model import ResultsModel
 from logreader.ui.source_search import utf16_length
 from logreader.ui.theme import THEME_COLORS
+from logreader.ui.widgets.line_number_editor import LineNumberEditor
+from logreader.ui.widgets.menu_style import style_menu
 
 
 @dataclass(frozen=True, order=True, slots=True)

@@ -24,6 +24,7 @@ from .database_matchers import (
     is_database_query_candidate,
     is_database_transaction_candidate,
 )
+from .file_loader import DEFAULT_MAX_LINES_SCANNED
 from .network_matchers import (
     CONNECTION_FAILURE_PATTERN,
     REACHABILITY_TIMEOUT_PATTERN,
@@ -33,7 +34,6 @@ from .network_matchers import (
     is_reachability_timeout_candidate,
     is_tls_certificate_candidate,
 )
-from .file_loader import DEFAULT_MAX_LINES_SCANNED
 from .regex_presets import REGEX_PRESET_NAMES
 from .system_matchers import (
     CRASHES_HANGS_PATTERN,
@@ -43,7 +43,6 @@ from .system_matchers import (
     is_files_storage_candidate,
     is_memory_resources_candidate,
 )
-
 
 APP_VERSION = f"Logreader v{__version__}"
 DEFAULT_CONTEXT = 5

@@ -1,8 +1,11 @@
 """Compact display index over logical result rows and structural rows."""
 from bisect import bisect_right
 from dataclasses import dataclass
+
 from logreader.core import COMBINED_CATEGORY_KEY, ResultLine
+
 from .result_formatting import CategoryLabel, result_label, summary_operations
+
 
 @dataclass(frozen=True, slots=True)
 class Fragment:

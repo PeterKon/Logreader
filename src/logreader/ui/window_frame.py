@@ -1,16 +1,15 @@
 """Native Windows title-bar colors."""
 
 import ctypes
+import sys
 from ctypes import wintypes
 from math import ceil, erfc, sqrt
-import sys
 
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QColor, QLinearGradient, QPainter
 from PySide6.QtWidgets import QApplication, QWidget
 
 from .theme import THEME_COLORS
-
 
 DWMWA_USE_IMMERSIVE_DARK_MODE = 20
 DWMWA_WINDOW_CORNER_PREFERENCE = 33

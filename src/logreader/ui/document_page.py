@@ -2,25 +2,24 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 from PySide6.QtCore import QTimer, Signal, Slot
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
-from ..workers.analysis_worker import AnalysisWorker
 from ..config import LogreaderConfig
 from ..core import AnalysisResult
 from ..document_session import AnalysisPhase, DocumentSession, LoadPhase
 from ..file_loader import LoadedLog
 from ..profiles import Profile, ProfileError
 from ..session_snapshot import BookmarkSnapshot, SessionTab
+from ..workers.analysis_worker import AnalysisWorker
 from ..workers.load_worker import LoadWorker
+from ..workers.work_queue import WorkScheduler
 from .filter_panel import FilterPanel, VisibleCheckBox, VisibleSpinBox
 from .results.results_view import ResultsView
 from .unavailable_file import UnavailableFileWarning
-from ..workers.work_queue import WorkScheduler
-
 
 ANALYSIS_BUSY_DELAY_MS = 40
 

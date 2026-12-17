@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from array import array
 from bisect import bisect_left
-from typing import Iterable
+from collections.abc import Iterable
 
 from PySide6.QtCore import Qt, Slot
 from PySide6.QtGui import QColor, QPainter, QTextDocument
@@ -59,8 +59,10 @@ class SearchMarkerScrollBar(QScrollBar):
     def paintEvent(self, event) -> None:  # noqa: N802
         super().paintEvent(event)
         if (
-            not (self._match_blocks and self._document is not None
-                 or self._bookmark_blocks and self._bookmark_document is not None)
+            not (
+                (self._match_blocks and self._document is not None)
+                or (self._bookmark_blocks and self._bookmark_document is not None)
+            )
             or self.orientation() != Qt.Orientation.Vertical
         ):
             return

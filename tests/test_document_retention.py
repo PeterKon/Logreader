@@ -6,20 +6,21 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from pathlib import Path
+
 from PySide6.QtCore import QCoreApplication, QEvent, QThreadPool
 from PySide6.QtWidgets import QApplication
 
-from logreader.workers.analysis_worker import AnalysisWorker, InteractiveAnalysisToken
 from logreader.cancellation import AnalysisCancelled
 from logreader.config import LogreaderConfig
 from logreader.core import SearchPattern, analyze_lines
+from logreader.file_loader import LoadedLog
+from logreader.ui.document_page import DocumentPage
 from logreader.ui.results.result_preparation import PreparationWorker
 from logreader.ui.results.results_view import ResultsView
-from logreader.ui.document_page import DocumentPage
-from logreader.file_loader import LoadedLog
+from logreader.workers.analysis_worker import AnalysisWorker, InteractiveAnalysisToken
 from logreader.workers.work_queue import WorkScheduler
 from qt_helpers import render_results, retire_results
-from pathlib import Path
 
 
 class SourceText(str):

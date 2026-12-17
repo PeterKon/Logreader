@@ -1,18 +1,19 @@
 import unittest
 from unittest.mock import patch
 
-from source_test_case import SourceViewCase
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QTextCursor, QTextFormat
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QMenu
+
+import test_source_view as existing_source
 from logreader.config import LogreaderConfig
 from logreader.ui.results.result_coordinates import TextPoint
 from logreader.ui.results.results_model import SourceLocation
 from logreader.ui.source_search import utf16_length
 from logreader.ui.theme import THEME_COLORS
-from qt_helpers import wait_for_search, wait_for_navigation, wait_source
-import test_source_view as existing_source
+from qt_helpers import wait_for_navigation, wait_for_search, wait_source
+from source_test_case import SourceViewCase
 
 
 class SourceIntegrationTests(SourceViewCase):

@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from typing import Callable, Iterator
 
 from ...config import LogreaderConfig
 from ...core import COMBINED_CATEGORY_KEY, AnalysisResult, ResultLine
-from .presentation import CategoryPresentation, build_category_presentations, display_counts
+from .presentation import (
+    CategoryPresentation,
+    build_category_presentations,
+    display_counts,
+)
 from .results_model import ResultsModel
-
 
 SUMMARY_ENTRY_GAP = 3
 SUMMARY_LINE_LENGTH = 100

@@ -8,7 +8,14 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from logreader.ui.title_bar import HTCAPTION, HTCLIENT, HTTOP, WM_NCHITTEST, TitleBarWindow, TitleMenu
+from logreader.ui.title_bar import (
+    HTCAPTION,
+    HTCLIENT,
+    HTTOP,
+    WM_NCHITTEST,
+    TitleBarWindow,
+    TitleMenu,
+)
 
 
 class TitleMenuTests(unittest.TestCase):
@@ -113,7 +120,11 @@ class TitleMenuTests(unittest.TestCase):
             self.skipTest("Requires native Windows 11 menus")
         import ctypes
         from ctypes import wintypes
-        from logreader.ui.window_frame import DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUNDSMALL
+
+        from logreader.ui.window_frame import (
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            DWMWCP_ROUNDSMALL,
+        )
 
         get_attribute = ctypes.WinDLL("dwmapi").DwmGetWindowAttribute
         get_attribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]

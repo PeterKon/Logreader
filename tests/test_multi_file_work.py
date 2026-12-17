@@ -8,16 +8,16 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
-    from PySide6.QtCore import QMimeData, QPoint, QPointF, QThreadPool, Qt, QUrl
+    from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt, QThreadPool, QUrl
     from PySide6.QtGui import QDragEnterEvent, QDropEvent
     from PySide6.QtTest import QSignalSpy
     from PySide6.QtWidgets import QApplication, QSpinBox
 
-    from qt_helpers import wait_for_load, wait_until
     from logreader.core import analyze_lines
     from logreader.document_session import LoadPhase
     from logreader.file_loader import LoadedLog
     from logreader.ui.qt_app import LogreaderWindow
+    from qt_helpers import wait_for_load, wait_until
 except ModuleNotFoundError:
     PYSIDE_AVAILABLE = False
 else:

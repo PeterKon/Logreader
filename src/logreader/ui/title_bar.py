@@ -1,18 +1,24 @@
 """Qt menus in a Windows frame with native caption controls."""
 
 import ctypes
-from ctypes import wintypes
 import sys
+from ctypes import wintypes
 
 from PySide6.QtCore import QEvent, QPoint, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import (
-    QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu, QMenuBar, QWidget,
+    QApplication,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QMenu,
+    QMenuBar,
+    QWidget,
 )
 
 from .theme import THEME_COLORS as COLORS
 from .window_frame import apply_menu_corners
-
 
 WM_NCCALCSIZE = 0x0083
 WM_NCHITTEST = 0x0084

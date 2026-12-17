@@ -11,7 +11,6 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QPoint, QTimer
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QMenu
 
-from qt_helpers import qt_application, retire_window, wait_for_load, wait_source, wait_until
 from logreader.filter_snapshot import FilterSnapshot, PatternSnapshot
 from logreader.profiles import Profile, ProfileStore
 from logreader.session_snapshot import SessionTab
@@ -19,8 +18,18 @@ from logreader.sessions import SessionError, SessionStore
 from logreader.ui.dialogs import CompactDialog
 from logreader.ui.qt_app import LogreaderWindow
 from logreader.ui.results.results_model import SourceLocation
-from logreader.ui.session_menu import OpenSessionDialog, ReplaceTabsDialog, SaveSessionDialog
-
+from logreader.ui.session_menu import (
+    OpenSessionDialog,
+    ReplaceTabsDialog,
+    SaveSessionDialog,
+)
+from qt_helpers import (
+    qt_application,
+    retire_window,
+    wait_for_load,
+    wait_source,
+    wait_until,
+)
 
 Button = QDialogButtonBox.StandardButton
 

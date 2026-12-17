@@ -3,18 +3,38 @@ from collections import OrderedDict
 from contextlib import contextmanager
 from math import ceil, floor
 from time import perf_counter
+
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QSignalBlocker, Qt, Signal
-from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QPainter, QPixmap, QTextBlock,
-                           QTextBlockFormat, QTextCharFormat, QTextCursor, QTextLayout)
-from .result_coordinates import TextPoint, WindowedResultsEditor
-from .results_editor import SUMMARY_PATTERN_PROPERTY, ExcerptGapBlock, ResultsStructureArea, StructuralBlock, SummaryBlock, size_excerpt_gap
-from .results_style import _results_editor_style_sheet
-from .range_loading import SparseNavigation
-from .wrapped_lines import WrappedLines
-from .loaded_ranges import RangeIndex, RetainedBoundary, Span, UnloadedGap
-from ..widgets.search_widgets import SearchMarkerScrollBar
-from ..widgets.line_number_editor import LineNumberEditor
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QFontMetricsF,
+    QPainter,
+    QPixmap,
+    QTextBlock,
+    QTextBlockFormat,
+    QTextCharFormat,
+    QTextCursor,
+    QTextLayout,
+)
+
 from ..theme import THEME_COLORS
+from ..widgets.line_number_editor import LineNumberEditor
+from ..widgets.search_widgets import SearchMarkerScrollBar
+from .loaded_ranges import RangeIndex, RetainedBoundary, Span, UnloadedGap
+from .range_loading import SparseNavigation
+from .result_coordinates import TextPoint, WindowedResultsEditor
+from .results_editor import (
+    SUMMARY_PATTERN_PROPERTY,
+    ExcerptGapBlock,
+    ResultsStructureArea,
+    StructuralBlock,
+    SummaryBlock,
+    size_excerpt_gap,
+)
+from .results_style import _results_editor_style_sheet
+from .wrapped_lines import WrappedLines
+
 
 class LocalMarkerScrollBar(SearchMarkerScrollBar):
     bookmarks_changed = Signal()

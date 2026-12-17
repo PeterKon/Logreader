@@ -8,13 +8,18 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
-    from qt_helpers import click_summary_count, qt_application, retire_window, wait_source, trigger_pattern_action
-    from qt_helpers import wait_for_search, capture_analysis, wait_for_load, wait_until
     from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QSize, Qt
     from PySide6.QtGui import QKeySequence, QTextCursor, QWheelEvent
     from PySide6.QtTest import QSignalSpy, QTest
     from PySide6.QtWidgets import (
-        QCheckBox, QLineEdit, QMenu, QPlainTextEdit, QPushButton, QSpinBox, QTabBar, QTabWidget,
+        QCheckBox,
+        QLineEdit,
+        QMenu,
+        QPlainTextEdit,
+        QPushButton,
+        QSpinBox,
+        QTabBar,
+        QTabWidget,
     )
 
     from logreader.config import APP_VERSION, LogreaderConfig
@@ -24,6 +29,17 @@ try:
     from logreader.ui.qt_app import LogreaderWindow
     from logreader.ui.shortcut_reference import ShortcutReference
     from logreader.ui.theme import THEME_COLORS
+    from qt_helpers import (
+        capture_analysis,
+        click_summary_count,
+        qt_application,
+        retire_window,
+        trigger_pattern_action,
+        wait_for_load,
+        wait_for_search,
+        wait_source,
+        wait_until,
+    )
 except ModuleNotFoundError:
     PYSIDE_AVAILABLE = False
 else:

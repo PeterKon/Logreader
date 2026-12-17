@@ -5,11 +5,14 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 
 from .config import (
-    DEFAULT_CONTEXT, DEFAULT_ENABLED_PATTERNS, MAX_CONTEXT, MAX_LINES_SCANNED, PATTERN_KEYS,
+    DEFAULT_CONTEXT,
+    DEFAULT_ENABLED_PATTERNS,
+    MAX_CONTEXT,
+    MAX_LINES_SCANNED,
+    PATTERN_KEYS,
     validate_pattern_name,
 )
 from .file_loader import DEFAULT_MAX_LINES_SCANNED
-
 
 SNAPSHOT_VERSION = 1
 

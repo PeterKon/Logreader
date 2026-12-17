@@ -1,12 +1,12 @@
 """Event-loop helpers for tests that need a loaded document or held analysis."""
 
-from contextlib import contextmanager
 import os
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QThreadPool, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt, QThreadPool
 from PySide6.QtGui import QFont, QFontDatabase, QTextCursor, QTextLine
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QStyle, QStyleOptionSlider
@@ -17,7 +17,6 @@ from logreader.ui.results.results_editor import SummaryBlock
 from logreader.ui.widgets.line_number_editor import GUTTER_LEFT_PADDING
 from logreader.workers.load_worker import LoadWorker
 from logreader.workers.work_queue import WorkQueue
-
 
 # Isolate GUI tests from the user's history and default profile.
 _app_data = TemporaryDirectory()

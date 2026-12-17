@@ -8,14 +8,18 @@ from PySide6.QtGui import QColor, QContextMenuEvent, QIcon, QMouseEvent, QPixmap
 from PySide6.QtTest import QSignalSpy, QTest
 from PySide6.QtWidgets import QApplication, QLabel, QMenu
 
-from qt_helpers import qt_application, retire_window
 from logreader.ui.bookmarks import Bookmark, BookmarkNotesDialog
 from logreader.ui.dialogs import CompactDialog
 from logreader.ui.filter_panel import PatternEditDialog, SearchPatternMenu
 from logreader.ui.qt_app import LogreaderWindow
 from logreader.ui.results.results_model import SourceLocation
 from logreader.ui.theme import THEME_COLORS
-from logreader.ui.widgets.menu_style import CONTEXT_MENU_STYLE_SHEET, style_checkbox_menu, style_menu
+from logreader.ui.widgets.menu_style import (
+    CONTEXT_MENU_STYLE_SHEET,
+    style_checkbox_menu,
+    style_menu,
+)
+from qt_helpers import qt_application, retire_window
 
 
 class MenuStyleTests(unittest.TestCase):

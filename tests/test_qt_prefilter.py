@@ -1,12 +1,17 @@
-from dataclasses import replace
 import re
 import unittest
+from dataclasses import replace
 from unittest.mock import patch
 
 from benchmarks.analysis import pattern_examples
 from logreader import core
 from logreader.cancellation import AnalysisCancelled, CancellationToken
-from logreader.config import ADVANCED_PATTERN_KEYS, PATTERN_KEYS, PATTERN_PRESETS_BY_KEY, LogreaderConfig
+from logreader.config import (
+    ADVANCED_PATTERN_KEYS,
+    PATTERN_KEYS,
+    PATTERN_PRESETS_BY_KEY,
+    LogreaderConfig,
+)
 from logreader.regex_presets import REGEX_PRESETS
 
 try:

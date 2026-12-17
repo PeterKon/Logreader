@@ -6,7 +6,6 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from qt_helpers import qt_application, retire_window, wait_source
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QPalette, QTextCursor, QTextDocument
 from PySide6.QtTest import QSignalSpy, QTest
@@ -18,6 +17,7 @@ from logreader.file_loader import LoadedLog
 from logreader.ui.qt_app import LogreaderWindow
 from logreader.ui.source_search import iter_source_matches, utf16_length
 from logreader.workers.work_queue import WorkQueue
+from qt_helpers import qt_application, retire_window, wait_source
 
 
 class SourceSearchTests(unittest.TestCase):

@@ -10,7 +10,6 @@ from typing import BinaryIO
 
 from .cancellation import CancellationToken
 
-
 DEFAULT_MAX_LINES_SCANNED = 2_000_000
 READ_CHUNK_BYTES = 64 * 1024
 _BOM_ENCODINGS = (

@@ -1,6 +1,13 @@
 from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtGui import QContextMenuEvent, QKeySequence
-from PySide6.QtWidgets import QApplication, QAbstractSlider, QLineEdit, QMenu, QScrollBar, QSpinBox
+from PySide6.QtWidgets import (
+    QAbstractSlider,
+    QApplication,
+    QLineEdit,
+    QMenu,
+    QScrollBar,
+    QSpinBox,
+)
 
 from .menu_style import style_menu
 

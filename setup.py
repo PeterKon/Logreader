@@ -2,7 +2,6 @@ from pathlib import Path
 
 from setuptools import setup
 
-
 Path(".local/metadata").mkdir(parents=True, exist_ok=True)
 setup(options={
     "build": {"build_base": ".local/build/python"},

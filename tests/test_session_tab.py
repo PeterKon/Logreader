@@ -11,7 +11,6 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtTest import QSignalSpy
 from PySide6.QtWidgets import QDialog, QMenu
 
-from qt_helpers import qt_application, retire_results, wait_for_load, wait_for_navigation, wait_source, wait_until
 from logreader.core import CategoryIdentity
 from logreader.filter_snapshot import FilterSnapshot, PatternSnapshot
 from logreader.profiles import Profile, ProfileStore
@@ -20,6 +19,14 @@ from logreader.sessions import SessionStore
 from logreader.ui.bookmarks import BookmarkNotesDialog
 from logreader.ui.document_page import DocumentPage
 from logreader.ui.results.results_model import SourceLocation
+from qt_helpers import (
+    qt_application,
+    retire_results,
+    wait_for_load,
+    wait_for_navigation,
+    wait_source,
+    wait_until,
+)
 
 
 class SessionTabTests(unittest.TestCase):

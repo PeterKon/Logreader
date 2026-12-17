@@ -3,8 +3,8 @@
 from PySide6.QtCore import QPoint, Signal
 from PySide6.QtGui import QColor, QFontDatabase
 
-from .results.retained_editor import SparseResultsEditor
 from .results.result_coordinates import TextPoint
+from .results.retained_editor import SparseResultsEditor
 
 
 class SourceEditor(SparseResultsEditor):

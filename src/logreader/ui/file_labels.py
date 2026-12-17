@@ -1,5 +1,5 @@
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Sequence
 
 
 def file_label(path: Path, paths: Sequence[Path]) -> str:

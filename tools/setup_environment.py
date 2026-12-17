@@ -2,9 +2,9 @@
 
 import argparse
 import os
-from pathlib import Path
 import subprocess
 import venv
+from pathlib import Path
 
 
 def main():

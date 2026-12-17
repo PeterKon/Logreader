@@ -2,8 +2,8 @@
 
 from array import array
 from bisect import bisect_left, bisect_right
+from collections.abc import Generator, Iterator
 from dataclasses import dataclass, field, replace
-from typing import Generator, Iterator
 
 from ...core import AnalysisResult, CategoryIdentity, ResultLine
 from ...search_storage import SEARCH_CHUNK_CHARACTERS, SourceMatches, utf16_length

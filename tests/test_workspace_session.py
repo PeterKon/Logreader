@@ -9,7 +9,6 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from qt_helpers import qt_application, retire_window, wait_for_load, wait_until
 from logreader.document_session import LoadPhase
 from logreader.file_loader import LoadedLog, load_log
 from logreader.filter_snapshot import FilterSnapshot
@@ -18,6 +17,7 @@ from logreader.sessions import SessionStore
 from logreader.ui.document_page import DocumentPage
 from logreader.ui.qt_app import LogreaderWindow
 from logreader.ui.results.results_model import SourceLocation
+from qt_helpers import qt_application, retire_window, wait_for_load, wait_until
 
 
 class WorkspaceSessionTests(unittest.TestCase):

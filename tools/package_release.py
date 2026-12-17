@@ -3,10 +3,10 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path, PurePosixPath
 import shutil
 import tempfile
 import zipfile
+from pathlib import Path, PurePosixPath
 
 
 def stream_sha256(stream):

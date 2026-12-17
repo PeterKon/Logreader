@@ -6,10 +6,17 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPoint, QThreadPool, QTimer, Qt
+from PySide6.QtCore import QPoint, Qt, QThreadPool, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialog, QPushButton, QStyle, QStyleOptionSpinBox, QTabBar
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QPushButton,
+    QStyle,
+    QStyleOptionSpinBox,
+    QTabBar,
+)
 
 from logreader.ui.qt_app import LogreaderWindow
 from logreader.ui.theme import THEME_COLORS

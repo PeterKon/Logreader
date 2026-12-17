@@ -2,11 +2,29 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
-from typing import Callable
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRectF, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QAction, QColor, QContextMenuEvent, QDesktopServices, QPainter, QPainterPath, QPen
+from PySide6.QtCore import (
+    QEvent,
+    QObject,
+    QPoint,
+    QPointF,
+    QRectF,
+    Qt,
+    QTimer,
+    QUrl,
+    Signal,
+)
+from PySide6.QtGui import (
+    QAction,
+    QColor,
+    QContextMenuEvent,
+    QDesktopServices,
+    QPainter,
+    QPainterPath,
+    QPen,
+)
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QMenu, QWidget
 
 from ..builtin_profiles import BUILTIN_PROFILES
@@ -19,7 +37,6 @@ from .theme import THEME_COLORS
 from .title_bar import TitleMenu
 from .widgets.menu_style import CONTEXT_MENU_STYLE_SHEET
 from .widgets.row_menu_button import RowMenuButton
-
 
 _PRESET_IDS = frozenset(profile.profile_id for profile in BUILTIN_PROFILES)
 

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 
-
 CONNECTION_FAILURE_PATTERN = r"""(?ix)
     \b(?:
         (?:WSA)?E(?:CONNREFUSED|CONNRESET|CONNABORTED|NETRESET|ADDRINUSE|ADDRNOTAVAIL|NOTCONN)

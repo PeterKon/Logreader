@@ -10,7 +10,6 @@ from time import perf_counter
 
 from logreader.core import SearchPattern, analyze_lines
 
-
 LINE_COUNT = 20_000
 REPEATS = 7
 MATCHING_LINE = "retry=42 retry=7"

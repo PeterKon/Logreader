@@ -1,17 +1,25 @@
-from typing import Callable
+from collections.abc import Callable
 
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QPainter, QPen
 from PySide6.QtWidgets import (
-    QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QPushButton,
-    QLineEdit, QSizeGrip, QStyle, QVBoxLayout, QWidget,
+    QDialog,
+    QDialogButtonBox,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QSizeGrip,
+    QStyle,
+    QVBoxLayout,
+    QWidget,
 )
 
 from .app_icon import application_icon
 from .theme import THEME_COLORS as C
 from .widgets.input_menus import InputContextMenu
 from .widgets.menu_style import MenuTheme
-
 
 COMPACT_DIALOG_STYLE = f"""
 QDialog {{ background: transparent; color: {C['ui_text']}; }}

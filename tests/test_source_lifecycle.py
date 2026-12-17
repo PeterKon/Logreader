@@ -1,18 +1,19 @@
 import gc
-from pathlib import Path
 import unittest
 import weakref
+from pathlib import Path
 from unittest.mock import patch
 
-from source_test_case import SourceViewCase
-import test_source_integration as integration
-from test_document_retention import SourceText
 from PySide6.QtTest import QTest
 from shiboken6 import isValid
+
+import test_source_integration as integration
 from logreader.document_session import LoadPhase
 from logreader.file_loader import LoadedLog
 from logreader.ui.results.results_model import SourceLocation
 from qt_helpers import retire_results, wait_for_load
+from source_test_case import SourceViewCase
+from test_document_retention import SourceText
 
 
 class SourceLifecycleTests(SourceViewCase):

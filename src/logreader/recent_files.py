@@ -1,11 +1,10 @@
-from contextlib import closing
 import logging
 import os
-from pathlib import Path
 import sqlite3
+from contextlib import closing
+from pathlib import Path
 
 from .local_storage import data_directory
-
 
 RECENT_FILE_LIMIT = 10
 

@@ -1,7 +1,8 @@
 """Thread-safe cooperative cancellation without any Qt dependency."""
 
+from collections.abc import Iterable, Iterator
 from threading import Event
-from typing import Iterable, Iterator, TypeVar
+from typing import TypeVar
 
 
 class AnalysisCancelled(Exception):

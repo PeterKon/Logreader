@@ -1,5 +1,5 @@
-import os
 import json
+import os
 import re
 import tempfile
 import unittest
@@ -7,11 +7,9 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
-
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
-    from qt_helpers import qt_application, rename_pattern, trigger_pattern_action
     from PySide6.QtCore import QPoint, Qt
     from PySide6.QtGui import QColor, QContextMenuEvent, QCursor, QEnterEvent
     from PySide6.QtTest import QTest
@@ -40,11 +38,12 @@ try:
         SYSTEM_RUNTIME_PATTERN_KEYS,
         TEXT_PATTERN_KEYS,
     )
-    from logreader.ui.filter_panel import FilterPanel, PatternEditDialog
-    from logreader.ui.qt_app import INTERFACE_STYLE_SHEET
     from logreader.core import analyze_lines
     from logreader.filter_snapshot import FilterSnapshot, PatternSnapshot
     from logreader.profiles import Profile, ProfileError, ProfileStore
+    from logreader.ui.filter_panel import FilterPanel, PatternEditDialog
+    from logreader.ui.qt_app import INTERFACE_STYLE_SHEET
+    from qt_helpers import qt_application, rename_pattern, trigger_pattern_action
 except ModuleNotFoundError:
     PYSIDE_AVAILABLE = False
 else:

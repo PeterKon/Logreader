@@ -11,15 +11,26 @@ from PySide6.QtCore import QPoint, QRect, Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QMenu
 
-from qt_helpers import capture_analysis, qt_application, retire_window, trigger_pattern_action, wait_for_load, wait_until
 from logreader.appearance import default_appearance_path
 from logreader.filter_snapshot import FilterSnapshot, PatternSnapshot
 from logreader.profiles import Profile, ProfileError, default_profile_path
 from logreader.regex_presets import REGEX_PRESET_NAMES
 from logreader.sessions import SessionStore
 from logreader.ui.dialogs import CompactDialog
-from logreader.ui.profile_menu import ProfileDeletionDialog, ProfileNameDialog, ProfileOverwriteDialog
+from logreader.ui.profile_menu import (
+    ProfileDeletionDialog,
+    ProfileNameDialog,
+    ProfileOverwriteDialog,
+)
 from logreader.ui.qt_app import LogreaderWindow
+from qt_helpers import (
+    capture_analysis,
+    qt_application,
+    retire_window,
+    trigger_pattern_action,
+    wait_for_load,
+    wait_until,
+)
 
 
 class ProfileMenuTests(unittest.TestCase):

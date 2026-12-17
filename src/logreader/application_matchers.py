@@ -6,7 +6,6 @@ import re
 
 from .network_matchers import is_http_status_candidate
 
-
 _CREDENTIAL = r"(?:credentials?|password|API\s+key|client\s+secret)"
 _AUTH_TOKEN = r"(?:(?:access|refresh|bearer|security|ID|JWT)\s+token|JWT)"
 _INVALID = r"(?:invalid|expired|revoked|rejected)"

@@ -8,8 +8,8 @@ import argparse
 import gc
 import json
 import os
-from pathlib import Path
 import sys
+from pathlib import Path
 from time import perf_counter
 
 
@@ -28,11 +28,12 @@ def main():
 
     from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, QTimer, qVersion
     from PySide6.QtWidgets import QApplication
+
     from documents import memory_mib
-    from search_storage import storage_bytes
-    from logreader.config import LogreaderConfig, PAIRED_PATTERN_KEYS
+    from logreader.config import PAIRED_PATTERN_KEYS, LogreaderConfig
     from logreader.core import analyze_lines
     from logreader.ui.results.results_view import ResultsView
+    from search_storage import storage_bytes
 
     app = QApplication([])
     view = ResultsView()

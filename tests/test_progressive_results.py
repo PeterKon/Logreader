@@ -3,22 +3,29 @@ import os
 import unittest
 from time import perf_counter
 from unittest.mock import patch
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from qt_helpers import qt_application, retire_window, slider_rect
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, Qt
 from PySide6.QtGui import QTextCursor, QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QStyle, QStyleOptionSlider
+
 from logreader.config import LogreaderConfig
 from logreader.core import analyze_lines
-from logreader.ui.results.results_view import ResultsView
-from logreader.ui.results.result_coordinates import TextPoint
-from logreader.ui.results.result_presentation import PresentationModel, Decoration
 from logreader.ui.results.loaded_ranges import RangeIndex, UnloadedGap
+from logreader.ui.results.result_coordinates import TextPoint
+from logreader.ui.results.result_presentation import Decoration, PresentationModel
+from logreader.ui.results.results_editor import (
+    ExcerptGapBlock,
+    StructuralBlock,
+    SummaryBlock,
+)
 from logreader.ui.results.results_model import ResultsModel
-from logreader.ui.results.results_editor import ExcerptGapBlock, StructuralBlock, SummaryBlock
+from logreader.ui.results.results_view import ResultsView
 from logreader.ui.source_search import utf16_length
 from logreader.ui.theme import THEME_COLORS
+from qt_helpers import qt_application, retire_window, slider_rect
+
 
 def sample(rows=6000, combined=False):
     events = (

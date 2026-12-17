@@ -1,15 +1,21 @@
+import sys
 from importlib.metadata import PackageNotFoundError, files
 from pathlib import Path
-import sys
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPlainTextEdit, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QPlainTextEdit,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from .. import __version__
 from .dialogs import CompactDialog
 from .theme import THEME_COLORS as C
-
 
 ABOUT_TITLE = "About Logreader"
 ABOUT_WIDTH = 496

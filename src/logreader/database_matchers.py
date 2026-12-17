@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 
-
 # Explicit driver errors and distinctive messages need no inferred DB context.
 _SPECIFIC_SIGNALS = r"""
     (?:SQLTransientConnection|SQLNonTransientConnection|JDBCConnection

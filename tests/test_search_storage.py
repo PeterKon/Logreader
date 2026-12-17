@@ -81,11 +81,11 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtGui import QTextCursor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
-from qt_helpers import wait_for_search
+
 from logreader.config import LogreaderConfig
 from logreader.core import analyze_lines
 from logreader.ui.results.results_view import ResultsView
-from qt_helpers import render_results, wait_for_navigation
+from qt_helpers import render_results, wait_for_navigation, wait_for_search
 
 
 class SearchStorageIntegrationTests(unittest.TestCase):

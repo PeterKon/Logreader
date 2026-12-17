@@ -1,13 +1,13 @@
 """Time a cold Analyze click and repeated clicks for one workload per process."""
 
 import argparse
-from contextlib import nullcontext
 import gc
 import json
 import os
+import sys
+from contextlib import nullcontext
 from pathlib import Path
 from statistics import median
-import sys
 from tempfile import TemporaryDirectory
 from time import perf_counter
 from unittest.mock import patch

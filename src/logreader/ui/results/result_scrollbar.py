@@ -1,12 +1,21 @@
 """Logical result positions and search/bookmark markers."""
 from array import array
 from bisect import bisect_left, bisect_right
-from PySide6.QtCore import QEvent, Qt, QSignalBlocker, QTimer
+
+from PySide6.QtCore import QEvent, QSignalBlocker, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter
-from PySide6.QtWidgets import QGridLayout, QScrollBar, QStyle, QStyleOptionSlider, QAbstractSlider, QWidget
+from PySide6.QtWidgets import (
+    QAbstractSlider,
+    QGridLayout,
+    QScrollBar,
+    QStyle,
+    QStyleOptionSlider,
+    QWidget,
+)
+
+from ..theme import THEME_COLORS
 from .result_coordinates import TextPoint
 from .results_style import _results_editor_style_sheet
-from ..theme import THEME_COLORS
 
 
 class _MarkerScale:

@@ -6,7 +6,6 @@ from .network_matchers import HTTP_METHOD_PATTERN
 from .profiles import Profile
 from .regex_presets import UNIX_PATH_PATTERN, WINDOWS_PATH_PATTERN
 
-
 _RETRY_TOTAL = r"(?:\s+of\s+|\s*/\s*)[1-9][0-9]*"
 _SUCCESS = (
     r"[:,-]?\s+(?:(?:later|finally|eventually|has|was)\s+)?"

@@ -2,7 +2,12 @@ import json
 import unittest
 from dataclasses import replace
 
-from logreader.config import LogreaderConfig, MAX_CONTEXT, MAX_LINES_SCANNED, PATTERN_KEYS
+from logreader.config import (
+    MAX_CONTEXT,
+    MAX_LINES_SCANNED,
+    PATTERN_KEYS,
+    LogreaderConfig,
+)
 from logreader.filter_snapshot import FilterSnapshot, PatternSnapshot
 
 

@@ -6,23 +6,43 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from qt_helpers import qt_application, retire_window, wait_source
 from PySide6.QtCore import QPoint, QPointF, Qt, QTimer
 from PySide6.QtGui import QColor, QContextMenuEvent, QFont, QTextCursor, QWheelEvent
 from PySide6.QtTest import QSignalSpy, QTest
-from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QLineEdit, QMenu, QTabBar, QToolTip
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QDialogButtonBox,
+    QLineEdit,
+    QMenu,
+    QTabBar,
+    QToolTip,
+)
 
-from qt_helpers import groove_rect, slider_rect, wait_for_search, wait_for_navigation, wait_until
-from logreader.ui.bookmarks import BookmarkDeletionDialog, BookmarkNameDialog, BookmarkNotesDialog
 from logreader.config import LogreaderConfig
 from logreader.core import analyze_lines
-from logreader.ui.document_page import DocumentPage
 from logreader.file_loader import LoadedLog
-from logreader.ui.widgets.input_menus import InputContextMenu
+from logreader.ui.bookmarks import (
+    BookmarkDeletionDialog,
+    BookmarkNameDialog,
+    BookmarkNotesDialog,
+)
+from logreader.ui.document_page import DocumentPage
 from logreader.ui.results.results_model import SourceLocation
 from logreader.ui.results.results_view import ResultsView
 from logreader.ui.theme import THEME_COLORS
 from logreader.ui.title_bar import TITLE_MENU_STYLE_SHEET
+from logreader.ui.widgets.input_menus import InputContextMenu
+from qt_helpers import (
+    groove_rect,
+    qt_application,
+    retire_window,
+    slider_rect,
+    wait_for_navigation,
+    wait_for_search,
+    wait_source,
+    wait_until,
+)
 
 
 class BookmarkTests(unittest.TestCase):

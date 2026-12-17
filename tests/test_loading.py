@@ -13,12 +13,12 @@ try:
     from PySide6.QtWidgets import QApplication, QLineEdit
     from shiboken6 import isValid
 
-    from qt_helpers import wait_for_load
-    from logreader.ui.document_page import DocumentPage
     from logreader.document_session import LoadPhase
     from logreader.file_loader import LoadedLog, _read_tail
+    from logreader.ui.document_page import DocumentPage
     from logreader.ui.qt_app import LogreaderWindow
     from logreader.workers.work_queue import WorkQueue
+    from qt_helpers import wait_for_load
 except ModuleNotFoundError:
     PYSIDE_AVAILABLE = False
 else:

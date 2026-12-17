@@ -1,11 +1,15 @@
 """Prepare result indexes cooperatively outside the GUI thread."""
 from dataclasses import dataclass
 from time import perf_counter
+
 from PySide6.QtCore import QObject, QRunnable, Signal, Slot
+
 from logreader.cancellation import AnalysisCancelled, checked
 from logreader.workers.analysis_worker import InteractiveAnalysisToken
-from .results_model import ResultsModel
+
 from .result_presentation import PresentationModel
+from .results_model import ResultsModel
+
 
 @dataclass(slots=True)
 class PreparedResults:

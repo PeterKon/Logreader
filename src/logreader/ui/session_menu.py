@@ -5,7 +5,13 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt
 from PySide6.QtWidgets import (
-    QDialog, QDialogButtonBox, QFileDialog, QHeaderView, QLabel, QTreeWidget, QTreeWidgetItem,
+    QDialog,
+    QDialogButtonBox,
+    QFileDialog,
+    QHeaderView,
+    QLabel,
+    QTreeWidget,
+    QTreeWidgetItem,
 )
 
 from ..recent_files import recent_files
@@ -15,7 +21,6 @@ from .dialogs import CompactDialog, NameDialog, confirm_action, show_warning
 from .file_labels import file_label
 from .menu_icons import FOLDER_PATH, SAVE_PATH, menu_icon
 from .theme import THEME_COLORS as C
-
 
 Button = QDialogButtonBox.StandardButton
 

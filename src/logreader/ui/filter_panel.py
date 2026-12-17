@@ -3,10 +3,33 @@
 from __future__ import annotations
 
 import re
-from typing import Callable
+from collections.abc import Callable
 
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSignalBlocker, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QActionGroup, QColor, QCursor, QFont, QFontDatabase, QMouseEvent, QPainter, QPainterPath, QPalette, QPen, QRegion, QValidator
+from PySide6.QtCore import (
+    QEvent,
+    QPoint,
+    QPointF,
+    QRectF,
+    QSignalBlocker,
+    QSize,
+    Qt,
+    QTimer,
+    Signal,
+)
+from PySide6.QtGui import (
+    QActionGroup,
+    QColor,
+    QCursor,
+    QFont,
+    QFontDatabase,
+    QMouseEvent,
+    QPainter,
+    QPainterPath,
+    QPalette,
+    QPen,
+    QRegion,
+    QValidator,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -52,15 +75,19 @@ from ..config import (
     pattern_result_label,
     validate_pattern_name,
 )
-from .theme import THEME_COLORS, configure_action_button, configure_clear_button, paint_checkmark
-from .dialogs import CompactDialog, NameDialog
-from .title_bar import TITLE_MENU_STYLE_SHEET, TitleMenu
 from ..file_loader import DEFAULT_MAX_LINES_SCANNED
 from ..filter_snapshot import FilterSnapshot, PatternSnapshot
 from ..regex_presets import REGEX_PRESET_NAMES, REGEX_PRESETS
+from .dialogs import CompactDialog, NameDialog
+from .theme import (
+    THEME_COLORS,
+    configure_action_button,
+    configure_clear_button,
+    paint_checkmark,
+)
+from .title_bar import TITLE_MENU_STYLE_SHEET, TitleMenu
 from .widgets.input_menus import InputContextMenu, ScrollbarContextMenu
 from .widgets.row_menu_button import RowMenuButton
-
 
 MATCH_CASE_ROLE = Qt.ItemDataRole.UserRole + 1
 EXCLUDE_ROLE = Qt.ItemDataRole.UserRole + 2

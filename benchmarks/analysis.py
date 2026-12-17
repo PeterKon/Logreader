@@ -2,20 +2,19 @@
 
 import argparse
 import ast
-from dataclasses import fields, is_dataclass
-from functools import partial
 import gc
-from hashlib import sha256
 import json
-from pathlib import Path
 import platform
-from random import Random
-from statistics import median
 import subprocess
 import sys
+from dataclasses import fields, is_dataclass
+from functools import partial
+from hashlib import sha256
+from pathlib import Path
+from random import Random
+from statistics import median
 from tempfile import TemporaryDirectory
 from time import perf_counter
-
 
 ROOT = Path(__file__).resolve().parents[1]
 LINE_OFFSET = 1032
@@ -95,8 +94,13 @@ def pattern_examples():
 
 def workloads(count):
     from logreader.config import (
-        APPLICATION_PATTERN_KEYS, DEFAULT_ENABLED_PATTERNS, HTTP_STATUS_PATTERN_KEYS,
-        NETWORK_PATTERN_KEYS, PATTERN_KEYS, PATTERN_PRESETS, LogreaderConfig,
+        APPLICATION_PATTERN_KEYS,
+        DEFAULT_ENABLED_PATTERNS,
+        HTTP_STATUS_PATTERN_KEYS,
+        NETWORK_PATTERN_KEYS,
+        PATTERN_KEYS,
+        PATTERN_PRESETS,
+        LogreaderConfig,
     )
 
     literals = tuple(p.key for p in PATTERN_PRESETS if not p.is_regex)

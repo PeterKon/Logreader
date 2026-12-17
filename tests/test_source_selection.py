@@ -1,11 +1,12 @@
 import hashlib
 
-from source_test_case import SourceViewCase
-from test_progressive_results import PaintObserver
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
+
 from logreader.ui.results.result_coordinates import TextPoint
 from qt_helpers import wait_for_load
+from source_test_case import SourceViewCase
+from test_progressive_results import PaintObserver
 
 
 class SourceSelectionTests(SourceViewCase):

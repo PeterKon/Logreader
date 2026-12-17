@@ -1,17 +1,17 @@
 import os
-from pathlib import Path
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from qt_helpers import qt_application, retire_window
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
+
 from logreader.file_loader import LoadedLog
 from logreader.ui.qt_app import LogreaderWindow
-from qt_helpers import wait_for_load
+from qt_helpers import qt_application, retire_window, wait_for_load
 
 
 class SourceViewCase(unittest.TestCase):

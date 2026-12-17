@@ -9,18 +9,27 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QAction, QColor, QCursor, QHoverEvent, QPainter, QPainterPath
 from PySide6.QtWidgets import (
-    QApplication, QDialog, QDialogButtonBox, QHBoxLayout, QLabel,
-    QLineEdit, QMenu, QPlainTextEdit, QPushButton, QStyle,
-    QTabBar, QToolTip,
+    QApplication,
+    QDialog,
+    QDialogButtonBox,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMenu,
+    QPlainTextEdit,
+    QPushButton,
+    QStyle,
+    QTabBar,
+    QToolTip,
     QWidget,
 )
 
 from ..session_snapshot import BookmarkSnapshot
-from .widgets.input_menus import InputContextMenu
-from .widgets.menu_style import style_checkbox_menu, style_menu
 from .dialogs import CompactDialog
 from .results.results_model import ResultLocation, SourceLocation
 from .theme import THEME_COLORS, configure_action_button
+from .widgets.input_menus import InputContextMenu
+from .widgets.menu_style import style_checkbox_menu, style_menu
 
 if TYPE_CHECKING:
     from .results.results_view import ResultsView

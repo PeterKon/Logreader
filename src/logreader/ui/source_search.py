@@ -1,6 +1,6 @@
 """Bounded Qt-compatible literal scanning over a retained source snapshot."""
 
-from typing import Iterable
+from collections.abc import Iterable
 
 from PySide6.QtGui import QTextDocument
 

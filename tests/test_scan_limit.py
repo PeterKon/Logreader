@@ -6,16 +6,16 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from qt_helpers import qt_application, retire_window
 from PySide6.QtGui import QValidator
 from PySide6.QtTest import QTest
 
-from logreader.workers.analysis_worker import AnalysisWorker
 from logreader.document_session import LoadPhase
 from logreader.file_loader import LoadedLog
-from logreader.workers.load_worker import LoadWorker
 from logreader.ui.qt_app import LogreaderWindow
+from logreader.workers.analysis_worker import AnalysisWorker
+from logreader.workers.load_worker import LoadWorker
 from logreader.workers.work_queue import WorkQueue
+from qt_helpers import qt_application, retire_window
 
 
 class ScanLimitTests(unittest.TestCase):

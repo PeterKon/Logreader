@@ -9,11 +9,11 @@ from PySide6.QtGui import QWindow
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel
 
-from qt_helpers import qt_application, retire_window
 from logreader.ui.bookmarks import Bookmark, BookmarkNameDialog, BookmarkNotesDialog
 from logreader.ui.dialogs import show_warning
 from logreader.ui.filter_panel import PatternEditDialog
 from logreader.ui.results.results_model import SourceLocation
+from qt_helpers import qt_application, retire_window
 
 
 class CompactDialogTests(unittest.TestCase):

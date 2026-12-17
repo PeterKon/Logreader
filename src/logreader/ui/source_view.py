@@ -8,8 +8,16 @@ from uuid import uuid4
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QTextCursor
 from PySide6.QtWidgets import (
-    QApplication, QFrame, QHBoxLayout, QLineEdit, QPushButton, QScrollBar, QTextEdit, QToolTip,
-    QVBoxLayout, QWidget,
+    QApplication,
+    QFrame,
+    QHBoxLayout,
+    QLineEdit,
+    QPushButton,
+    QScrollBar,
+    QTextEdit,
+    QToolTip,
+    QVBoxLayout,
+    QWidget,
 )
 
 from .results.range_loading import SparseLoader
@@ -381,8 +389,8 @@ class SourceView(QWidget):
         for row, block, left, right in visible:
             low = bisect_left(self.matches.lines, row)
             high = bisect_right(self.matches.lines, row, lo=low)
-            index = max(low, bisect_left(self.matches.starts, left, lo=low, hi=high) - 1)
-            for index in range(index, high):
+            start_index = max(low, bisect_left(self.matches.starts, left, lo=low, hi=high) - 1)
+            for index in range(start_index, high):
                 start, end = self.matches.starts[index], self.matches.ends[index]
                 if start > right:
                     break

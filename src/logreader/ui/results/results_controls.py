@@ -3,25 +3,43 @@
 from __future__ import annotations
 
 from array import array
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from typing import Callable, Iterator, Literal
+from typing import Literal
 from uuid import uuid4
 
-from PySide6.QtCore import QEvent, QSignalBlocker, QSize, QTimer, Qt, Signal, Slot
+from PySide6.QtCore import QEvent, QSignalBlocker, QSize, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QFontDatabase, QKeySequence, QShortcut
-from PySide6.QtWidgets import QCheckBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox, QStackedWidget, QStackedLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPlainTextEdit,
+    QPushButton,
+    QSpinBox,
+    QStackedLayout,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from ..bookmarks import ResultsBookmarks
-from ..widgets.search_widgets import SearchMarkerScrollBar
-from .results_style import _results_editor_style_sheet
-from .results_model import ResultLocation, SourceLocation
 from ..source_view import SourceView
+from ..theme import (
+    THEME_COLORS,
+    configure_action_button,
+    configure_clear_button,
+    vertical_resize_icon,
+)
 from ..view_menu import view_navigation_icons
-from .result_coordinates import TextPoint
 from ..widgets.input_menus import InputContextMenu, ScrollbarContextMenu
 from ..widgets.menu_style import style_menu
-from ..theme import THEME_COLORS, configure_action_button, configure_clear_button, vertical_resize_icon
-
+from ..widgets.search_widgets import SearchMarkerScrollBar
+from .result_coordinates import TextPoint
+from .results_model import ResultLocation, SourceLocation
+from .results_style import _results_editor_style_sheet
 
 CheckBoxFactory = Callable[[], QCheckBox]
 SpinBoxFactory = Callable[[], QSpinBox]

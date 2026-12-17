@@ -3,17 +3,22 @@ import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from qt_helpers import qt_application, wait_source
-from PySide6.QtCore import QPoint, QTimer, Qt
+from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtGui import QContextMenuEvent, QTextCursor
 from PySide6.QtTest import QSignalSpy, QTest
-from PySide6.QtWidgets import QAbstractSlider, QMenu, QStyle, QStyleOptionSlider, QStyleOptionSpinBox
+from PySide6.QtWidgets import (
+    QAbstractSlider,
+    QMenu,
+    QStyle,
+    QStyleOptionSlider,
+    QStyleOptionSpinBox,
+)
 
 from logreader.ui.filter_panel import FilterPanel
+from logreader.ui.results.results_view import ResultsView
 from logreader.ui.widgets.input_menus import InputContextMenu, ScrollbarContextMenu
 from logreader.ui.widgets.menu_style import CONTEXT_MENU_STYLE_SHEET
-from logreader.ui.results.results_view import ResultsView
-from qt_helpers import render_results, wait_for_navigation
+from qt_helpers import qt_application, render_results, wait_for_navigation, wait_source
 
 
 class InputMenuTests(unittest.TestCase):

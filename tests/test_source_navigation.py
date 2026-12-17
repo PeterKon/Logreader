@@ -1,15 +1,16 @@
 import unittest
 
-from source_test_case import SourceViewCase
-from qt_helpers import wait_source
 from PySide6.QtCore import QEvent, QPoint, Qt
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QStyle, QStyleOptionSlider, QPushButton
+from PySide6.QtWidgets import QApplication, QPushButton, QStyle, QStyleOptionSlider
+
+import test_progressive_results as existing
 from logreader.ui.results.result_coordinates import TextPoint
 from logreader.ui.source_search import utf16_length
 from logreader.ui.theme import THEME_COLORS
-import test_progressive_results as existing
+from qt_helpers import wait_source
+from source_test_case import SourceViewCase
 
 
 class SourceInteractionTests(SourceViewCase):

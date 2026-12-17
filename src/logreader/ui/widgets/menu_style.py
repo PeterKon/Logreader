@@ -6,7 +6,6 @@ from ..theme import THEME_COLORS, paint_checkmark
 from ..title_bar import TITLE_MENU_STYLE_SHEET, TitleMenu
 from ..window_frame import apply_menu_corners
 
-
 CONTEXT_MENU_STYLE_SHEET = TITLE_MENU_STYLE_SHEET + """
     QMenu { min-width: 0; }
     QMenu::item { min-width: 160px; }

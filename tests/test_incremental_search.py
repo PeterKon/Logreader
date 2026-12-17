@@ -11,9 +11,15 @@ from PySide6.QtGui import QTextDocument
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from qt_helpers import click_summary_count, render_results, wait_for_load, wait_for_navigation, wait_for_search
 from logreader.ui.qt_app import LogreaderWindow
 from logreader.ui.results.results_view import ResultsView
+from qt_helpers import (
+    click_summary_count,
+    render_results,
+    wait_for_load,
+    wait_for_navigation,
+    wait_for_search,
+)
 
 
 class IncrementalSearchTests(unittest.TestCase):

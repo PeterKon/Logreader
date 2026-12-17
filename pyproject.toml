@@ -38,9 +38,10 @@ dev = ["ruff==0.17.7"]
 [tool.ruff]
 cache-dir = ".local/cache/ruff"
 extend-exclude = [".local"]
+src = [".", "src", "tests", "benchmarks"]
 
 [tool.ruff.lint]
-select = ["E9", "F"]
+select = ["E9", "F", "I", "UP035", "B020", "PLR1704", "RUF021"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

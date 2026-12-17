@@ -1,8 +1,8 @@
 import unittest
 from unittest.mock import patch
 
-from source_test_case import SourceViewCase
 from logreader.ui.results.result_coordinates import TextPoint
+from source_test_case import SourceViewCase
 
 
 class SourceCacheTests(SourceViewCase):

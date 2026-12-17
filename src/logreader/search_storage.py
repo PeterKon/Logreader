@@ -3,7 +3,6 @@
 from array import array
 from collections.abc import Iterator, Sequence
 
-
 SEARCH_CHUNK_CHARACTERS = 4096
 
 
