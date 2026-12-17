@@ -276,6 +276,33 @@ def pattern_result_label(pattern: str, name: str, *, is_regex: bool) -> str:
     return f"{name} (regex)" if is_regex else f"{name} (text match)"
 
 
+def _pattern_flags(
+    values: tuple[bool, ...], count: int, kind: str, option: str,
+) -> tuple[bool, ...]:
+    flags = tuple(values) or (False,) * count
+    if len(flags) != count or any(not isinstance(value, bool) for value in flags):
+        message = f"{option} must provide one boolean per {kind} pattern"
+        raise ValueError(message)
+    return flags
+
+
+def _normalize_patterns(
+    kind: str,
+    patterns: tuple[str, ...],
+    match_case: tuple[bool, ...],
+    exclude: tuple[bool, ...],
+) -> tuple[tuple[str, ...], tuple[bool, ...], tuple[bool, ...]]:
+    trimmed = tuple(pattern.strip() for pattern in patterns)
+    if any(not pattern for pattern in trimmed):
+        message = f"{kind.capitalize()} patterns cannot be empty"
+        raise ValueError(message)
+    return (
+        trimmed,
+        _pattern_flags(match_case, len(trimmed), kind, "Match case"),
+        _pattern_flags(exclude, len(trimmed), kind, "Exclude"),
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class LogreaderConfig:
     """Analysis and presentation options used by the desktop application."""
@@ -310,41 +337,18 @@ class LogreaderConfig:
             unknown = ", ".join(sorted(unknown_patterns))
             raise ValueError(f"Unknown pattern: {unknown}")
 
-        custom_patterns = tuple(pattern.strip() for pattern in self.custom_patterns)
-        if any(not pattern for pattern in custom_patterns):
-            raise ValueError("Custom patterns cannot be empty")
-        match_case = tuple(self.custom_pattern_match_case)
-        if not match_case:
-            match_case = (False,) * len(custom_patterns)
-        if len(match_case) != len(custom_patterns) or any(
-            not isinstance(value, bool) for value in match_case
-        ):
-            raise ValueError("Match case must provide one boolean per custom pattern")
-        exclude = tuple(self.custom_pattern_exclude)
-        if not exclude:
-            exclude = (False,) * len(custom_patterns)
-        if len(exclude) != len(custom_patterns) or any(
-            not isinstance(value, bool) for value in exclude
-        ):
-            raise ValueError("Exclude must provide one boolean per custom pattern")
-
-        regex_patterns = tuple(pattern.strip() for pattern in self.regex_patterns)
-        if any(not pattern for pattern in regex_patterns):
-            raise ValueError("Regex patterns cannot be empty")
-        regex_match_case = tuple(self.regex_pattern_match_case)
-        if not regex_match_case:
-            regex_match_case = (False,) * len(regex_patterns)
-        if len(regex_match_case) != len(regex_patterns) or any(
-            not isinstance(value, bool) for value in regex_match_case
-        ):
-            raise ValueError("Match case must provide one boolean per regex pattern")
-        regex_exclude = tuple(self.regex_pattern_exclude)
-        if not regex_exclude:
-            regex_exclude = (False,) * len(regex_patterns)
-        if len(regex_exclude) != len(regex_patterns) or any(
-            not isinstance(value, bool) for value in regex_exclude
-        ):
-            raise ValueError("Exclude must provide one boolean per regex pattern")
+        custom_patterns, match_case, exclude = _normalize_patterns(
+            "custom",
+            self.custom_patterns,
+            self.custom_pattern_match_case,
+            self.custom_pattern_exclude,
+        )
+        regex_patterns, regex_match_case, regex_exclude = _normalize_patterns(
+            "regex",
+            self.regex_patterns,
+            self.regex_pattern_match_case,
+            self.regex_pattern_exclude,
+        )
 
         object.__setattr__(self, "enabled_patterns", enabled_patterns)
         object.__setattr__(self, "custom_patterns", custom_patterns)
@@ -365,11 +369,9 @@ class LogreaderConfig:
                 validate_pattern_name(name)
             object.__setattr__(self, names_field, names if any(names) else ())
             field = f"{kind}_pattern_exclusive"
-            exclusive = tuple(getattr(self, field)) or (False,) * len(values)
-            if len(exclusive) != len(values) or any(
-                not isinstance(value, bool) for value in exclusive
-            ):
-                raise ValueError(f"Exclusive matching must provide one boolean per {kind} pattern")
+            exclusive = _pattern_flags(
+                getattr(self, field), len(values), kind, "Exclusive matching",
+            )
             if any(only and excluded for only, excluded in zip(exclusive, exclusions)):
                 raise ValueError("A search pattern cannot be both excluded and exclusive")
             object.__setattr__(self, field, exclusive)

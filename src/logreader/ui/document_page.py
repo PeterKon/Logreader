@@ -68,14 +68,15 @@ class DocumentPage(QWidget):
         self._analysis_busy_timer = QTimer(self)
         self._analysis_busy_timer.setSingleShot(True)
         self._analysis_busy_timer.setInterval(ANALYSIS_BUSY_DELAY_MS)
-        self._analysis_busy_timer.timeout.connect(self._show_analysis_busy)
 
+        self._build_interface()
+        self._connect_signals()
+
+    def _build_interface(self) -> None:
         root_layout = QVBoxLayout(self)
         root_layout.setContentsMargins(0, 0, 0, 0)
         root_layout.setSpacing(0)
         self.file_warning = UnavailableFileWarning(self)
-        self.file_warning.retry.clicked.connect(self.retry_session_file)
-        self.file_warning.replace.clicked.connect(self.replace_file_requested.emit)
         root_layout.addWidget(self.file_warning)
         self.controls_container = QWidget(self)
         self.controls_container.setObjectName("controlsContainer")
@@ -90,6 +91,12 @@ class DocumentPage(QWidget):
             checkbox_factory=VisibleCheckBox,
             spinbox_factory=VisibleSpinBox,
         )
+        root_layout.addWidget(self.results_view, 1)
+
+    def _connect_signals(self) -> None:
+        self._analysis_busy_timer.timeout.connect(self._show_analysis_busy)
+        self.file_warning.retry.clicked.connect(self.retry_session_file)
+        self.file_warning.replace.clicked.connect(self.replace_file_requested.emit)
         self.results_view.rendering_completed.connect(self._complete_rendering)
         self.results_view.rendering_failed.connect(self._fail_analysis)
         self.results_view.maximized_changed.connect(self._set_results_maximized)
@@ -97,7 +104,6 @@ class DocumentPage(QWidget):
         self.results_view.retired.connect(self._submit_waiting_load)
         self.results_view.view_state_changed.connect(self._emit_active_status)
         self.results_view.source_view.status_changed.connect(self._emit_active_status)
-        root_layout.addWidget(self.results_view, 1)
         self.filter_panel.filters_changed.connect(self._update_profile_state)
         self.filter_panel.result_label_changed.connect(self._rename_result)
         self.results_view.results_prepared.connect(self._apply_pending_result_names)

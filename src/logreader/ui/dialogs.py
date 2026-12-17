@@ -127,53 +127,66 @@ class CompactDialog(QDialog):
         frame_layout = QVBoxLayout(self.frame)
         frame_layout.setContentsMargins(1, 1, 1, 1)
         frame_layout.setSpacing(0)
-        self.caption = QWidget(self.frame)
-        self.caption.setObjectName("compactDialogCaption")
-        self.caption.setFixedHeight(self.style().pixelMetric(QStyle.PixelMetric.PM_TitleBarHeight, None, self))
-        caption_layout = QHBoxLayout(self.caption)
+        self.caption = self._build_caption(title)
+        frame_layout.addWidget(self.caption)
+        frame_layout.addWidget(self._build_body(), 1)
+        self.buttons = self._build_buttons()
+        frame_layout.addWidget(self.buttons)
+
+        self._resize_handles = self._build_resize_handles() if resizable else []
+        self.grip = QSizeGrip(self) if resizable else None
+        self.caption.installEventFilter(self)
+
+    def _build_caption(self, title: str) -> QWidget:
+        caption = QWidget(self.frame)
+        caption.setObjectName("compactDialogCaption")
+        caption.setFixedHeight(self.style().pixelMetric(QStyle.PixelMetric.PM_TitleBarHeight, None, self))
+        caption_layout = QHBoxLayout(caption)
         caption_layout.setContentsMargins(12, 0, 0, 0)
         caption_layout.setSpacing(8)
-        icon = QLabel(self.caption)
+        icon = QLabel(caption)
         icon.setPixmap(self.windowIcon().pixmap(16, 16))
         caption_layout.addWidget(icon)
-        self.title_label = QLabel(title, self.caption)
+        self.title_label = QLabel(title, caption)
         self.title_label.setObjectName("compactDialogTitle")
         self.title_label.setTextFormat(Qt.TextFormat.PlainText)
         caption_layout.addWidget(self.title_label, 1)
         self.windowTitleChanged.connect(self.title_label.setText)
         for label in (icon, self.title_label):
             label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.close_button = DialogCloseButton(self.caption)
+        self.close_button = DialogCloseButton(caption)
         self.close_button.setObjectName("compactDialogClose")
         self.close_button.setAccessibleName("Close")
-        self.close_button.setFixedSize(46, self.caption.height() - 1)
+        self.close_button.setFixedSize(46, caption.height() - 1)
         self.close_button.setAutoDefault(False)
         self.close_button.clicked.connect(self.reject)
         caption_layout.addWidget(self.close_button)
-        frame_layout.addWidget(self.caption)
+        return caption
+
+    def _build_body(self) -> QWidget:
         body = QWidget(self.frame)
         self.body_layout = QVBoxLayout(body)
         self.body_layout.setContentsMargins(14, 14, 14, 14)
         self.body_layout.setSpacing(12)
-        frame_layout.addWidget(body, 1)
-        self.buttons = QDialogButtonBox(self.frame)
-        self.buttons.setContentsMargins(14, 0, 14, 14)
-        self.buttons.accepted.connect(self.accept)
-        self.buttons.rejected.connect(self.reject)
-        frame_layout.addWidget(self.buttons)
-        self._resize_handles = []
-        if resizable:
-            left, right = Qt.Edge.LeftEdge, Qt.Edge.RightEdge
-            top, bottom = Qt.Edge.TopEdge, Qt.Edge.BottomEdge
-            shape = Qt.CursorShape
-            self._resize_handles = [_ResizeHandle(self, edges, cursor) for edges, cursor in (
-                (left, shape.SizeHorCursor), (right, shape.SizeHorCursor),
-                (top, shape.SizeVerCursor), (bottom, shape.SizeVerCursor),
-                (top | left, shape.SizeFDiagCursor), (bottom | right, shape.SizeFDiagCursor),
-                (top | right, shape.SizeBDiagCursor), (bottom | left, shape.SizeBDiagCursor),
-            )]
-        self.grip = QSizeGrip(self) if resizable else None
-        self.caption.installEventFilter(self)
+        return body
+
+    def _build_buttons(self) -> QDialogButtonBox:
+        buttons = QDialogButtonBox(self.frame)
+        buttons.setContentsMargins(14, 0, 14, 14)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        return buttons
+
+    def _build_resize_handles(self) -> list[_ResizeHandle]:
+        left, right = Qt.Edge.LeftEdge, Qt.Edge.RightEdge
+        top, bottom = Qt.Edge.TopEdge, Qt.Edge.BottomEdge
+        shape = Qt.CursorShape
+        return [_ResizeHandle(self, edges, cursor) for edges, cursor in (
+            (left, shape.SizeHorCursor), (right, shape.SizeHorCursor),
+            (top, shape.SizeVerCursor), (bottom, shape.SizeVerCursor),
+            (top | left, shape.SizeFDiagCursor), (bottom | right, shape.SizeFDiagCursor),
+            (top | right, shape.SizeBDiagCursor), (bottom | left, shape.SizeBDiagCursor),
+        )]
 
     def show_and_activate(self) -> None:
         if self.isMinimized():

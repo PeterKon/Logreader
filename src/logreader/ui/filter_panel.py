@@ -17,6 +17,7 @@ from PySide6.QtCore import (
     Signal,
 )
 from PySide6.QtGui import (
+    QAction,
     QActionGroup,
     QColor,
     QCursor,
@@ -258,76 +259,96 @@ class SearchPatternMenu(TitleMenu):
         super().paintEvent(event)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        active = self.activeAction()
-        if active is not None and active.isEnabled() and not active.isSeparator():
-            bounds = self.actionGeometry(active)
-            highlight = self._item_rect(active)
-            painter.save()
-            outline = QPainterPath()
-            outline.addRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 5, 5)
-            painter.setClipPath(outline)
-            painter.setClipRegion(QRegion(highlight).subtracted(QRegion(bounds)),
-                                  Qt.ClipOperation.IntersectClip)
-            painter.fillRect(highlight, QColor(THEME_COLORS['ui_button_hover']))
-            painter.restore()
+        self._paint_hover(painter)
         for action in self.actions():
             if not action.isVisible() or action.isSeparator():
                 continue
-            bounds = self.actionGeometry(action)
             painter.save()
-            icon_center = bounds.center().y() + 0.5
-            painter.translate(bounds.left() + 8, icon_center - 7)
-            color = QColor(THEME_COLORS[
-                "ui_disabled_text" if not action.isEnabled()
-                else "ui_accent" if action.isChecked() else "ui_muted"
-            ])
-            painter.setPen(QPen(color, 1.2, Qt.PenStyle.SolidLine,
-                                Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            if action.objectName() == "caseSensitive":
-                painter.drawRoundedRect(QRectF(1, 1, 12, 12), 2, 2)
-                if action.isChecked():
-                    paint_checkmark(painter, QRectF(0, 0, 14, 14), enabled=action.isEnabled())
-            elif action.isCheckable():
-                painter.drawEllipse(QRectF(1, 1, 12, 12))
-                if action.isChecked():
-                    painter.setPen(Qt.PenStyle.NoPen)
-                    painter.setBrush(color)
-                    painter.drawEllipse(QPointF(7, 7), 2.5, 2.5)
-            elif action.objectName() == "editPattern":
-                pencil = QPainterPath(QPointF(2, 9.4))
-                pencil.lineTo(1.4, 12.6)
-                pencil.lineTo(4.6, 12)
-                pencil.lineTo(12.1, 4.5)
-                pencil.quadTo(13, 3.6, 12.1, 2.7)
-                pencil.lineTo(11.3, 1.9)
-                pencil.quadTo(10.4, 1, 9.5, 1.9)
-                pencil.closeSubpath()
-                painter.drawPath(pencil)
-                painter.drawLine(QPointF(8.3, 3.1), QPointF(10.9, 5.7))
-            elif action.objectName() == "renamePattern":
-                tag = QPainterPath(QPointF(1.5, 1.5))
-                tag.lineTo(6.9, 1.5)
-                tag.lineTo(12.3, 6.9)
-                tag.quadTo(13.1, 7.7, 12.3, 8.5)
-                tag.lineTo(8.5, 12.3)
-                tag.quadTo(7.7, 13.1, 6.9, 12.3)
-                tag.lineTo(1.5, 6.9)
-                tag.closeSubpath()
-                painter.drawPath(tag)
-                painter.drawEllipse(QPointF(4.1, 4.1), 0.65, 0.65)
-            elif action.objectName() in ("enablePattern", "disablePattern"):
-                painter.drawEllipse(QRectF(1, 1, 12, 12))
-                if action.objectName() == "enablePattern":
-                    play = QPainterPath(QPointF(5.5, 4.5))
-                    play.lineTo(9.5, 7)
-                    play.lineTo(5.5, 9.5)
-                    play.closeSubpath()
-                    painter.drawPath(play)
-                else:
-                    for x in (5.5, 8.5):
-                        painter.drawLine(QPointF(x, 4.5), QPointF(x, 9.5))
+            self._paint_action_icon(painter, action)
             painter.restore()
+
+    def _paint_hover(self, painter: QPainter) -> None:
+        active = self.activeAction()
+        if active is None or not active.isEnabled() or active.isSeparator():
+            return
+        bounds = self.actionGeometry(active)
+        highlight = self._item_rect(active)
+        painter.save()
+        outline = QPainterPath()
+        outline.addRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 5, 5)
+        painter.setClipPath(outline)
+        painter.setClipRegion(QRegion(highlight).subtracted(QRegion(bounds)),
+                              Qt.ClipOperation.IntersectClip)
+        painter.fillRect(highlight, QColor(THEME_COLORS["ui_button_hover"]))
+        painter.restore()
+
+    def _paint_action_icon(self, painter: QPainter, action: QAction) -> None:
+        bounds = self.actionGeometry(action)
+        icon_center = bounds.center().y() + 0.5
+        painter.translate(bounds.left() + 8, icon_center - 7)
+        color = QColor(THEME_COLORS[
+            "ui_disabled_text" if not action.isEnabled()
+            else "ui_accent" if action.isChecked() else "ui_muted"
+        ])
+        painter.setPen(QPen(color, 1.2, Qt.PenStyle.SolidLine,
+                            Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        name = action.objectName()
+        if name == "caseSensitive":
+            painter.drawRoundedRect(QRectF(1, 1, 12, 12), 2, 2)
+            if action.isChecked():
+                paint_checkmark(painter, QRectF(0, 0, 14, 14), enabled=action.isEnabled())
+        elif action.isCheckable():
+            painter.drawEllipse(QRectF(1, 1, 12, 12))
+            if action.isChecked():
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(color)
+                painter.drawEllipse(QPointF(7, 7), 2.5, 2.5)
+        elif name == "editPattern":
+            self._paint_edit_icon(painter)
+        elif name == "renamePattern":
+            self._paint_rename_icon(painter)
+        elif name in ("enablePattern", "disablePattern"):
+            self._paint_toggle_icon(painter, enable=name == "enablePattern")
+
+    @staticmethod
+    def _paint_edit_icon(painter: QPainter) -> None:
+        pencil = QPainterPath(QPointF(2, 9.4))
+        pencil.lineTo(1.4, 12.6)
+        pencil.lineTo(4.6, 12)
+        pencil.lineTo(12.1, 4.5)
+        pencil.quadTo(13, 3.6, 12.1, 2.7)
+        pencil.lineTo(11.3, 1.9)
+        pencil.quadTo(10.4, 1, 9.5, 1.9)
+        pencil.closeSubpath()
+        painter.drawPath(pencil)
+        painter.drawLine(QPointF(8.3, 3.1), QPointF(10.9, 5.7))
+
+    @staticmethod
+    def _paint_rename_icon(painter: QPainter) -> None:
+        tag = QPainterPath(QPointF(1.5, 1.5))
+        tag.lineTo(6.9, 1.5)
+        tag.lineTo(12.3, 6.9)
+        tag.quadTo(13.1, 7.7, 12.3, 8.5)
+        tag.lineTo(8.5, 12.3)
+        tag.quadTo(7.7, 13.1, 6.9, 12.3)
+        tag.lineTo(1.5, 6.9)
+        tag.closeSubpath()
+        painter.drawPath(tag)
+        painter.drawEllipse(QPointF(4.1, 4.1), 0.65, 0.65)
+
+    @staticmethod
+    def _paint_toggle_icon(painter: QPainter, *, enable: bool) -> None:
+        painter.drawEllipse(QRectF(1, 1, 12, 12))
+        if enable:
+            play = QPainterPath(QPointF(5.5, 4.5))
+            play.lineTo(9.5, 7)
+            play.lineTo(5.5, 9.5)
+            play.closeSubpath()
+            painter.drawPath(play)
+        else:
+            for x in (5.5, 8.5):
+                painter.drawLine(QPointF(x, 4.5), QPointF(x, 9.5))
 
 
 class SearchPatternRow(QWidget):
@@ -1157,49 +1178,40 @@ class FilterPanel(QGroupBox):
     def _build_custom_pattern_group(self) -> QGroupBox:
         (
             group,
+            self._custom_heading,
             self._custom_pattern,
             self._custom_pattern_list,
         ) = self._build_list_search_group(
             title="Plain text matches",
-            group_object_name="customPatternGroup",
-            input_object_name="customPattern",
-            add_button_object_name="customPatternAddButton",
-            list_object_name="customPatternList",
+            name="customPattern",
             add_handler=self.add_custom_pattern,
         )
-        self._custom_heading = group.findChild(QLabel, "filterSectionTitle")
         return group
 
     def _build_regex_pattern_group(self) -> QGroupBox:
         (
             group,
+            self._regex_heading,
             self._regex_pattern,
             self._regex_pattern_list,
         ) = self._build_list_search_group(
             title="Regex matches",
-            group_object_name="regexPatternGroup",
-            input_object_name="regexPattern",
-            add_button_object_name="regexPatternAddButton",
-            list_object_name="regexPatternList",
+            name="regexPattern",
             add_handler=self.add_regex_pattern,
             presets=REGEX_PRESETS,
         )
-        self._regex_heading = group.findChild(QLabel, "filterSectionTitle")
         return group
 
     def _build_list_search_group(
         self,
         *,
         title: str,
-        group_object_name: str,
-        input_object_name: str,
-        add_button_object_name: str,
-        list_object_name: str,
+        name: str,
         add_handler: Callable[[], None],
         presets: tuple[tuple[str, str], ...] = (),
-    ) -> tuple[QGroupBox, QLineEdit, QListWidget]:
+    ) -> tuple[QGroupBox, QLabel, QLineEdit, QListWidget]:
         group = BorderTitleGroupBox()
-        group.setObjectName(group_object_name)
+        group.setObjectName(f"{name}Group")
         group.setAccessibleName(title)
         group.setSizePolicy(
             QSizePolicy.Policy.Expanding,
@@ -1212,33 +1224,49 @@ class FilterPanel(QGroupBox):
         layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         heading = QLabel(title)
         heading.setObjectName("filterSectionTitle")
-        group.set_border_widgets(heading)
         header = QHBoxLayout()
         header.addWidget(heading, 0, Qt.AlignmentFlag.AlignVCenter)
         header.addStretch(1)
         if presets:
-            preset_button = QPushButton("Add preset")
-            configure_action_button(preset_button)
-            preset_button.setObjectName("regexPresetButton")
-            preset_button.setProperty("patternGroupToggle", True)
-            menu = QMenu(preset_button)
-            menu.setObjectName("regexPresetMenu")
-            for label, expression in presets:
-                action = menu.addAction(label)
-                action.setData(expression)
-                action.triggered.connect(
-                    lambda _checked=False, pattern=expression: self._add_regex_preset(pattern)
-                )
-            menu.aboutToShow.connect(lambda: self._update_regex_preset_menu(menu))
-            preset_button.setMenu(menu)
+            preset_button = self._build_preset_button(presets)
             header.addWidget(preset_button, 0, Qt.AlignmentFlag.AlignVCenter)
             group.set_border_widgets(heading, preset_button)
+        else:
+            group.set_border_widgets(heading)
         layout.addLayout(header)
 
+        entry_row, input_box = self._build_pattern_entry(name, add_handler)
+        layout.addLayout(entry_row)
+        pattern_list = self._build_pattern_list(name)
+        layout.addWidget(pattern_list)
+        layout.addStretch(1)
+        return group, heading, input_box, pattern_list
+
+    def _build_preset_button(self, presets: tuple[tuple[str, str], ...]) -> QPushButton:
+        button = QPushButton("Add preset")
+        configure_action_button(button)
+        button.setObjectName("regexPresetButton")
+        button.setProperty("patternGroupToggle", True)
+        menu = QMenu(button)
+        menu.setObjectName("regexPresetMenu")
+        for label, expression in presets:
+            action = menu.addAction(label)
+            action.setData(expression)
+            action.triggered.connect(
+                lambda _checked=False, pattern=expression: self._add_regex_preset(pattern)
+            )
+        menu.aboutToShow.connect(lambda: self._update_regex_preset_menu(menu))
+        button.setMenu(menu)
+        return button
+
+    @staticmethod
+    def _build_pattern_entry(
+        name: str, add_handler: Callable[[], None],
+    ) -> tuple[QHBoxLayout, QLineEdit]:
         entry_row = QHBoxLayout()
         entry_row.setSpacing(6)
         input_box = QLineEdit()
-        input_box.setObjectName(input_object_name)
+        input_box.setObjectName(name)
         InputContextMenu(input_box, undo=True, redo=True, cut=True)
         configure_clear_button(input_box)
         input_box.setPlaceholderText("Enter item")
@@ -1257,15 +1285,17 @@ class FilterPanel(QGroupBox):
 
         add_button = QPushButton("+add")
         configure_action_button(add_button)
-        add_button.setObjectName(add_button_object_name)
+        add_button.setObjectName(f"{name}AddButton")
         add_button.clicked.connect(add_handler)
         entry_row.addWidget(add_button)
-        layout.addLayout(entry_row)
+        return entry_row, input_box
 
+    @staticmethod
+    def _build_pattern_list(name: str) -> QListWidget:
         pattern_list = QListWidget()
         for scrollbar in (pattern_list.verticalScrollBar(), pattern_list.horizontalScrollBar()):
             ScrollbarContextMenu(scrollbar)
-        pattern_list.setObjectName(list_object_name)
+        pattern_list.setObjectName(f"{name}List")
         pattern_list.setSpacing(0)
         pattern_list.setUniformItemSizes(True)
         pattern_list.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -1276,9 +1306,7 @@ class FilterPanel(QGroupBox):
             " background: transparent; }"
         )
         pattern_list.setFixedHeight(SearchListResizeHandle.DEFAULT_LIST_HEIGHT)
-        layout.addWidget(pattern_list)
-        layout.addStretch(1)
-        return group, input_box, pattern_list
+        return pattern_list
 
     def _build_pattern_toggle(
         self, pattern_keys: tuple[str, ...], object_name: str,

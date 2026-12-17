@@ -43,25 +43,11 @@ class SourceView(QWidget):
         self.total_line_count = 0
         self.target_line = None
         self.bookmarked_lines = set()
-        self.query = ""
-        self.search_status = ""
-        self.searched_query = None
-        self.matches = SourceMatches()
-        self.current_match = None
-        self._search_work = self._search_request = self._search_identity = None
-        self._pending_navigation = self._pending_sequence = None
-        self._pending = SourceMatches()
-        self._pending_markers = array("Q")
-        self._from_viewport = True
+        self._init_search()
         self._saved_position = None
         self._selection_key = None
         self._screen_geometry = None
-        self._search_timer = QTimer(self)
-        self._search_timer.setSingleShot(True)
-        self._search_timer.timeout.connect(self._advance_search)
-        self._visible_timer = QTimer(self)
-        self._visible_timer.setSingleShot(True)
-        self._visible_timer.timeout.connect(self._paint_decorations)
+        self._init_timers()
         self.loader = None
         self.editor = None
         self._retiring = 0
@@ -73,9 +59,34 @@ class SourceView(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-        self.navigation_controls = QWidget(self)
-        self.navigation_controls.setObjectName("sourceNavigationControls")
-        controls = QHBoxLayout(self.navigation_controls)
+        self.navigation_controls = self._build_navigation_controls()
+        self._install_editor(SourcePresentation((), 0, uuid4().hex))
+        self.reset()
+
+    def _init_search(self) -> None:
+        self.query = ""
+        self.search_status = ""
+        self.searched_query = None
+        self.matches = SourceMatches()
+        self.current_match = None
+        self._search_work = self._search_request = self._search_identity = None
+        self._pending_navigation = self._pending_sequence = None
+        self._pending = SourceMatches()
+        self._pending_markers = array("Q")
+        self._from_viewport = True
+
+    def _init_timers(self) -> None:
+        self._search_timer = QTimer(self)
+        self._search_timer.setSingleShot(True)
+        self._search_timer.timeout.connect(self._advance_search)
+        self._visible_timer = QTimer(self)
+        self._visible_timer.setSingleShot(True)
+        self._visible_timer.timeout.connect(self._paint_decorations)
+
+    def _build_navigation_controls(self) -> QWidget:
+        navigation = QWidget(self)
+        navigation.setObjectName("sourceNavigationControls")
+        controls = QHBoxLayout(navigation)
         controls.setContentsMargins(0, 0, 0, 0)
         controls.setSpacing(8)
         separator = QFrame()
@@ -85,7 +96,7 @@ class SourceView(QWidget):
             f"background-color: {THEME_COLORS['ui_border_strong']}; border: none;"
         )
         controls.addWidget(separator)
-        goto_controls = QWidget(self.navigation_controls)
+        goto_controls = QWidget(navigation)
         goto_controls.setObjectName("sourceGoToLineControls")
         goto_layout = QHBoxLayout(goto_controls)
         goto_layout.setContentsMargins(0, 0, 0, 0)
@@ -109,9 +120,7 @@ class SourceView(QWidget):
         self.goto_input.returnPressed.connect(self.go_to_input)
         self.goto_input.editingFinished.connect(self._format_line_input)
         self.goto_button.clicked.connect(self.go_to_input)
-
-        self._install_editor(SourcePresentation((), 0, uuid4().hex))
-        self.reset()
+        return navigation
 
     def _install_editor(self, presentation):
         old = self.editor
