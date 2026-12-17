@@ -258,7 +258,7 @@ class ResultsView(ResultsControls):
                 if had_focus:
                     self.focus_editor()
 
-    def start_rendering(self, request_id, source_name, analysis, config, *, scan_limit=None):
+    def start_rendering(self, request_id, analysis, config, *, scan_limit=None):
         self.cancel_rendering()
         self._performance_text = ""
         self._render_request_id = request_id
@@ -360,15 +360,17 @@ class ResultsView(ResultsControls):
             prepared, self._prepared_result = self._prepared_result, None
             self._prepared(*prepared)
 
-    def reset_for_loaded_file(self, source_name):
+    def reset_for_loaded_file(self, *, source_message=None):
+        self.source_view.reset(source_message)
+        self._reset_results(uuid4().hex)
+
+    def _reset_results(self, snapshot_id):
         self.cancel_rendering()
         self._performance_text = ""
         self.cancel_search()
-        self._snapshot_id = uuid4().hex
+        self._snapshot_id = snapshot_id
         self.bookmarks.clear()
         self._results_query = ""
-        self._searched_query = None
-        self.source_view.reset()
         self._sync_search_input()
         self._install_empty()
         self._clear_search_results()

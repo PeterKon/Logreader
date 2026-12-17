@@ -331,10 +331,9 @@ class ResultsControls(QWidget):
         self, lines: tuple[str, ...], total_line_count: int, *, snapshot_id: str | None = None,
     ) -> None:
         snapshot_id = snapshot_id if snapshot_id is not None else uuid4().hex
-        if self._snapshot_id != snapshot_id:
-            self.reset_for_loaded_file("")
-        self._snapshot_id = snapshot_id
         self.source_view.set_source(lines, total_line_count, snapshot_id=snapshot_id)
+        if self._snapshot_id != snapshot_id:
+            self._reset_results(snapshot_id)
         if self._source_active:
             self.source_view.ensure_view()
         self.bookmarks.refresh()

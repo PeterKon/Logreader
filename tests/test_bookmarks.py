@@ -36,6 +36,7 @@ from logreader.ui.widgets.input_menus import InputContextMenu
 from qt_helpers import (
     groove_rect,
     qt_application,
+    respond_to_dialog,
     retire_window,
     slider_rect,
     wait_for_navigation,
@@ -67,7 +68,7 @@ class BookmarkTests(unittest.TestCase):
             self.view.set_source(tuple(lines), 1000 + len(lines), snapshot_id="snapshot")
         analysis = analyze_lines(lines, config.search_patterns(),
                                  combined=config.combined_view, line_offset=1000)
-        self.view.start_rendering(1, "sample.log", analysis, config)
+        self.view.start_rendering(1, analysis, config)
         self.wait_render()
 
     def wait_render(self):
@@ -278,6 +279,21 @@ class BookmarkTests(unittest.TestCase):
 
     def test_deletion_confirmation_requires_yes_and_describes_what_will_be_deleted(self):
         self.render(("ERROR: first",))
+
+        def respond(dialog, response, note_only, warning):
+            self.assertEqual(dialog.windowTitle(), "Delete note" if note_only else "Delete bookmark")
+            self.assertEqual(dialog.message.text(), warning)
+            self.assertEqual(dialog.target.text(), "A < B (Line 1,001)")
+            self.assertTrue(dialog.buttons.button(QDialogButtonBox.StandardButton.No).isDefault())
+            self.assertEqual(dialog.message.textFormat(), Qt.TextFormat.PlainText)
+            if response == "close":
+                dialog.close()
+            elif response in ("enter", "escape"):
+                QTest.keyClick(dialog, Qt.Key.Key_Return if response == "enter" else Qt.Key.Key_Escape)
+            else:
+                button = QDialogButtonBox.StandardButton.Yes if response == "yes" else QDialogButtonBox.StandardButton.No
+                QTest.mouseClick(dialog.buttons.button(button), Qt.MouseButton.LeftButton)
+
         for note_only, note, warning in (
                 (True, "Keep my note", "This will delete the note."),
                 (False, "", "This will remove the bookmark."),
@@ -289,39 +305,11 @@ class BookmarkTests(unittest.TestCase):
                     bookmark = self.bookmarks.items[source]
                     bookmark.note = note
                     self.bookmarks.refresh()
-                    observed = []
-
-                    class TestDeletionDialog(BookmarkDeletionDialog):
-                        def exec(dialog):
-                            observed.append((dialog.windowTitle(), dialog.message.text(), dialog.target.text(),
-                                             dialog.buttons.button(QDialogButtonBox.StandardButton.No).isDefault(),
-                                             dialog.message.textFormat()))
-
-                            def respond():
-                                if response == "close":
-                                    dialog.close()
-                                elif response in ("enter", "escape"):
-                                    QTest.keyClick(dialog, Qt.Key.Key_Return if response == "enter"
-                                                   else Qt.Key.Key_Escape)
-                                else:
-                                    button = QDialogButtonBox.StandardButton.Yes if response == "yes" else QDialogButtonBox.StandardButton.No
-                                    QTest.mouseClick(dialog.buttons.button(button), Qt.MouseButton.LeftButton)
-
-                            QTimer.singleShot(0, respond)
-                            return super().exec()
-
-                    with patch("logreader.ui.bookmarks.BookmarkDeletionDialog", TestDeletionDialog):
+                    with respond_to_dialog(BookmarkDeletionDialog, respond, response, note_only, warning):
                         if note_only:
                             self.bookmarks.delete_note(source)
                         else:
                             self.bookmarks.request_remove(source)
-                    self.assertEqual(len(observed), 1)
-                    title, message, details, default, text_format = observed[0]
-                    self.assertEqual(title, "Delete note" if note_only else "Delete bookmark")
-                    self.assertEqual(message, warning)
-                    self.assertEqual(details, "A < B (Line 1,001)")
-                    self.assertTrue(default)
-                    self.assertEqual(text_format, Qt.TextFormat.PlainText)
                     if response == "yes" and not note_only:
                         self.assertNotIn(source, self.bookmarks.items)
                     else:
@@ -512,7 +500,7 @@ class BookmarkTests(unittest.TestCase):
         self.bookmarks.add(native, "Earlier source")
         converted = self.add(20, "Middle converted").source
         analysis = analyze_lines(lines[-40:], config.search_patterns(), line_offset=1040)
-        self.view.start_rendering(2, "sample.log", analysis, config)
+        self.view.start_rendering(2, analysis, config)
         self.wait_render()
         menu = QMenu()
         self.bookmarks.add_menu_actions(menu, native)
@@ -642,7 +630,7 @@ class BookmarkTests(unittest.TestCase):
         config = LogreaderConfig(context=0, enabled_patterns=("error_colon",))
         self.render(lines, config)
         analysis = analyze_lines(lines, config.search_patterns(), line_offset=1000)
-        self.view.start_rendering(2, "sample.log", analysis, config)
+        self.view.start_rendering(2, analysis, config)
         source = SourceLocation("snapshot", 1010)
         self.assertTrue(self.bookmarks.add(source, "During analysis"))
         self.assertTrue(self.bookmarks.strip.isTabEnabled(0))
@@ -784,7 +772,7 @@ class BookmarkTests(unittest.TestCase):
         config = LogreaderConfig(context=1, combined_view=False, enabled_patterns=("error_colon",),
                                  custom_patterns=("needle",))
         analysis = analyze_lines(lines, config.search_patterns(), combined=False, line_offset=1000)
-        self.view.start_rendering(2, "sample.log", analysis, config)
+        self.view.start_rendering(2, analysis, config)
         self.assertTrue(self.bookmarks.items[source].source_only)
         self.wait_render()
         bookmark = self.bookmarks.items[source]
@@ -906,7 +894,7 @@ class BookmarkTests(unittest.TestCase):
         self.assertTrue(bookmark.source_only)
         with_context = replace(config, context=1)
         analysis = analyze_lines(lines, with_context.search_patterns(), combined=False, line_offset=1000)
-        self.view.start_rendering(2, "sample.log", analysis, with_context)
+        self.view.start_rendering(2, analysis, with_context)
         self.assertTrue(bookmark.source_only)
         self.wait_render()
         rows = self.view.model.rows_for_source(source)
@@ -930,6 +918,29 @@ class BookmarkTests(unittest.TestCase):
     def test_name_dialog_menus_preserve_editing_accept_and_cancel_for_both_types(self):
         self.render(("ERROR: needle",))
         result_location = self.view.model.location(0)
+
+        def edit_dialog(dialog, title, initial, name, accept):
+            self.assertEqual(dialog.windowTitle(), title)
+            editor = dialog.findChild(QLineEdit)
+            self.assertEqual(editor.selectedText(), initial)
+            controller = editor.findChild(InputContextMenu)
+            self.assertIsNotNone(controller)
+            menu = controller.create_menu()
+            try:
+                self.assertEqual(
+                    [None if a.isSeparator() else a.text().split("\t")[0]
+                     for a in menu.actions()],
+                    ["Undo", None, "Copy", "Paste", "Select all"],
+                )
+            finally:
+                menu.deleteLater()
+            QTest.keyClicks(editor, name)
+            QTest.keyClick(editor, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+            self.assertEqual(editor.text(), initial)
+            QTest.keyClick(editor, Qt.Key.Key_Y, Qt.KeyboardModifier.ControlModifier)
+            self.assertEqual(editor.text(), name)
+            dialog.accept() if accept else dialog.reject()
+
         for location in (result_location, result_location.source):
             self.bookmarks.clear()
             for title, initial, name, accept in (
@@ -937,47 +948,11 @@ class BookmarkTests(unittest.TestCase):
                 ("Rename bookmark", "First", "Discarded", False),
                 ("Rename bookmark", "First", "Renamed", True),
             ):
-                failures = []
-                visited = []
-
-                def edit_dialog():
-                    dialog = self.app.activeModalWidget()
-                    try:
-                        self.assertIsInstance(dialog, BookmarkNameDialog)
-                        visited.append(dialog.windowTitle())
-                        self.assertEqual(dialog.windowTitle(), title)
-                        editor = dialog.findChild(QLineEdit)
-                        self.assertEqual(editor.selectedText(), initial)
-                        controller = editor.findChild(InputContextMenu)
-                        self.assertIsNotNone(controller)
-                        menu = controller.create_menu()
-                        try:
-                            self.assertEqual(
-                                [None if a.isSeparator() else a.text().split("\t")[0]
-                                 for a in menu.actions()],
-                                ["Undo", None, "Copy", "Paste", "Select all"],
-                            )
-                        finally:
-                            menu.deleteLater()
-                        QTest.keyClicks(editor, name)
-                        QTest.keyClick(editor, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
-                        self.assertEqual(editor.text(), initial)
-                        QTest.keyClick(editor, Qt.Key.Key_Y, Qt.KeyboardModifier.ControlModifier)
-                        self.assertEqual(editor.text(), name)
-                    except Exception as error:
-                        failures.append(error)
-                    finally:
-                        if dialog is not None:
-                            dialog.accept() if accept else dialog.reject()
-
-                QTimer.singleShot(0, edit_dialog)
-                if title == "Add bookmark":
-                    self.bookmarks.prompt(location)
-                else:
-                    self.bookmarks.rename(result_location.source)
-                if failures:
-                    raise failures[0]
-                self.assertEqual(visited, [title])
+                with respond_to_dialog(BookmarkNameDialog, edit_dialog, title, initial, name, accept):
+                    if title == "Add bookmark":
+                        self.bookmarks.prompt(location)
+                    else:
+                        self.bookmarks.rename(result_location.source)
                 bookmark = self.bookmarks.items[result_location.source]
                 self.assertEqual(bookmark.name, name if accept else initial)
                 self.assertEqual(bookmark.location, location)
@@ -1117,14 +1092,14 @@ class BookmarkTests(unittest.TestCase):
                 self.assertEqual(strip.grab().toImage().pixelColor(3, 3).name(),
                                  THEME_COLORS["bookmark_hover"])
 
-                def dismiss_menu():
+                def dismiss_menu(editor=editor):
                     menu = QApplication.activePopupWidget()
                     outside = editor.viewport().mapToGlobal(QPoint(200, 100))
                     QTest.mouseMove(editor.viewport(), QPoint(200, 100))
                     QTest.mouseClick(menu, Qt.MouseButton.LeftButton,
                                      pos=menu.mapFromGlobal(outside))
 
-                QTimer.singleShot(50, dismiss_menu)
+                QTimer.singleShot(50, editor, dismiss_menu)
                 strip.customContextMenuRequested.emit(point)
                 self.app.processEvents()
                 wait_source(self.view)
@@ -1295,7 +1270,7 @@ class BookmarkTests(unittest.TestCase):
         self.render(lines, config)
         location = self.add(5)
         analysis = analyze_lines(lines[-10:], config.search_patterns(), line_offset=1040)
-        self.view.start_rendering(2, "sample.log", analysis, config)
+        self.view.start_rendering(2, analysis, config)
         self.wait_render()
         self.assertEqual(self.bookmarks.strip.tabText(0), "(c) Important")
         self.view.set_source_active(True)
@@ -1327,7 +1302,7 @@ class BookmarkTests(unittest.TestCase):
         self.render(lines, config)
         location = self.add(20)
         analysis = analyze_lines(lines, config.search_patterns(), line_offset=1000)
-        self.view.start_rendering(2, "sample.log", analysis, config)
+        self.view.start_rendering(2, analysis, config)
         self.assertTrue(self.bookmarks.strip.isTabEnabled(0))
         self.view.set_source_active(True)
         wait_source(self.view)
@@ -1389,7 +1364,7 @@ class BookmarkTests(unittest.TestCase):
             page.stage_loaded_log(Path("sample.log"), LoadedLog(("ERROR: one",), "utf-8", 1))
             config = LogreaderConfig(context=0, enabled_patterns=("error_colon",))
             view = page.results_view
-            view.start_rendering(1, "sample.log", analyze_lines(("ERROR: one",), config.search_patterns()), config)
+            view.start_rendering(1, analyze_lines(("ERROR: one",), config.search_patterns()), config)
             for _ in range(100):
                 if not view.is_rendering:
                     break

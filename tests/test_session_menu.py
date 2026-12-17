@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPoint, QTimer
+from PySide6.QtCore import QPoint
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QMenu
 
 from logreader.filter_snapshot import FilterSnapshot, PatternSnapshot
@@ -25,6 +25,7 @@ from logreader.ui.session_menu import (
 )
 from qt_helpers import (
     qt_application,
+    respond_to_dialog,
     retire_window,
     wait_for_load,
     wait_source,
@@ -64,30 +65,12 @@ class SessionMenuTests(unittest.TestCase):
         self.save, self.open = menu.actions()
 
     def test_save_restart_recover_and_reopen_through_file_menu(self):
-        def use_dialog(action, dialog_class, respond):
-            errors = []
-
-            def interact():
-                dialog = self.app.activeModalWidget()
-                try:
-                    self.assertIsInstance(dialog, dialog_class)
-                    respond(dialog)
-                except Exception as error:
-                    errors.append(error)
-                finally:
-                    if dialog is not None and dialog.isVisible():
-                        dialog.reject()
-
-            QTimer.singleShot(0, interact)
-            action.trigger()
-            if errors:
-                raise errors[0]
-
         def save_as(name):
             def save(dialog):
                 dialog.name_input.setText(name)
                 dialog.buttons.button(Button.Save).click()
-            use_dialog(self.save, SaveSessionDialog, save)
+            with respond_to_dialog(SaveSessionDialog, save):
+                self.save.trigger()
 
         def reopen(name):
             self.new_window()
@@ -99,7 +82,8 @@ class SessionMenuTests(unittest.TestCase):
                 dialog.list.setCurrentItem(row)
                 dialog.buttons.button(Button.Open).click()
 
-            use_dialog(self.open, OpenSessionDialog, select)
+            with respond_to_dialog(OpenSessionDialog, select):
+                self.open.trigger()
             pages = [self.window._pages.widget(i) for i in range(self.window._tabs.count())]
             for page in pages:
                 wait_for_load(page)

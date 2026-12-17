@@ -236,7 +236,6 @@ class DocumentPage(QWidget):
 
     def _show_loaded_log(self, path: Path, loaded: LoadedLog) -> None:
         self.file_warning.hide()
-        self.results_view.reset_for_loaded_file(path.name)
         self.results_view.set_source(
             loaded.lines, loaded.total_line_count, snapshot_id=self.session.snapshot_id,
         )
@@ -272,10 +271,9 @@ class DocumentPage(QWidget):
             self._scheduler.cancel(worker)
         request_id = self.session.begin_loading(path)
         self._finish_analysis_request()
-        self.results_view.reset_for_loaded_file(path.name)
+        self.results_view.reset_for_loaded_file(source_message="Loading source…")
         if self._from_saved_session:
             self._bookmark_reset_notice = False
-        self.results_view.source_view.reset("Loading source…")
         self._queue_load(request_id, path, max_lines_scanned)
 
     @property
@@ -371,10 +369,9 @@ class DocumentPage(QWidget):
             self._set_status(f"Could not load {self.session.path.name}: {message}. Press Analyze to retry.")
         if attempted == self.session.path:
             self._bookmark_reset_notice = False
-            self.results_view.reset_for_loaded_file(self.session.path.name)
             placeholder = ("Source file unavailable." if self.unavailable_session_file else
                            f"Could not load the file: {message}. Press Analyze to retry.")
-            self.results_view.source_view.reset(placeholder)
+            self.results_view.reset_for_loaded_file(source_message=placeholder)
             self._restore_pending_bookmarks()
         self.busy_changed.emit()
         self.load_finished.emit()
@@ -471,8 +468,7 @@ class DocumentPage(QWidget):
             self.results_view.set_rendering_paused(False)
         else:
             self.results_view.start_rendering(
-                request.request_id, str(request.source_path),
-                self.session.analysis, request.config,
+                request.request_id, self.session.analysis, request.config,
                 scan_limit=(request.config.max_lines_scanned, self.session.total_line_count)
                 if request.config.max_lines_scanned < self.session.total_line_count else None,
             )
@@ -494,8 +490,7 @@ class DocumentPage(QWidget):
             self._scheduler.cancel(worker)
         self._load_worker = None
         self._finish_analysis_request()
-        self.results_view.reset_for_loaded_file("")
-        self.results_view.cancel_search()
+        self.results_view.reset_for_loaded_file()
         self.hide()
         if not self._workers:
             self.deleteLater()

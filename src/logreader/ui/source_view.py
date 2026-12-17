@@ -126,7 +126,6 @@ class SourceView(QWidget):
             old.navigation.invalidate()
             old._cancel_wheel()
             old._drag_timer.stop()
-            old._rebase_timer.stop()
             previous = self.surface
             self.layout().removeWidget(previous)
             previous.hide()
@@ -222,8 +221,8 @@ class SourceView(QWidget):
         self.editor.update_gutter()
         self.global_scroll.sync_position()
 
-    def reset(self, message="Source is not loaded yet."):
-        self._replace_snapshot((), 0, uuid4().hex, message)
+    def reset(self, message=None):
+        self._replace_snapshot((), 0, uuid4().hex, message or "Source is not loaded yet.")
 
     def set_source(self, lines, total_line_count, *, snapshot_id=None):
         self._replace_snapshot(lines, total_line_count, snapshot_id or uuid4().hex,

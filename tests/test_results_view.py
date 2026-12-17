@@ -53,7 +53,7 @@ class ResultsViewTests(unittest.TestCase):
             self.view.set_source(tuple(lines), 10000000 + len(lines), snapshot_id="snapshot")
         analysis = analyze_lines(lines, config.search_patterns(),
                                  combined=config.combined_view, line_offset=10000000)
-        self.view.start_rendering(1, "test.log", analysis, config)
+        self.view.start_rendering(1, analysis, config)
         for _ in range(2000):
             if not self.view.is_rendering:
                 break
@@ -169,20 +169,6 @@ class ResultsViewTests(unittest.TestCase):
             end = cursor.selectionEnd() - block.position() - 1
             self.assertEqual(layout.lineForTextPosition(start).lineNumber(),
                              layout.lineForTextPosition(end).lineNumber(), label)
-
-    def test_total_uses_thousands_separator_in_both_views(self):
-        from logreader.ui.results.result_formatting import (
-            _iter_analysis_render_operations,
-        )
-
-        for combined in (False, True):
-            with self.subTest(combined=combined):
-                config = LogreaderConfig(context=0, combined_view=combined,
-                                         enabled_patterns=("error_colon",), custom_patterns=("needle",))
-                analysis = analyze_lines(("ERROR: needle",) * 6250, config.search_patterns(),
-                                         combined=combined)
-                operations = _iter_analysis_render_operations("test.log", analysis, config)
-                self.assertEqual(next(operations)[0], "Matches (12,500 total):\n")
 
     def test_regex_presets_use_names_in_summaries_and_headings(self):
         for combined in (False, True):
@@ -904,7 +890,7 @@ class ResultsViewTests(unittest.TestCase):
         self.render(("ERROR: sample",))
         location = self.view.model.location(0)
         reference = weakref.ref(self.view.model)
-        self.view.reset_for_loaded_file("new.log")
+        self.view.reset_for_loaded_file()
         retire_results()
         self.assertIsNone(reference())
         self.assertIsNone(self.view.model)
@@ -1043,7 +1029,7 @@ class ResultsViewTests(unittest.TestCase):
         analysis = analyze_lines(("ERROR: sample", "skip") * 100, config.search_patterns(), combined=True)
         workers = []
         with patch.object(QThreadPool, "start", side_effect=workers.append):
-            self.view.start_rendering(1, "sample", analysis, config)
+            self.view.start_rendering(1, analysis, config)
         worker = workers[0]
         self.view.cancel_rendering()
         worker.run()

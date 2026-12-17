@@ -26,6 +26,7 @@ from logreader.ui.qt_app import LogreaderWindow
 from qt_helpers import (
     capture_analysis,
     qt_application,
+    respond_to_dialog,
     retire_window,
     trigger_pattern_action,
     wait_for_load,
@@ -949,29 +950,24 @@ class ProfileMenuTests(unittest.TestCase):
         page.filter_panel._custom_pattern.setText("unfinished draft")
         snapshot = page.filter_panel.capture_snapshot()
         status = page.status_message
+
+        def respond(dialog, response):
+            self.assertEqual(dialog.windowTitle(), "Overwrite profile")
+            self.assertEqual(dialog.target.text(), target.name)
+            self.assertEqual(dialog.target.textFormat(), Qt.TextFormat.PlainText)
+            self.assertIn("current tab's settings", dialog.message.text())
+            self.assertTrue(dialog.buttons.button(QDialogButtonBox.StandardButton.No).isDefault())
+            self.assertEqual(path.read_bytes(), before)
+            if response in ("enter", "escape"):
+                QTest.keyClick(dialog, Qt.Key.Key_Return if response == "enter" else Qt.Key.Key_Escape)
+            elif response == "close":
+                dialog.close_button.click()
+            else:
+                button = QDialogButtonBox.StandardButton.Yes if response == "overwrite" else QDialogButtonBox.StandardButton.No
+                dialog.buttons.button(button).click()
+
         for response in ("enter", "escape", "cancel", "close", "overwrite"):
-            class RespondingDialog(ProfileOverwriteDialog):
-                def exec(dialog):
-                    self.assertEqual(dialog.windowTitle(), "Overwrite profile")
-                    self.assertEqual(dialog.target.text(), target.name)
-                    self.assertEqual(dialog.target.textFormat(), Qt.TextFormat.PlainText)
-                    self.assertIn("current tab's settings", dialog.message.text())
-                    self.assertTrue(dialog.buttons.button(QDialogButtonBox.StandardButton.No).isDefault())
-                    self.assertEqual(path.read_bytes(), before)
-
-                    def respond():
-                        if response in ("enter", "escape"):
-                            QTest.keyClick(dialog, Qt.Key.Key_Return if response == "enter" else Qt.Key.Key_Escape)
-                        elif response == "close":
-                            dialog.close_button.click()
-                        else:
-                            button = QDialogButtonBox.StandardButton.Yes if response == "overwrite" else QDialogButtonBox.StandardButton.No
-                            dialog.buttons.button(button).click()
-
-                    QTimer.singleShot(0, respond)
-                    return super().exec()
-
-            with self.subTest(response=response), patch("logreader.ui.profile_menu.ProfileOverwriteDialog", RespondingDialog):
+            with self.subTest(response=response), respond_to_dialog(ProfileOverwriteDialog, respond, response):
                 menu = self.show_menu("Saved profiles")
                 action = self.profile_action(target)
                 QTest.mouseMove(menu, menu.actionGeometry(action).center())
@@ -1048,25 +1044,20 @@ class ProfileMenuTests(unittest.TestCase):
         self.controller.apply(profile)
         second.filter_panel._context_spin.setValue(77)
         snapshots = [page.filter_panel.capture_snapshot() for page in (first, second)]
+
+        def respond(dialog, response):
+            self.assertEqual(dialog.target.text(), profile.name)
+            self.assertEqual(dialog.target.textFormat(), Qt.TextFormat.PlainText)
+            self.assertIn("open tabs will be kept", dialog.message.text())
+            self.assertTrue(dialog.buttons.button(QDialogButtonBox.StandardButton.No).isDefault())
+            if response in ("enter", "escape"):
+                QTest.keyClick(dialog, Qt.Key.Key_Return if response == "enter" else Qt.Key.Key_Escape)
+            else:
+                button = QDialogButtonBox.StandardButton.Yes if response == "delete" else QDialogButtonBox.StandardButton.No
+                dialog.buttons.button(button).click()
+
         for response in ("enter", "escape", "cancel", "delete"):
-            class RespondingDialog(ProfileDeletionDialog):
-                def exec(dialog):
-                    self.assertEqual(dialog.target.text(), profile.name)
-                    self.assertEqual(dialog.target.textFormat(), Qt.TextFormat.PlainText)
-                    self.assertIn("open tabs will be kept", dialog.message.text())
-                    self.assertTrue(dialog.buttons.button(QDialogButtonBox.StandardButton.No).isDefault())
-
-                    def respond():
-                        if response in ("enter", "escape"):
-                            QTest.keyClick(dialog, Qt.Key.Key_Return if response == "enter" else Qt.Key.Key_Escape)
-                        else:
-                            button = QDialogButtonBox.StandardButton.Yes if response == "delete" else QDialogButtonBox.StandardButton.No
-                            dialog.buttons.button(button).click()
-
-                    QTimer.singleShot(0, respond)
-                    return super().exec()
-
-            with self.subTest(response=response), patch("logreader.ui.profile_menu.ProfileDeletionDialog", RespondingDialog):
+            with self.subTest(response=response), respond_to_dialog(ProfileDeletionDialog, respond, response):
                 self.controller.delete(profile)
                 self.assertEqual(path.exists(), response != "delete")
                 self.assertEqual([page.filter_panel.capture_snapshot() for page in (first, second)], snapshots)

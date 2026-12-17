@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPoint, Qt, QTimer
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QContextMenuEvent, QFont, QFontDatabase, QTextCursor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QMenu
@@ -16,7 +16,13 @@ from logreader.ui.results.result_coordinates import TextPoint
 from logreader.ui.results.result_presentation import PresentationModel
 from logreader.ui.results.results_model import ResultsModel, SourceLocation
 from logreader.ui.results.results_view import ResultsView
-from qt_helpers import qt_application, retire_window, wait_for_search, wait_source
+from qt_helpers import (
+    qt_application,
+    respond_to_dialog,
+    retire_window,
+    wait_for_search,
+    wait_source,
+)
 
 
 class ContextTargetTests(unittest.TestCase):
@@ -39,7 +45,7 @@ class ContextTargetTests(unittest.TestCase):
         self.view.set_source(lines, 1005, snapshot_id="snapshot")
         config = LogreaderConfig(context=1, enabled_patterns=("error_colon",))
         result = analyze_lines(lines, config.search_patterns(), combined=True, line_offset=1000)
-        self.view.start_rendering(1, "sample.log", result, config)
+        self.view.start_rendering(1, result, config)
         for _ in range(1000):
             if not self.view.is_rendering:
                 break
@@ -209,23 +215,17 @@ class ContextTargetTests(unittest.TestCase):
 
     def test_target_survives_bookmark_dialog_and_clears_after_cancel(self):
         editor, target = self.editor_and_block(False, 1)
-        observed = []
 
-        def close_dialog():
-            dialog = self.app.activeModalWidget()
-            if not isinstance(dialog, BookmarkNameDialog):
-                QTimer.singleShot(5, close_dialog)
-                return
-            observed.append(editor._context_target == target)
+        def close_dialog(dialog):
+            self.assertEqual(editor._context_target, target)
             dialog.reject()
 
         def inspect(menu):
-            QTimer.singleShot(0, close_dialog)
-            next(a for a in menu.actions() if a.text() == "Add bookmark").trigger()
+            with respond_to_dialog(BookmarkNameDialog, close_dialog):
+                next(a for a in menu.actions() if a.text() == "Add bookmark").trigger()
             self.assertEqual(editor._context_target, target)
 
         self.right_click(editor, self.point_for(editor, target), inspect)
-        self.assertEqual(observed, [True])
         self.assertIsNone(editor._context_target)
         self.assertFalse(self.view.bookmarks.items)
 
@@ -254,7 +254,7 @@ class ContextTargetTests(unittest.TestCase):
         config = LogreaderConfig(context=1, combined_view=False, enabled_patterns=("error_colon", "error"))
         self.view.set_source(lines, 1002, snapshot_id="duplicates")
         result = analyze_lines(lines, config.search_patterns(), line_offset=1000)
-        self.view.start_rendering(2, "sample.log", result, config)
+        self.view.start_rendering(2, result, config)
         for _ in range(1000):
             if not self.view.is_rendering:
                 break

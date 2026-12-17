@@ -21,7 +21,7 @@ from PySide6.QtGui import (
 from ..theme import THEME_COLORS
 from ..widgets.line_number_editor import LineNumberEditor
 from ..widgets.search_widgets import SearchMarkerScrollBar
-from .loaded_ranges import RangeIndex, RetainedBoundary, Span, UnloadedGap
+from .loaded_ranges import RangeIndex, RetainedBoundary, UnloadedGap
 from .range_loading import SparseNavigation
 from .result_coordinates import TextPoint, WindowedResultsEditor
 from .results_editor import (
@@ -30,7 +30,7 @@ from .results_editor import (
     ResultsStructureArea,
     StructuralBlock,
     SummaryBlock,
-    size_excerpt_gap,
+    excerpt_gap_format,
 )
 from .results_style import _results_editor_style_sheet
 from .wrapped_lines import WrappedLines
@@ -64,11 +64,11 @@ class StyledWindowEditor(WindowedResultsEditor):
         block = self.document().firstBlock()
         while block.isValid():
             if isinstance(block.userData(), ExcerptGapBlock):
-                size_excerpt_gap(block, self.font())
+                QTextCursor(block).setBlockCharFormat(excerpt_gap_format(self.font()))
             block = block.next()
 
-    def __init__(self, model, parent=None, **options):
-        super().__init__(model, parent, **options)
+    def __init__(self, model, parent=None):
+        super().__init__(model, parent)
         self.setObjectName("resultsView")
         self.setStyleSheet(_results_editor_style_sheet())
         self.structure_area = ResultsStructureArea(self)
@@ -82,10 +82,7 @@ class StyledWindowEditor(WindowedResultsEditor):
     def set_bookmarked_blocks(self, blocks):
         super().set_bookmarked_blocks({block: preferred for block, preferred in blocks.items() if block >= 0})
 
-    def _write_row(self, cursor, number):
-        entry = self.model.entry(number)
-        if isinstance(entry, int):
-            return super()._write_row(cursor, number)
+    def _write_decoration(self, cursor, entry):
         for fragment in entry.fragments:
             fmt = QTextCharFormat()
             fmt.setForeground(QColor(THEME_COLORS[fragment.role]))
@@ -93,8 +90,18 @@ class StyledWindowEditor(WindowedResultsEditor):
             if fragment.pattern_key is not None:
                 fmt.setProperty(SUMMARY_PATTERN_PROPERTY, fragment.pattern_key)
             cursor.insertText(fragment.text, fmt)
-        self._set_row_metadata(cursor.block(), number)
-
+        block = cursor.block()
+        self._row_revision += 1
+        block.setUserState(self._row_revision)
+        cursor = QTextCursor(block)
+        if cursor.blockCharFormat() != QTextCharFormat():
+            cursor.setBlockCharFormat(QTextCharFormat())
+        if block.layout().formats():
+            block.layout().setFormats([])
+        if entry.kind == "summary":
+            block.setUserData(SummaryBlock(last=entry.last))
+        else:
+            block.setUserData(StructuralBlock())
 
     def selected_text(self):
         start, end = sorted((self.anchor, self.caret))
@@ -136,30 +143,18 @@ class ProgressiveResultsEditor(StyledWindowEditor):
             self.structure_area.update(QRect(0, top, self.structure_area.width(),
                                             rect.bottom() + self.viewport().y() - top + 1))
 
-    def __init__(self, presentation, parent=None, *, layout_mode="visible", cache_units=1048576,
-                 restore_mode="needed", buffered_tail=True, quiet_append=True):
+    def __init__(self, presentation, parent=None):
         self.presentation = presentation
-        self.layout_mode = layout_mode
-        self.cache_units = cache_units
-        self.restore_mode = restore_mode
-        self.buffered_tail = buffered_tail
-        self.quiet_append = quiet_append
+        self.cache_units = 1048576
         self._screen_covered = False
         self._cached_rows = OrderedDict()
         self._cached_units = 0
-        self._layout_key = None
-        self._layout_rows = 0
         self.layout_visits = 0
-        self.append_ms = []
         super().__init__(presentation, parent)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.document().setDocumentMargin(self.document_margin)
         self.document().setMaximumBlockCount(0)
         self.document().setUndoRedoEnabled(False)
-        self.created_documents = self.live_documents = self.live_layouts = 1
-        self.peak_live_documents = self.peak_live_layouts = 1
-        self.document().destroyed.connect(self._document_destroyed)
-        self.document().documentLayout().destroyed.connect(self._layout_destroyed)
         self.navigation = SparseNavigation(self)
         self.horizontalScrollBar().valueChanged.connect(self._reading_input)
         self.horizontalScrollBar().sliderPressed.connect(self._reading_input)
@@ -230,39 +225,7 @@ class ProgressiveResultsEditor(StyledWindowEditor):
         self._reading_input()
         super()._native_selection()
 
-
-    def _set_row_metadata(self, block, number):
-        self._row_revision += 1
-        block.setUserState(self._row_revision)
-        entry = self.model.entry(number)
-        gap = not isinstance(entry, int) and entry.kind == "gap"
-        prepared_gap = isinstance(block.userData(), ExcerptGapBlock)
-        block.setUserData(None)
-        # These blocks are new, not recycled window rows. Resetting even an
-        # unchanged block character format also dirties the preceding separator
-        # in Qt, invalidating a completed giant line at the append boundary.
-        cursor = QTextCursor(block)
-        if not gap and cursor.blockCharFormat() != QTextCharFormat():
-            cursor.setBlockCharFormat(QTextCharFormat())
-        if block.layout().formats():
-            block.layout().setFormats([])
-        if isinstance(entry, int):
-            return
-        if entry.kind == "summary":
-            block.setUserData(SummaryBlock(last=entry.last))
-        elif entry.kind == "gap":
-            block.setUserData(ExcerptGapBlock())
-            if not prepared_gap:
-                size_excerpt_gap(block, self.font())
-        else:
-            block.setUserData(StructuralBlock())
-
-    def _layout_window(self):
-        self._layout_visible()
-
-    def set_top(self, point, *, force=False, cancel_wheel=True):
-        if not self._guard and hasattr(self, "navigation") and not self.navigation._applying:
-            return self.navigate_to(point)
+    def _set_loaded_top(self, point, *, cancel_wheel):
         if cancel_wheel and not self._applying_wheel:
             self._cancel_wheel()
         if not self.window_end:
@@ -271,14 +234,11 @@ class ProgressiveResultsEditor(StyledWindowEditor):
         point = TextPoint(row, max(0, min(self._units(row), point.column)))
         horizontal = self.horizontalScrollBar().value()
         with self.changing():
-            self._layout_window()
+            self._layout_visible()
             self._project_selection()
             self._set_top_local(point)
             self.horizontalScrollBar().setValue(horizontal)
         self.window_changed.emit()
-
-    def _ensure_window(self, row):
-        self._prepare_block(row)
 
     def _prepare_block(self, row):
         block = self._block(row)
@@ -333,25 +293,12 @@ class ProgressiveResultsEditor(StyledWindowEditor):
         if self._pending_wheel:
             self._wheel_timer.start(16)
 
-    def _project_selection(self):
-        if self.restore_mode == "needed":
-            cursor = self.textCursor()
-            if (cursor.anchor(), cursor.position()) == (self._qt_position(self.anchor), self._qt_position(self.caret)):
-                return
-        super()._project_selection()
-
-
-    def rebase_if_needed(self):
-        pass
-
     def _native_scroll(self, *_args):
         if not self._guard:
             self._reading_input()
-            if self.layout_mode == "visible":
-                with self.changing():
-                    self._layout_visible()
+            with self.changing():
+                self._layout_visible()
             self.window_changed.emit()
-
 
     def selectAll(self):  # noqa: N802
         self.select(TextPoint(0), TextPoint(self.presentation.row_count))
@@ -396,16 +343,18 @@ class SparseResultsEditor(ProgressiveResultsEditor):
         self.blockCountChanged.disconnect(self.update_gutter)
         self.blockCountChanged.connect(self._block_count_changed)
         self.model = presentation
-        # These inherited bounds delimit the logical model, not availability.
         self.window_end = presentation.row_count
         with self.changing():
-            cursor = QTextCursor(self.document())
-            if presentation.row_count:
-                self._write_gap(cursor, Span(0, presentation.row_count, False))
-                cursor.insertBlock(QTextBlockFormat(), QTextCharFormat())
-            # One hidden EOF guard avoids Qt's eager append-at-EOF layout path.
-            cursor.block().setVisible(False)
-            cursor.block().setLineCount(0)
+            self._initialize_document()
+
+    def _initialize_document(self):
+        cursor = QTextCursor(self.document())
+        if self.presentation.row_count:
+            self._write_gap(cursor)
+            cursor.insertBlock(QTextBlockFormat(), QTextCharFormat())
+        # One hidden EOF guard avoids Qt's eager append-at-EOF layout path.
+        cursor.block().setVisible(False)
+        cursor.block().setLineCount(0)
 
     def _release_result_data(self):
         # Only Python attributes: the native editor is being destroyed.
@@ -428,7 +377,7 @@ class SparseResultsEditor(ProgressiveResultsEditor):
         with self.changing():
             self.presentation = self.model = presentation
             self.ranges = RangeIndex(presentation.row_count)
-            self.window_start, self.window_end = 0, presentation.row_count
+            self.window_end = presentation.row_count
             self.anchor = self.caret = TextPoint(0)
             self._retained_frame = None
             self._cached_rows.clear()
@@ -443,12 +392,7 @@ class SparseResultsEditor(ProgressiveResultsEditor):
             self.insertions.clear()
             self.insertion_count = self.inserted_rows = 0
             self.document().clear()
-            cursor = QTextCursor(self.document())
-            if presentation.row_count:
-                self._write_gap(cursor, Span(0, presentation.row_count, False))
-                cursor.insertBlock(QTextBlockFormat(), QTextCharFormat())
-            cursor.block().setVisible(False)
-            cursor.block().setLineCount(0)
+            self._initialize_document()
             self.set_bookmarked_blocks({})
             self.update_gutter()
         self.window_changed.emit()
@@ -507,7 +451,7 @@ class SparseResultsEditor(ProgressiveResultsEditor):
         index = max(0, min(block.layout().lineCount() - 1, visual - block.firstLineNumber()))
         return TextPoint(row, block.layout().lineAt(index).textStart())
 
-    def _write_gap(self, cursor, span):
+    def _write_gap(self, cursor):
         cursor.setBlockFormat(QTextBlockFormat())
         # A fixed hidden pad and one empty block separate islands. Its height prevents native paint
         # from exposing a later island across missing text. No placeholder is
@@ -532,7 +476,7 @@ class SparseResultsEditor(ProgressiveResultsEditor):
     def _write_row(self, cursor, number):
         entry = self.presentation.entry(number)
         if not isinstance(entry, int) and entry.kind != "gap":
-            return super()._write_row(cursor, number)
+            return self._write_decoration(cursor, entry)
         # _fill_gap creates each source block with empty formats and no user
         # data. Accessing/resetting its layout here only allocates wrappers for
         # untouched offscreen text. The reused first gap pad is empty as well.
@@ -554,16 +498,7 @@ class SparseResultsEditor(ProgressiveResultsEditor):
         else:
             font = self.font()
             if self._gap_format is None or self._gap_format[0] != font:
-                target = max(1, QFontMetricsF(font).height() - 4)
-                gap_font = QFont(font)
-                size = max(1, round(target))
-                gap_font.setPixelSize(size)
-                while size > 1 and QFontMetricsF(gap_font).height() > target:
-                    size -= 1
-                    gap_font.setPixelSize(size)
-                fmt = QTextCharFormat()
-                fmt.setFont(gap_font)
-                self._gap_format = QFont(font), fmt
+                self._gap_format = QFont(font), excerpt_gap_format(font)
             cursor.setBlockCharFormat(self._gap_format[1])
             block.setUserData(ExcerptGapBlock())
 
@@ -684,7 +619,7 @@ class SparseResultsEditor(ProgressiveResultsEditor):
                     cursor.block().setVisible(True)
                     cursor.block().setLineCount(1)
                     if row is None:
-                        self._write_gap(cursor, span)
+                        self._write_gap(cursor)
                     else:
                         self._write_row(cursor, row)
             cursor.endEditBlock()
@@ -813,12 +748,12 @@ class SparseResultsEditor(ProgressiveResultsEditor):
         point = self.end_top()
         return point is not None and point == self.top_point()
 
-    def set_top(self, point, **options):
+    def set_top(self, point, *, cancel_wheel=True):
         if not self._guard and hasattr(self, "navigation") and not self.navigation._applying:
             return self.navigate_to(point)
         if self.ranges.contains(point.row):
             point = min(point, self.end_top() or point)
-            return super().set_top(point, **options)
+            self._set_loaded_top(point, cancel_wheel=cancel_wheel)
 
     @contextmanager
     def preserving_reading_position(self):

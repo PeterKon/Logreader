@@ -4,9 +4,10 @@ import os
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import sleep
 from unittest.mock import patch
 
-from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt, QThreadPool
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt, QThreadPool, QTimer
 from PySide6.QtGui import QFont, QFontDatabase, QTextCursor, QTextLine
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QStyle, QStyleOptionSlider
@@ -75,12 +76,49 @@ def retire_window(window):
     retire_results()
 
 
+@contextmanager
+def respond_to_dialog(dialog_type, respond, *args):
+    original_exec = dialog_type.exec
+    errors = []
+    responses = 0
+
+    def execute(dialog):
+        def interact():
+            nonlocal responses
+            responses += 1
+            try:
+                respond(dialog, *args)
+                if dialog.isVisible():
+                    raise AssertionError(f"{dialog_type.__name__} did not close")
+            except Exception as error:
+                errors.append(error)
+                if dialog.isVisible():
+                    dialog.reject()
+
+        timer = QTimer(dialog)
+        timer.setSingleShot(True)
+        timer.timeout.connect(interact)
+        timer.start(0)
+        try:
+            return original_exec(dialog)
+        finally:
+            timer.stop()
+
+    with patch.object(dialog_type, "exec", execute):
+        yield
+    if errors:
+        raise errors[0]
+    if responses != 1:
+        raise AssertionError(f"Expected one {dialog_type.__name__} dialog, got {responses}")
+
+
 def wait_until(predicate):
     for _ in range(500):
-        QCoreApplication.processEvents()
+        QTest.qWait(0)
         if predicate():
             return
-        QTest.qWait(10)
+        # Release the GIL between Qt event checks so Python workers can run.
+        sleep(0.01)
     raise AssertionError("Work did not reach the expected state")
 
 
@@ -211,7 +249,7 @@ def render_results(view, lines, *, complete=True):
         def hold_background():
             view.loader.background = False
         view.results_prepared.connect(hold_background)
-    view.start_rendering(1, "test.log", analyze_lines(lines, config.search_patterns(), combined=True), config)
+    view.start_rendering(1, analyze_lines(lines, config.search_patterns(), combined=True), config)
     if complete:
         wait_for_render(view)
     else:

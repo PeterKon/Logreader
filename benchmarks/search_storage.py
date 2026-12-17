@@ -149,7 +149,7 @@ def _run_current(args):
                    + "x" * 100 for i in range(count))
     config = LogreaderConfig(context=0, enabled_patterns=("error_colon",), combined_view=True)
     view.set_line_wrapping(args.case == "dense-wrap")
-    view.start_rendering(1, "synthetic.log", analyze_lines(source, config.search_patterns(), combined=True), config)
+    view.start_rendering(1, analyze_lines(source, config.search_patterns(), combined=True), config)
     wait(lambda: not view.is_rendering)
     editor, bar = view.editor, view.global_scroll
     row = editor.presentation.display_row(0)

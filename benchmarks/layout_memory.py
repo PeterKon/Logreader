@@ -68,7 +68,7 @@ def main():
     config = LogreaderConfig(context=3, enabled_patterns=PAIRED_PATTERN_KEYS,
                              separate_entries=False, combined_view=False)
     analysis = analyze_lines(lines, config.search_patterns(), combined=False)
-    view.start_rendering(1, "synthetic", analysis, config)
+    view.start_rendering(1, analysis, config)
     wait(lambda: not view.is_rendering)
     view.editor.setUndoRedoEnabled(args.undo_enabled)
     snapshot("rendered")
@@ -115,7 +115,7 @@ def main():
             block = block.next()
         snapshot(args.mode)
 
-    view.reset_for_loaded_file("synthetic")
+    view.reset_for_loaded_file()
     wait(lambda: not view._visible_timer.isActive())
     snapshot("rendered document cleared; source and analysis retained")
     report = {"qt": qVersion(), "python": sys.version.split()[0], "platform": app.platformName(),

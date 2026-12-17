@@ -216,7 +216,7 @@ class SessionMenuController(QObject):
             label = file_label(path, paths).replace("&", "&&")
             action = self.menu.addAction(f"{number}. {label}")
             action.setToolTip(str(path))
-            action.triggered.connect(lambda checked=False, path=path: self.window.load_file(path))
+            action.triggered.connect(lambda _checked=False, path=path: self.window.load_file(path))
             self._recent_actions.append(action)
 
     def update_state(self):

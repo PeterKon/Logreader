@@ -1780,69 +1780,6 @@ class LogreaderQtTests(unittest.TestCase):
         self.assertEqual(self.window._loading_status.text(), view.loading_status)
         self.assertEqual(editor.toPlainText(), before)
 
-
-    def test_summary_inline_groups_wrap_between_entries_and_preserve_long_labels(self):
-        from logreader.config import LogreaderConfig
-        from logreader.core import AnalysisResult
-        from logreader.ui.results.result_formatting import (
-            _iter_analysis_render_operations,
-        )
-
-        def text(entries):
-            config = LogreaderConfig(custom_patterns=tuple(label for label, _ in entries))
-            counts = {f"custom_{i}": count for i, (_, count) in enumerate(entries, 1)}
-            analysis = AnalysisResult(0, {}, len(entries), category_occurrence_counts=counts)
-            output = "".join(value for value, _, _ in _iter_analysis_render_operations("", analysis, config))
-            return output.split(":\n")[-1].rstrip("\n").replace("\u00a0", " ")
-
-        oversized = "Z" * 101
-        self.assertEqual(
-            text([
-                ("ERROR:", 13), ("ERROR", 206), ("EXCEPTION", 4), ("HTTP 5xx", 12),
-                (oversized, 3), ("FATAL", 4),
-            ]),
-            "ERROR: 13   ERROR 206   EXCEPTION 4   HTTP 5xx 12\n"
-            f"{oversized} 3\nFATAL 4",
-        )
-        self.assertEqual(
-            text([
-                ("A" * 90, 1), ("END", 2), ("NEXT", 3),
-            ]),
-            f"{'A' * 90} 1   END 2\nNEXT 3",
-        )
-        self.assertEqual(
-            text([("A" * 100, 0), ("FAILED", 0), (oversized, 0), ("FATAL", 0)]),
-            f"{'A' * 100}\nFAILED\n{oversized}\nFATAL",
-        )
-
-    def test_summary_places_custom_and_regex_entries_after_presets(self):
-        from dataclasses import replace
-
-        from logreader.config import LogreaderConfig
-        from logreader.ui.results.result_formatting import (
-            _iter_analysis_render_operations,
-        )
-
-        for combined in (False, True):
-            config = LogreaderConfig(
-                enabled_patterns=("error_colon",), custom_patterns=("needle",),
-                regex_patterns=(r"code=\d+",), combined_view=combined,
-            )
-            for source, expected in (
-                ("ERROR: needle code=42", "Matches (3 total):\nERROR: 1   needle 1   code=\\d+ 1\n"),
-                ("ordinary", "Matches (0 total):\n0\n\nNo matches:\nERROR:, needle, code=\\d+\n"),
-            ):
-                analysis = analyze_lines((source,), config.search_patterns(), combined=combined)
-                analysis = replace(
-                    analysis,
-                    categories=dict(reversed(list(analysis.categories.items()))),
-                    category_occurrence_counts=dict(reversed(list(analysis.category_occurrence_counts.items()))),
-                )
-                output = "".join(
-                    value for value, _, _ in _iter_analysis_render_operations("test.log", analysis, config)
-                ).replace("\u00a0", " ")
-                self.assertTrue(output.startswith(expected), output)
-
     def test_zero_match_patterns_stay_in_summary_without_blank_sections(self):
         with tempfile.TemporaryDirectory() as directory:
             log_path = Path(directory) / "summary.log"

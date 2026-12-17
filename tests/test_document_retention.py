@@ -78,7 +78,7 @@ class DocumentRetentionTests(unittest.TestCase):
         was_enabled = gc.isenabled()
         gc.disable()
         try:
-            view.reset_for_loaded_file("replacement")
+            view.reset_for_loaded_file()
             self.assertTrue(view.has_retiring_results)
             retire_results()
             self.assertFalse(view.has_retiring_results)

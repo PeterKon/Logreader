@@ -1137,8 +1137,8 @@ class LogreaderWindow(TitleBarWindow):
         if self.sender() is self._document:
             self.statusBar().showMessage(message)
 
-    @Slot(str)
-    def _present_loading_status(self, message: str) -> None:
+    @Slot()
+    def _present_loading_status(self) -> None:
         page = self._document
         if page is not None and self.sender() is page.results_view:
             self._refresh_loading_status()

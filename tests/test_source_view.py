@@ -96,7 +96,7 @@ class SourceViewTests(unittest.TestCase):
 
     def render(self, config=None):
         config = config or LogreaderConfig(context=1, enabled_patterns=("error_colon",))
-        self.view.start_rendering(1, str(self.path), analyze_lines(
+        self.view.start_rendering(1, analyze_lines(
             self.page.session.lines, config.search_patterns(), combined=config.combined_view,
             line_offset=self.page.session.total_line_count - len(self.page.session.lines),
         ), config)
@@ -307,7 +307,7 @@ class SourceViewTests(unittest.TestCase):
         self.assertEqual(self.source.editor._context_target, self.source.editor.textCursor().block())
         self.view.toggle_source()
         wait_source(self.view)
-        self.view.reset_for_loaded_file("replacement")
+        self.view.reset_for_loaded_file()
         self.assertIsNone(self.view._source_map.source_line(block.blockNumber()))
 
     def test_switching_preserves_results_search_selection_and_scroll(self):

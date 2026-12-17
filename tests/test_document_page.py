@@ -54,13 +54,6 @@ class DocumentPageTests(unittest.TestCase):
             page.deleteLater()
         self.app.processEvents()
 
-    def wait_for_completion(self, spy):
-        for _ in range(500):
-            if spy.count():
-                return
-            QTest.qWait(10)
-        self.fail("Document did not finish rendering")
-
     def test_advanced_analysis_reuses_one_prototype_off_the_gui_thread(self):
         gui_thread = get_ident()
         created = []
@@ -82,7 +75,7 @@ class DocumentPageTests(unittest.TestCase):
                 page.filter_panel._context_spin.setValue(context)
                 page.analyze()
             for signal in done:
-                self.wait_for_completion(signal)
+                wait_until(signal.count)
 
         self.assertEqual(len(created), 3)
         self.assertTrue(all(thread != gui_thread for thread, _, _ in created))
@@ -115,7 +108,7 @@ class DocumentPageTests(unittest.TestCase):
             self.first.analyze()
         self.assertEqual(self.first.session.active_request.pattern_count, 1)
         workers[0].run()
-        self.wait_for_completion(done)
+        wait_until(done.count)
         self.assertEqual(self.first.session.analysis.pattern_count, 1)
         self.assertEqual(self.first.session.analysis.category_match_counts, {"custom_2": 1})
         self.assertEqual(self.first.session.analysis.category_occurrence_counts, {"custom_2": 2})
@@ -145,7 +138,7 @@ class DocumentPageTests(unittest.TestCase):
                 trigger_pattern_action(items, 0, "Disable")
                 rename_pattern(items, 1, "Second duplicate")
                 workers[0].run()
-                self.wait_for_completion(done)
+                wait_until(done.count)
                 editor = view.editor
                 analysis = page.session.analysis
                 self.assertIn("ERROR 1   Second duplicate (text match) 1", editor.toPlainText())
@@ -199,7 +192,7 @@ class DocumentPageTests(unittest.TestCase):
         self.first.filter_panel.findChild(QSpinBox, "contextSpin").setValue(9)
         first_status_before = first_status.count()
         workers[1].run()
-        self.wait_for_completion(second_done)
+        wait_until(second_done.count)
         self.assertEqual(self.first.session.phase, AnalysisPhase.ANALYZING)
         self.assertIsNone(self.first.session.analysis)
         self.assertEqual(first_done.count(), 0)
@@ -207,7 +200,7 @@ class DocumentPageTests(unittest.TestCase):
         self.assertIn("ERROR: second", self.second.results_view.editor.toPlainText())
 
         workers[0].run()
-        self.wait_for_completion(first_done)
+        wait_until(first_done.count)
         first_output = self.first.results_view.editor.toPlainText()
         self.assertIn("ERROR: first", first_output)
         self.assertNotIn("ERROR: second", first_output)
@@ -244,7 +237,7 @@ class DocumentPageTests(unittest.TestCase):
         self.assertEqual(self.first.results_view._analysis_message.text(), "")
 
         workers[1].run()
-        self.wait_for_completion(done)
+        wait_until(done.count)
         self.assertIn("ERROR: replacement", self.first.results_view.editor.toPlainText())
 
     def test_worker_failure_only_finishes_and_notifies_its_owner(self):
@@ -267,7 +260,7 @@ class DocumentPageTests(unittest.TestCase):
 
         done = QSignalSpy(self.first.analysis_finished)
         workers[0].run()
-        self.wait_for_completion(done)
+        wait_until(done.count)
 
     def test_reanalysis_hides_stale_results_without_rebuilding_or_losing_source_and_bookmarks(self):
         page = self.first
@@ -278,7 +271,7 @@ class DocumentPageTests(unittest.TestCase):
             page.analyze()
         done = QSignalSpy(page.analysis_finished)
         workers[0].run()
-        self.wait_for_completion(done)
+        wait_until(done.count)
         editor, document, model = view.editor, view.editor.document(), view.model
         source_lines, snapshot = view.source_view.lines, view._snapshot_id
         location = model.location(0)
@@ -326,7 +319,7 @@ class DocumentPageTests(unittest.TestCase):
 
         done = QSignalSpy(page.analysis_finished)
         workers[1].run()
-        self.wait_for_completion(done)
+        wait_until(done.count)
         self.assertTrue(view.results_ready)
         self.assertTrue(view._analysis_message.isHidden())
         self.assertIs(view._view_stack.currentWidget(), view.surface)
@@ -344,7 +337,7 @@ class DocumentPageTests(unittest.TestCase):
             page.analyze()
         done = QSignalSpy(page.analysis_finished)
         workers[0].run()
-        self.wait_for_completion(done)
+        wait_until(done.count)
         previous = view.surface
         with capture_analysis(workers):
             page.analyze()
@@ -364,7 +357,7 @@ class DocumentPageTests(unittest.TestCase):
         self.assertEqual(page.results_view._analysis_message.text(), "")
         done = QSignalSpy(page.analysis_finished)
         start.call_args.args[0].run()
-        self.wait_for_completion(done)
+        wait_until(done.count)
         self.assertTrue(page.results_view.results_ready)
         self.assertIs(view._view_stack.currentWidget(), view.surface)
         self.assertIsNot(view.surface, previous)
@@ -385,7 +378,7 @@ class DocumentPageTests(unittest.TestCase):
         self.assertFalse(page._analysis_busy_timer.isActive())
         done = QSignalSpy(page.analysis_finished)
         worker.run()
-        self.wait_for_completion(done)
+        wait_until(done.count)
         self.assertTrue(view.results_ready)
 
     def test_failed_reanalysis_stays_empty_and_retry_replaces_message(self):
@@ -396,7 +389,7 @@ class DocumentPageTests(unittest.TestCase):
             page.analyze()
         done = QSignalSpy(page.analysis_finished)
         workers[0].run()
-        self.wait_for_completion(done)
+        wait_until(done.count)
         old_editor = view.editor
         with capture_analysis(workers):
             page.analyze()
@@ -417,6 +410,6 @@ class DocumentPageTests(unittest.TestCase):
         self.assertEqual(view._analysis_message.text(), "")
         done = QSignalSpy(page.analysis_finished)
         workers[2].run()
-        self.wait_for_completion(done)
+        wait_until(done.count)
         self.assertTrue(view.results_ready)
         self.assertTrue(view._analysis_message.isHidden())

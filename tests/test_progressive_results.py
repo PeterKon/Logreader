@@ -422,7 +422,6 @@ class ProgressiveResultsTests(unittest.TestCase):
                 self.assertEqual(document.blockCount(), editor.ranges.loaded_count + 2 * len(editor.ranges.gaps)
                                  + editor.ranges.guard_count + 1)
                 self.assertIs(editor.document(), document)
-                self.assertEqual(editor.created_documents, 1)
                 self.assertFalse(document.isUndoAvailable())
 
 
@@ -1292,7 +1291,7 @@ class ProgressiveResultsTests(unittest.TestCase):
                 if action == "cancel":
                     view.cancel_rendering()
                 elif action == "replace":
-                    view.reset_for_loaded_file("replacement.log")
+                    view.reset_for_loaded_file()
                 else:
                     view.close()
                 self.assertFalse(view._navigation_status_timer.isActive())

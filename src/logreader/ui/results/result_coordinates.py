@@ -26,16 +26,12 @@ class TextPoint:
 class WindowedResultsEditor(LineNumberEditor):
     window_changed = Signal()
     _wheel_idle_timeout = 0.120
-    _wrapped_retention_factor = 8
 
-    def __init__(self, model: ResultsModel, parent=None, *, max_rows=256, max_units=131072):
+    def __init__(self, model: ResultsModel, parent=None):
         if not model.ready:
             raise ValueError("Prepare the results model before displaying it")
-        if max_rows < 16 or max_units < 1024:
-            raise ValueError("The window must provide a useful scrolling buffer")
         self.model = model
-        self.max_rows, self.max_units = max_rows, max_units
-        self.window_start = self.window_end = 0
+        self.window_end = 0
         self.anchor = self.caret = TextPoint(0)
         self._guard = True
         self._dragging = self._extending = False
@@ -47,14 +43,6 @@ class WindowedResultsEditor(LineNumberEditor):
         self._applying_wheel = False
         self._max_horizontal = 0
         self._row_revision = 0
-        self.replacements = 0
-        self.reused_windows = 0
-        self.replacement_ms = []
-        self.live_documents = self.live_layouts = 0
-        self.created_documents = self.destroyed_documents = 0
-        self.peak_live_documents = self.peak_live_layouts = 0
-        self.peak_blocks = self.peak_units = 0
-        self.oversize_windows = 0
         super().__init__(parent)
         self.setReadOnly(True)
         self.setUndoRedoEnabled(False)
@@ -72,9 +60,6 @@ class WindowedResultsEditor(LineNumberEditor):
             fmt.setForeground(QColor(THEME_COLORS[role]))
             fmt.setFontWeight(QFont.Weight.Bold if bold else QFont.Weight.Normal)
             self._formats[role] = fmt
-        self._rebase_timer = QTimer(self)
-        self._rebase_timer.setSingleShot(True)
-        self._rebase_timer.timeout.connect(self.rebase_if_needed)
         self._drag_timer = QTimer(self)
         self._drag_timer.setInterval(25)
         self._drag_timer.timeout.connect(self._drag_tick)
@@ -83,7 +68,6 @@ class WindowedResultsEditor(LineNumberEditor):
         self._wheel_timer.timeout.connect(self._flush_wheel)
         self.selectionChanged.connect(self._native_selection)
         self.cursorPositionChanged.connect(self._native_selection)
-        self.verticalScrollBar().valueChanged.connect(self._native_scroll)
         self._guard = False
 
     @contextmanager
@@ -105,27 +89,6 @@ class WindowedResultsEditor(LineNumberEditor):
     def _screen_rows(self):
         return max(1, ceil(self.viewport().height() / max(1, self.fontMetrics().height())))
 
-
-    def _document_destroyed(self, *_args):
-        self.live_documents -= 1
-        self.destroyed_documents += 1
-
-    def _layout_destroyed(self, *_args):
-        self.live_layouts -= 1
-
-
-    def _write_row(self, cursor, number):
-        line = self.model.line(number)
-        role = "matched_text" if line.is_match else "body"
-        position = 0
-        for span in line.match_spans:
-            cursor.insertText(line.text[position:span.start], self._formats[role])
-            cursor.insertText(line.text[span.start:span.end], self._formats["match"])
-            position = span.end
-        cursor.insertText(line.text[position:], self._formats[role])
-        self._set_row_metadata(cursor.block(), number)
-
-
     def point_y(self, point):
         block = self._block(point.row)
         line = block.layout().lineForTextPosition(point.column)
@@ -135,10 +98,14 @@ class WindowedResultsEditor(LineNumberEditor):
     def _project_selection(self):
         if not self.window_end:
             return
+        anchor, caret = self._qt_position(self.anchor), self._qt_position(self.caret)
+        cursor = self.textCursor()
+        if (cursor.anchor(), cursor.position()) == (anchor, caret):
+            return
         with self.changing():
             cursor = QTextCursor(self.document())
-            cursor.setPosition(self._qt_position(self.anchor))
-            cursor.setPosition(self._qt_position(self.caret), QTextCursor.MoveMode.KeepAnchor)
+            cursor.setPosition(anchor)
+            cursor.setPosition(caret, QTextCursor.MoveMode.KeepAnchor)
             self.setTextCursor(cursor)
 
     def _native_selection(self):
@@ -153,12 +120,6 @@ class WindowedResultsEditor(LineNumberEditor):
         if self._dragging and (not cursor.hasSelection() or cursor.anchor() == self._qt_position(self.anchor)):
             return
         self.anchor = self._native_point(cursor.anchor())
-
-    def select(self, anchor, caret):
-        top = self.top_point()
-        self.anchor, self.caret = anchor, caret
-        self.set_top(top)
-
 
     def createMimeDataFromSelection(self):  # noqa: N802
         mime = QMimeData()
@@ -229,7 +190,7 @@ class WindowedResultsEditor(LineNumberEditor):
         with self.changing():
             self.setLineWrapMode(self.LineWrapMode.WidgetWidth if enabled else self.LineWrapMode.NoWrap)
             self._max_horizontal = 0
-            self._layout_window()
+            self._layout_visible()
             self.set_top(top)
 
     def resizeEvent(self, event):  # noqa: N802
@@ -238,7 +199,7 @@ class WindowedResultsEditor(LineNumberEditor):
         with self.changing():
             super().resizeEvent(event)
             if top is not None:
-                self._layout_window()
+                self._layout_visible()
                 self.set_top(top, cancel_wheel=False)
                 self.horizontalScrollBar().setValue(horizontal)
 
@@ -252,39 +213,7 @@ class WindowedResultsEditor(LineNumberEditor):
         if event.matches(QKeySequence.StandardKey.SelectAll):
             self.selectAll()
             return
-        shift = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
-        control = bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
-        key = event.key()
-        if key in (Qt.Key.Key_Up, Qt.Key.Key_Down, Qt.Key.Key_PageUp, Qt.Key.Key_PageDown):
-            previous_top = self.top_point()
-            step = -1 if key in (Qt.Key.Key_Up, Qt.Key.Key_PageUp) else 1
-            if key in (Qt.Key.Key_PageUp, Qt.Key.Key_PageDown):
-                step *= max(1, self.viewport().height() // self.fontMetrics().height() - 1)
-            with self.changing():
-                target = self._advance(self.caret, step, keep_x=True)
-                self.caret = target
-                if not shift:
-                    self.anchor = target
-                if self.window_start <= previous_top.row < self.window_end:
-                    self.set_top(previous_top)
-                    y = self.point_y(target)
-                    if y < 0:
-                        self.set_top(target)
-                    elif y + self.fontMetrics().height() > self.viewport().height():
-                        page = max(1, self.viewport().height() // self.fontMetrics().height())
-                        self.set_top(self._advance(target, -(page - 1)))
-                else:
-                    self.set_top(target)
-            return
-        if control and key in (Qt.Key.Key_Home, Qt.Key.Key_End):
-            target = TextPoint(0) if key == Qt.Key.Key_Home else TextPoint(
-                self.model.row_count - 1, self._units(self.model.row_count - 1))
-            self.caret = target
-            if not shift:
-                self.anchor = target
-            self.set_top(target)
-            return
-        self._extending = shift
+        self._extending = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
         super().keyPressEvent(event)
         self._extending = False
 
@@ -325,7 +254,6 @@ class WindowedResultsEditor(LineNumberEditor):
 
     def closeEvent(self, event):  # noqa: N802
         self._cancel_wheel()
-        self._rebase_timer.stop()
         self._drag_timer.stop()
         super().closeEvent(event)
 

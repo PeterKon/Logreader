@@ -102,7 +102,7 @@ class SearchStorageIntegrationTests(unittest.TestCase):
         config = LogreaderConfig(context=0, enabled_patterns=("error_colon",))
         analysis = analyze_lines(("ERROR: needle",) * 300, config.search_patterns(), combined=True)
         for request_id in (1, 2):
-            self.view.start_rendering(request_id, "sample.log", analysis, config)
+            self.view.start_rendering(request_id, analysis, config)
             for _ in range(500):
                 if not self.view.is_rendering:
                     break
@@ -125,7 +125,7 @@ class SearchStorageIntegrationTests(unittest.TestCase):
             self.assertEqual(document.availableUndoSteps(), 0)
             self.assertFalse(document.isUndoAvailable())
             self.assertFalse(document.isRedoAvailable())
-            self.view.reset_for_loaded_file("sample.log")
+            self.view.reset_for_loaded_file()
             self.assertEqual(document.availableUndoSteps(), 0)
 
     def test_publishes_same_packed_buffer_then_releases_it_on_new_query(self):

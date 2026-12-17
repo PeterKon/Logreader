@@ -7,7 +7,6 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtGui import QValidator
-from PySide6.QtTest import QTest
 
 from logreader.document_session import LoadPhase
 from logreader.file_loader import LoadedLog
@@ -15,7 +14,7 @@ from logreader.ui.qt_app import LogreaderWindow
 from logreader.workers.analysis_worker import AnalysisWorker
 from logreader.workers.load_worker import LoadWorker
 from logreader.workers.work_queue import WorkQueue
-from qt_helpers import qt_application, retire_window
+from qt_helpers import qt_application, retire_window, wait_until
 
 
 class ScanLimitTests(unittest.TestCase):
@@ -31,19 +30,12 @@ class ScanLimitTests(unittest.TestCase):
         self.window = LogreaderWindow()
         self.window.load_file(self.path)
         self.page = self.window._document
-        self.wait_until(lambda: self.page.session.has_document)
+        wait_until(lambda: self.page.session.has_document)
         self.spin = self.page.filter_panel._limit_spin
 
     def tearDown(self):
         retire_window(self.window)
         self.directory.cleanup()
-
-    def wait_until(self, condition):
-        for _ in range(1000):
-            if condition():
-                return
-            QTest.qWait(5)
-        self.fail("Operation did not complete")
 
     def stage_tail(self, count=3):
         self.page.stage_loaded_log(self.path, LoadedLog(
@@ -74,7 +66,7 @@ class ScanLimitTests(unittest.TestCase):
             self.spin.setValue(2)
             with patch("logreader.workers.load_worker.load_log", side_effect=AssertionError("Unneeded reload")):
                 self.page.analyze()
-                self.wait_until(lambda: not self.page.session.is_busy)
+                wait_until(lambda: not self.page.session.is_busy)
             self.assertIs(self.page.session.lines, retained)
             self.assertEqual(self.page.session.analysis.line_count, 2)
             for category in self.page.session.analysis.categories.values():
@@ -99,7 +91,7 @@ class ScanLimitTests(unittest.TestCase):
             self.assertEqual(workers, [])
             self.assertEqual(len(self.page.session.lines), 3)
             self.page.analyze()
-            self.wait_until(lambda: bool(workers))
+            wait_until(lambda: bool(workers))
             self.assertEqual(len(workers), 1)
             load = workers[0]
             self.assertIsInstance(load, LoadWorker)
@@ -118,7 +110,7 @@ class ScanLimitTests(unittest.TestCase):
             self.assertEqual(analysis.line_offset, 4)
             self.assertEqual(self.page.session.active_request.config.max_lines_scanned, 6)
             analysis.run()
-        self.wait_until(lambda: not self.page.session.is_busy)
+        wait_until(lambda: not self.page.session.is_busy)
         self.assertEqual(self.page.session.analysis.line_count, 6)
         self.assertEqual(self.page.session.analysis.category("combined").matched_line_count, 6)
         self.assertEqual(self.spin.value(), 8)
@@ -128,7 +120,7 @@ class ScanLimitTests(unittest.TestCase):
         self.spin.setValue(6)
         self.path.unlink()
         self.page.analyze()
-        self.wait_until(lambda: self.page.session.load_phase is LoadPhase.FAILED)
+        wait_until(lambda: self.page.session.load_phase is LoadPhase.FAILED)
         self.assertEqual(self.page.session.lines, ())
         self.assertIsNone(self.page.session.analysis)
         self.assertEqual(self.page.session.path, self.path)
@@ -137,13 +129,13 @@ class ScanLimitTests(unittest.TestCase):
         self.assertIn("Press Analyze to retry", self.page.status_message)
         self.path.write_text("ERROR: replacement\n", encoding="utf-8")
         self.window.analyze_current()
-        self.wait_until(lambda: self.page.session.analysis is not None and not self.page.session.is_busy)
+        wait_until(lambda: self.page.session.analysis is not None and not self.page.session.is_busy)
         self.assertEqual(self.page.session.lines, ("ERROR: replacement",))
         self.assertEqual(self.page.session.total_line_count, 1)
         with patch("logreader.workers.load_worker.load_log", side_effect=AssertionError("Already have whole file")):
             self.spin.setValue(100)
             self.page.analyze()
-            self.wait_until(lambda: not self.page.session.is_busy)
+            wait_until(lambda: not self.page.session.is_busy)
         self.assertEqual(self.page.session.analysis.line_count, 1)
 
     def test_closing_or_superseding_reload_discards_pending_auto_analysis(self):
@@ -154,7 +146,7 @@ class ScanLimitTests(unittest.TestCase):
                 workers = []
                 with patch.object(WorkQueue, "submit", side_effect=workers.append):
                     self.page.analyze()
-                    self.wait_until(lambda: bool(workers))
+                    wait_until(lambda: bool(workers))
                     load = workers[0]
                     if close:
                         self.window.close_tab(0)
@@ -173,7 +165,7 @@ class ScanLimitTests(unittest.TestCase):
         other.write_text("ERROR: other", encoding="utf-8")
         self.window.load_file(other)
         second = self.window._document
-        self.wait_until(lambda: second.session.has_document)
+        wait_until(lambda: second.session.has_document)
         self.assertEqual(second.build_config().max_lines_scanned, 2_000_000)
         self.window._select_document(self.page)
         self.assertEqual(self.page.build_config().max_lines_scanned, 3_000_000)

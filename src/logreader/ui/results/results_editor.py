@@ -33,7 +33,7 @@ class ExcerptGapBlock(StructuralBlock):
     """A blank separator whose height is four pixels less than a text line."""
 
 
-def size_excerpt_gap(block, font) -> None:
+def excerpt_gap_format(font: QFont) -> QTextCharFormat:
     # QPlainTextEdit ignores block line-height settings; size the empty block's
     # font instead, leaving all source text and block positions intact.
     target = max(1, QFontMetricsF(font).height() - 4)
@@ -45,7 +45,7 @@ def size_excerpt_gap(block, font) -> None:
         gap_font.setPixelSize(size)
     text_format = QTextCharFormat()
     text_format.setFont(gap_font)
-    QTextCursor(block).setBlockCharFormat(text_format)
+    return text_format
 
 
 class SummaryBlock(StructuralBlock):

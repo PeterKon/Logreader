@@ -1,18 +1,13 @@
-"""Result summaries, excerpts, and text formatting operations."""
+"""Result labels and summary formatting."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 from ...config import LogreaderConfig
-from ...core import COMBINED_CATEGORY_KEY, AnalysisResult, ResultLine
-from .presentation import (
-    CategoryPresentation,
-    build_category_presentations,
-    display_counts,
-)
-from .results_model import ResultsModel
+from ...core import AnalysisResult
+from .presentation import display_counts
 
 SUMMARY_ENTRY_GAP = 3
 SUMMARY_LINE_LENGTH = 100
@@ -44,35 +39,6 @@ class CategoryLabel:
         yield self.fragment(name)
         if self.count:
             yield str(self.count), "body", False
-
-
-def _iter_analysis_render_operations(
-    source_name: str,
-    analysis: AnalysisResult,
-    config: LogreaderConfig,
-    *,
-    on_excerpt: Callable[[int, int], None] | None = None,
-    on_summary: Callable[[], None] | None = None,
-    model: ResultsModel | None = None,
-) -> Iterator[RenderOperation]:
-    """Yield ordered formatting operations without touching Qt widgets."""
-
-    for operation in summary_operations(analysis, config):
-        if isinstance(operation, CategoryLabel):
-            yield from operation.fragments(result_label(operation.key, config))
-        else:
-            yield operation
-    if on_summary is not None:
-        on_summary()
-
-    presentations = (
-        (section.presentation for section in model.sections)
-        if model is not None else build_category_presentations(analysis)
-    )
-    for presentation in presentations:
-        yield from _iter_category_render_operations(
-            presentation, config, on_excerpt=on_excerpt,
-        )
 
 
 def summary_operations(analysis: AnalysisResult, config: LogreaderConfig) -> Iterator[RenderOperation | CategoryLabel]:
@@ -122,45 +88,3 @@ def _iter_summary_entries(
                 line_length += len(separator)
         yield label
         line_length += entry_length
-
-
-def _iter_category_render_operations(
-    presentation: CategoryPresentation,
-    config: LogreaderConfig,
-    *,
-    on_excerpt: Callable[[int, int], None] | None = None,
-) -> Iterator[RenderOperation]:
-    if presentation.key == COMBINED_CATEGORY_KEY:
-        yield "\n", "body", False
-    else:
-        label = result_label(presentation.key, config)
-        yield f"\n{presentation.heading(label)}\n\n", "heading", True
-
-    for excerpt_index, excerpt in enumerate(presentation.excerpts):
-        if on_excerpt is not None and excerpt.lines:
-            on_excerpt(excerpt.lines[0].number, len(excerpt.lines))
-        for line in excerpt.lines:
-            yield from _iter_result_line_render_operations(line)
-
-        if (
-            config.separate_entries
-            and excerpt_index < len(presentation.excerpts) - 1
-        ):
-            yield "\n", "excerpt_gap", False
-
-
-
-def _iter_result_line_render_operations(
-    line: ResultLine,
-) -> Iterator[RenderOperation]:
-    if not line.is_match:
-        yield f"{line.text}\n", "body", False
-        return
-
-    position = 0
-    for span in line.match_spans:
-        if span.start > position:
-            yield line.text[position : span.start], "matched_text", False
-        yield line.text[span.start : span.end], "match", True
-        position = span.end
-    yield f"{line.text[position:]}\n", "matched_text", False

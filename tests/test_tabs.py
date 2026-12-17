@@ -77,14 +77,6 @@ class TabTests(unittest.TestCase):
         wait_for_load(self.window._document)
         return self.window._document
 
-    def wait_for_completion(self, spy):
-        for _ in range(500):
-            self.app.processEvents()
-            if spy.count():
-                return
-            QTest.qWait(10)
-        self.fail("Analysis did not finish")
-
     def test_first_file_controls_keep_their_geometry_from_the_first_paint(self):
         self.window.show()
         self.app.processEvents()
@@ -136,7 +128,7 @@ class TabTests(unittest.TestCase):
                 panel._combined_view.setChecked(combined)
                 done = QSignalSpy(page.analysis_finished)
                 QTest.mouseClick(self.window._analyze_button, Qt.MouseButton.LeftButton)
-                self.wait_for_completion(done)
+                wait_until(done.count)
                 editor = view.editor
                 click_summary_count(view, "HTTP 5xx 1")
                 wait_for_search(view)
@@ -500,7 +492,7 @@ class TabTests(unittest.TestCase):
         results_zoom = view.editor.font().pointSizeF()
         finished = QSignalSpy(page.analysis_finished)
         page.analyze()
-        self.wait_for_completion(finished)
+        wait_until(finished.count)
         self.assertEqual(view.editor.font().pointSizeF(), results_zoom)
         self.window._reset_zoom_action.trigger()
         self.assertEqual(view.source_view.editor.font(), source_font)
@@ -626,7 +618,7 @@ class TabTests(unittest.TestCase):
             page = self.open_log(name)
             done = QSignalSpy(page.analysis_finished)
             page.analyze()
-            self.wait_for_completion(done)
+            wait_until(done.count)
             output = page.results_view.editor.toPlainText()
             self.assertIn("Analysis:", page.results_view.loading_status)
             self.assertIn("Rendering:", page.results_view.loading_status)
@@ -731,7 +723,7 @@ class TabTests(unittest.TestCase):
         before_config = first.build_config()
         done = QSignalSpy(first.analysis_finished)
         self.window.analyze_current()
-        self.wait_for_completion(done)
+        wait_until(done.count)
         view = first.results_view
         view.findChild(QLineEdit, "resultsSearch").setText("first")
         view.search_results()
@@ -815,7 +807,7 @@ class TabTests(unittest.TestCase):
         self.assertEqual(workers[0].request_id, workers[1].request_id)
         done = QSignalSpy(second.analysis_finished)
         workers[1].run()
-        self.wait_for_completion(done)
+        wait_until(done.count)
         status = self.window.statusBar().currentMessage()
         first_done = QSignalSpy(first.analysis_finished)
         workers[0].run()
@@ -825,7 +817,7 @@ class TabTests(unittest.TestCase):
         self.assertEqual(self.window.statusBar().currentMessage(), status)
         self.assertIn("ERROR: second", second.results_view.editor.toPlainText())
         self.window._select_document(first)
-        self.wait_for_completion(first_done)
+        wait_until(first_done.count)
         self.assertIn("ERROR: first", first.results_view.editor.toPlainText())
         self.assertEqual(self.window.statusBar().currentMessage(), first.status_message)
         self.assertEqual(self.window.windowTitle(), "Logreader")
@@ -910,7 +902,7 @@ class TabTests(unittest.TestCase):
         draft.setFocus()
         done = QSignalSpy(page.analysis_finished)
         workers[0].run()
-        self.wait_for_completion(done)
+        wait_until(done.count)
         self.assertIs(self.app.focusWidget(), draft)
         self.assertEqual(draft.selectedText(), "continue editing")
 
@@ -964,7 +956,7 @@ class TabTests(unittest.TestCase):
             self.assertTrue(self.window._analyze_button.isEnabled())
             self.assertNotEqual(self.window.cursor().shape(), Qt.CursorShape.WaitCursor)
             self.window._select_document(first)
-            self.wait_for_completion(done)
+            wait_until(done.count)
             focus.assert_not_called()
         self.assertTrue(self.window._analyze_button.isEnabled())
         self.assertEqual(self.window._analyze_button.text(), "&Analyze")
