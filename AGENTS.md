@@ -7,6 +7,7 @@ Update existing explanations directly rather than describing changes as a change
 
 Workflow:
 Do not use em dashes. Use regular hyphens (-) instead.
+For Python changes, run `.\.local\venv\Scripts\ruff.exe check .` from the repository root and resolve any new findings.
 Run tests appropriate to the changes. For UI changes, inspect rendered screenshots when appearance or spacing is affected.
 
 UI language:

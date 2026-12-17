@@ -157,7 +157,7 @@ class TabClosingTests(unittest.TestCase):
         self.assertIs(self.window._document, third)
 
     def test_close_cross_targets_its_tab_after_indexes_shift_and_last_returns_empty(self):
-        first = self.open_log("one/server.log")
+        self.open_log("one/server.log")
         second = self.open_log("two/server.log")
         third = self.open_log("third.log")
         second_path = second.session.path

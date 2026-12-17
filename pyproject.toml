@@ -33,6 +33,14 @@ logreader = "logreader.ui.qt_app:main"
 
 [project.optional-dependencies]
 build = ["pyinstaller>=6,<7"]
+dev = ["ruff==0.17.7"]
+
+[tool.ruff]
+cache-dir = ".local/cache/ruff"
+extend-exclude = [".local"]
+
+[tool.ruff.lint]
+select = ["E9", "F"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

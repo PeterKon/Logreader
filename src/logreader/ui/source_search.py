@@ -6,6 +6,8 @@ from PySide6.QtGui import QTextDocument
 
 from ..search_storage import SEARCH_CHUNK_CHARACTERS, SourceMatches, utf16_length
 
+__all__ = ["SourceMatches", "iter_source_matches", "utf16_length"]
+
 
 def iter_source_matches(lines: Iterable[str], query: str):
     """Yield matches and checkpoints, including on long unmatched lines.

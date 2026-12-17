@@ -386,7 +386,6 @@ class BookmarkTests(unittest.TestCase):
             with self.subTest(source_active=source_active):
                 self.view.set_source_active(source_active)
                 wait_source(self.view)
-                editor = self.view.source_view.editor if source_active else self.view.editor
                 scrollbar = self.view.source_view.global_scroll if source_active else self.view.global_scroll
                 self.view._search_input.setText("needle")
                 self.view.search_results()

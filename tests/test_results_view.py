@@ -1057,7 +1057,7 @@ class ResultsViewTests(unittest.TestCase):
         self.assertEqual(len(self.view._search_matches), 1)
 
     def test_replacing_source_invalidates_results_and_old_locations(self):
-        editor = self.render(("ERROR: old",))
+        self.render(("ERROR: old",))
         location = self.view.model.location(0)
         self.view.show_source_line(10000001)
         wait_source(self.view)

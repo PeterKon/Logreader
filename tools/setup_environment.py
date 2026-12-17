@@ -28,7 +28,7 @@ def main():
         "os.environ.setdefault('PYTHONPYCACHEPREFIX', sys.pycache_prefix)\n",
         encoding="utf-8",
     )
-    command = [str(python), "-m", "pip", "install", "-e", f"{root}[build]"]
+    command = [str(python), "-m", "pip", "install", "-e", f"{root}[build,dev]"]
     if args.constraints:
         command.extend(("--constraint", str(args.constraints.resolve())))
     subprocess.run(command, cwd=root, check=True)

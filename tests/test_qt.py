@@ -18,7 +18,6 @@ try:
     )
     from PySide6.QtTest import QSignalSpy, QTest
     from PySide6.QtWidgets import (
-        QApplication,
         QCheckBox,
         QFrame,
         QGroupBox,
@@ -54,7 +53,6 @@ try:
     from logreader.ui.results.results_view import (
         ResultsView,
     )
-    from logreader.ui.widgets.search_widgets import SearchMarkerScrollBar
 except ModuleNotFoundError:
     PYSIDE_AVAILABLE = False
 else:
@@ -194,10 +192,8 @@ class LogreaderQtTests(unittest.TestCase):
             path.write_text("ERROR: original\n", encoding="utf-8")
             self._stage_file(path)
             self._click_analyze_and_wait()
-            results = self.window._document.results_view.editor
             results = self.window.findChild(QPlainTextEdit, "resultsView")
             original = results.toPlainText()
-            local_url = QUrl.fromLocalFile(str(path))
             for urls in (
                 [], [QUrl("https://example.com/server.log")],
                 [QUrl.fromLocalFile(directory)],
@@ -258,6 +254,7 @@ class LogreaderQtTests(unittest.TestCase):
             enter(self.window)
             self._drop_urls(self.window, [QUrl("https://example.com/file.log")])
             self.assertFalse(overlay.isVisible())
+            wait_for_load(self.window._document)
 
     def test_default_controls_build_the_shared_configuration(self):
         filter_panel = self.window.findChild(FilterPanel, "filterGroup")
@@ -1152,11 +1149,9 @@ class LogreaderQtTests(unittest.TestCase):
 
     def test_results_search_retains_only_the_current_match_cursor(self):
         results_view = self.window.findChild(ResultsView, "resultsPanel")
-        results = results_view.editor
         search = self.window.findChild(QLineEdit, "resultsSearch")
         match_count = 5_000
         results = render_results(self.window._document.results_view, ("error\n" * match_count).splitlines())
-        scrollbar = results_view.global_scroll
 
         search.setText("error")
         search.returnPressed.emit()
@@ -1419,12 +1414,10 @@ class LogreaderQtTests(unittest.TestCase):
             path.write_text("Error\nerror\nERROR\n", encoding="utf-8")
             self._stage_file(path)
             self._click_analyze_and_wait()
-            results = self.window._document.results_view.editor
             counts = self.window._document.session.analysis.category_match_counts
             self.assertEqual((counts["custom_1"], counts["custom_2"]), (1, 3))
             trigger_pattern_action(pattern_list, 0, "Case sensitive")
             self._click_analyze_and_wait()
-            results = self.window._document.results_view.editor
             self.assertEqual(self.window._document.session.analysis.category_match_counts["custom_1"], 3)
         trigger_pattern_action(pattern_list, 1, "Case sensitive")
         rows[0].findChild(QPushButton, "customPatternRemoveButton").click()
@@ -1452,15 +1445,12 @@ class LogreaderQtTests(unittest.TestCase):
             path.write_text("ERROR: keep\nERROR: Skip\nERROR: skip\n", encoding="utf-8")
             self._stage_file(path)
             self._click_analyze_and_wait()
-            results = self.window._document.results_view.editor
             self.assertEqual(self.window._document.session.analysis.category_match_counts["error_colon"], 1)
             trigger_pattern_action(pattern_list, 1, "Case sensitive")
             self._click_analyze_and_wait()
-            results = self.window._document.results_view.editor
             self.assertEqual(self.window._document.session.analysis.category_match_counts["error_colon"], 2)
             trigger_pattern_action(pattern_list, 1, "Normal")
             self._click_analyze_and_wait()
-            results = self.window._document.results_view.editor
             counts = self.window._document.session.analysis.category_match_counts
             self.assertEqual(counts["error_colon"], 3)
             self.assertEqual(counts["custom_2"], 1)
@@ -1492,7 +1482,6 @@ class LogreaderQtTests(unittest.TestCase):
             trigger_pattern_action(pattern_list, 1, "Exclude")
             self.assertEqual(row.findChild(QLabel, "patternModeLabel").text(), "(excluded)")
             self._click_analyze_and_wait()
-            results = self.window._document.results_view.editor
             counts = self.window._document.session.analysis.category_match_counts
             self.assertEqual(counts["error_colon"], 1)
             self.assertNotIn("regex_2", counts)
@@ -1503,7 +1492,6 @@ class LogreaderQtTests(unittest.TestCase):
             trigger_pattern_action(pattern_list, 1, "Case sensitive")
             trigger_pattern_action(pattern_list, 1, "Normal")
             self._click_analyze_and_wait()
-            results = self.window._document.results_view.editor
             counts = self.window._document.session.analysis.category_match_counts
             self.assertEqual(counts["error_colon"], 3)
             self.assertEqual(counts["regex_2"], 2)
@@ -1843,7 +1831,6 @@ class LogreaderQtTests(unittest.TestCase):
 
             self._stage_file(log_path)
             self._click_analyze_and_wait()
-            results = self.window._document.results_view.editor
             output = self.window.findChild(
                 QPlainTextEdit,
                 "resultsView",
@@ -1881,7 +1868,6 @@ class LogreaderQtTests(unittest.TestCase):
 
             self._stage_file(log_path)
             self._click_analyze_and_wait()
-            results = self.window._document.results_view.editor
             output = self.window.findChild(
                 QPlainTextEdit,
                 "resultsView",
@@ -1921,7 +1907,6 @@ class LogreaderQtTests(unittest.TestCase):
 
             self._stage_file(log_path)
             self._click_analyze_and_wait()
-            results = self.window._document.results_view.editor
             output = self.window.findChild(
                 QPlainTextEdit,
                 "resultsView",
@@ -1949,7 +1934,6 @@ class LogreaderQtTests(unittest.TestCase):
                 with self.subTest(timings=timings, limit=limit):
                     limit_control.setValue(limit)
                     self._click_analyze_and_wait()
-                    results = self.window._document.results_view.editor
                     editor = view.editor
                     output = editor.toPlainText()
                     limited = limit < 4

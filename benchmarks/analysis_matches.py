@@ -44,6 +44,7 @@ def measure(stride, combined):
         result = analyze_lines(lines, PATTERNS, combined=combined)
         gc.collect()
         retained, peak = tracemalloc.get_traced_memory()
+        del result
     finally:
         tracemalloc.stop()
     return {
