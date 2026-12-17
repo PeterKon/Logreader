@@ -75,9 +75,30 @@ class ResultsControls(QWidget):
         self._results_stale = False
         self._results_hidden = False
         self._rendering_paused = False
-        self._results_query: str | PatternSearch = ""
         self._snapshot_id = uuid4().hex
         self._return_position = None
+        self._init_search()
+
+        panel_layout = QVBoxLayout(self)
+        panel_layout.setContentsMargins(0, 0, 0, 0)
+        panel_layout.setSpacing(0)
+        header = self._build_header(checkbox_factory, spinbox_factory)
+        panel_layout.addWidget(header)
+
+        self._build_results_editor()
+        self.source_view = SourceView(self)
+        header.layout().insertWidget(2, self.source_view.navigation_controls)
+        self.source_view.navigation_controls.hide()
+        self.source_view.search_status_changed.connect(self._source_search_count.setText)
+        self._view_stack = self._build_view_stack()
+        panel_layout.addLayout(self._view_stack, 1)
+        self.bookmarks = ResultsBookmarks(self)
+        panel_layout.insertWidget(1, self.bookmarks.bar)
+        self.source_view.editor_changed.connect(self._connect_source_editor)
+        self._connect_source_editor(self.source_view.editor)
+
+    def _init_search(self) -> None:
+        self._results_query: str | PatternSearch = ""
         self._search_matches = None
         self._current_search_match: int | None = None
         self._searched_query: str | PatternSearch | None = None
@@ -92,10 +113,9 @@ class ResultsControls(QWidget):
         self._search_timer.setSingleShot(True)
         self._search_timer.timeout.connect(self._search_next_batch)
 
-        panel_layout = QVBoxLayout(self)
-        panel_layout.setContentsMargins(0, 0, 0, 0)
-        panel_layout.setSpacing(0)
-
+    def _build_header(
+        self, checkbox_factory: CheckBoxFactory, spinbox_factory: SpinBoxFactory,
+    ) -> QWidget:
         header = QWidget(self)
         header.setObjectName("resultsHeader")
         header.setMinimumHeight(36)
@@ -103,6 +123,14 @@ class ResultsControls(QWidget):
         header_layout.setContentsMargins(8, 5, 8, 5)
         header_layout.setSpacing(8)
 
+        self._add_view_buttons(header_layout)
+        header_layout.addStretch(1)
+        self._add_search_counts(header_layout)
+        header_layout.addWidget(self._build_search_controls(header, spinbox_factory))
+        self._add_wrapping_controls(header_layout, checkbox_factory)
+        return header
+
+    def _add_view_buttons(self, header_layout: QHBoxLayout) -> None:
         self._expand_icon = vertical_resize_icon()
         self._contract_icon = vertical_resize_icon(contract=True)
         self._maximize_button = QPushButton()
@@ -124,7 +152,7 @@ class ResultsControls(QWidget):
         # Add four transparent pixels between the 16 px menu symbol and the label.
         icon_size = QSize(20, 16)
         self._navigation_icons = view_navigation_icons(width=icon_size.width())
-        self._source_button = QPushButton("Go to results", header)
+        self._source_button = QPushButton("Go to results", header_layout.parentWidget())
         self._source_button.setObjectName("sourceToggleButton")
         self._source_button.setIcon(self._navigation_icons["source"])
         self._source_button.setIconSize(icon_size)
@@ -135,25 +163,18 @@ class ResultsControls(QWidget):
         configure_action_button(self._source_button)
         self._source_button.clicked.connect(self.toggle_source)
         header_layout.addWidget(self._source_button)
-        header_layout.addStretch(1)
 
+    def _add_search_counts(self, header_layout: QHBoxLayout) -> None:
         self._search_count_label = QLabel()
         self._search_count_label.setObjectName("resultsSearchCount")
-        self._search_count_label.setAlignment(
-            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
-        )
-        self._search_count_label.setStyleSheet(
-            f"color: {THEME_COLORS['ui_muted']};"
-        )
-        self._search_count_label.setMinimumWidth(84)
+        self._source_search_count = QLabel()
+        for label in (self._search_count_label, self._source_search_count):
+            label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            label.setStyleSheet(f"color: {THEME_COLORS['ui_muted']};")
+            label.setMinimumWidth(84)
         count_size_policy = self._search_count_label.sizePolicy()
         count_size_policy.setRetainSizeWhenHidden(True)
         self._search_count_label.setSizePolicy(count_size_policy)
-        self._search_count_label.hide()
-        self._source_search_count = QLabel()
-        self._source_search_count.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self._source_search_count.setMinimumWidth(84)
-        self._source_search_count.setStyleSheet(f"color: {THEME_COLORS['ui_muted']};")
         self._count_stack = QStackedWidget()
         self._count_stack.setObjectName("searchCountStack")
         self._count_stack.addWidget(self._search_count_label)
@@ -161,44 +182,14 @@ class ResultsControls(QWidget):
         self._search_count_label.hide()
         header_layout.addWidget(self._count_stack)
 
+    def _build_search_controls(self, header: QWidget, spinbox_factory: SpinBoxFactory) -> QWidget:
         search_controls = QWidget(header)
         search_controls.setObjectName("resultsSearchControls")
         search_controls_layout = QHBoxLayout(search_controls)
         search_controls_layout.setContentsMargins(0, 0, 0, 0)
         search_controls_layout.setSpacing(0)
 
-        self._search_input = QLineEdit()
-        self._search_input.setObjectName("resultsSearch")
-        InputContextMenu(self._search_input, undo=True)
-        self._search_input.setAccessibleName("Search results")
-        self._search_input.setPlaceholderText("Press enter to search...")
-        configure_clear_button(self._search_input)
-        self._search_input.setFixedWidth(220)
-        self._search_input.setStyleSheet(
-            "QLineEdit#resultsSearch {"
-            " border-right: none;"
-            " border-top-right-radius: 0;"
-            " border-bottom-right-radius: 0;"
-            "}"
-        )
-        self._pattern_indicator = QLabel("Pattern", self._search_input)
-        self._pattern_indicator.setObjectName("searchPatternIndicator")
-        self._pattern_indicator.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self._pattern_indicator.setFixedHeight(16)
-        self._pattern_indicator.setStyleSheet(
-            f"background-color: {THEME_COLORS['ui_island']}; color: {THEME_COLORS['ui_accent']};"
-            "border: none; border-radius: 3px; padding: 0 4px; font-size: 10px; font-weight: 600;"
-        )
-        indicator_layout = QHBoxLayout(self._search_input)
-        indicator_layout.setContentsMargins(5, 0, 0, 0)
-        indicator_layout.addWidget(self._pattern_indicator, 0,
-                                   Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        self._pattern_indicator.hide()
-        self._search_input.textChanged.connect(self._invalidate_search_results)
-        self._search_input.returnPressed.connect(self.search_results)
-        self._search_input.installEventFilter(self)
-        self._find_shortcut = QShortcut(QKeySequence.StandardKey.Find, self._search_input)
-        self._find_shortcut.activated.connect(self._focus_search_input)
+        self._search_input = self._build_search_input()
         search_controls_layout.addWidget(self._search_input)
 
         search_button_separator = QFrame(search_controls)
@@ -231,8 +222,44 @@ class ResultsControls(QWidget):
             self._navigate_from_search_arrows
         )
         search_controls_layout.addWidget(self._search_navigation)
-        header_layout.addWidget(search_controls)
+        return search_controls
 
+    def _build_search_input(self) -> QLineEdit:
+        search_input = QLineEdit()
+        search_input.setObjectName("resultsSearch")
+        InputContextMenu(search_input, undo=True)
+        search_input.setAccessibleName("Search results")
+        search_input.setPlaceholderText("Press enter to search...")
+        configure_clear_button(search_input)
+        search_input.setFixedWidth(220)
+        search_input.setStyleSheet(
+            "QLineEdit#resultsSearch {"
+            " border-right: none;"
+            " border-top-right-radius: 0;"
+            " border-bottom-right-radius: 0;"
+            "}"
+        )
+        self._pattern_indicator = QLabel("Pattern", search_input)
+        self._pattern_indicator.setObjectName("searchPatternIndicator")
+        self._pattern_indicator.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._pattern_indicator.setFixedHeight(16)
+        self._pattern_indicator.setStyleSheet(
+            f"background-color: {THEME_COLORS['ui_island']}; color: {THEME_COLORS['ui_accent']};"
+            "border: none; border-radius: 3px; padding: 0 4px; font-size: 10px; font-weight: 600;"
+        )
+        indicator_layout = QHBoxLayout(search_input)
+        indicator_layout.setContentsMargins(5, 0, 0, 0)
+        indicator_layout.addWidget(self._pattern_indicator, 0,
+                                   Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        self._pattern_indicator.hide()
+        search_input.textChanged.connect(self._invalidate_search_results)
+        search_input.returnPressed.connect(self.search_results)
+        search_input.installEventFilter(self)
+        self._find_shortcut = QShortcut(QKeySequence.StandardKey.Find, search_input)
+        self._find_shortcut.activated.connect(self._focus_search_input)
+        return search_input
+
+    def _add_wrapping_controls(self, header_layout: QHBoxLayout, checkbox_factory: CheckBoxFactory) -> None:
         search_separator = QFrame()
         search_separator.setObjectName("resultsSearchSeparator")
         search_separator.setFrameShape(QFrame.Shape.VLine)
@@ -257,8 +284,8 @@ class ResultsControls(QWidget):
         )
         self._line_wrap_check.toggled.connect(self.set_line_wrapping)
         header_layout.addWidget(self._line_wrap_check)
-        panel_layout.addWidget(header)
 
+    def _build_results_editor(self) -> None:
         self._editor = QPlainTextEdit(self)
         self._source_map = None
         self._editor.setObjectName("resultsView")
@@ -286,13 +313,11 @@ class ResultsControls(QWidget):
             scrollbar.actionTriggered.connect(self._use_viewport_search_anchor)
         self._editor.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self._editor.customContextMenuRequested.connect(self._results_context_menu)
-        self.source_view = SourceView(self)
-        header_layout.insertWidget(2, self.source_view.navigation_controls)
-        self.source_view.navigation_controls.hide()
-        self.source_view.search_status_changed.connect(self._source_search_count.setText)
-        self._view_stack = QStackedLayout()
-        self._view_stack.addWidget(self._editor)
-        self._view_stack.addWidget(self.source_view)
+
+    def _build_view_stack(self) -> QStackedLayout:
+        stack = QStackedLayout()
+        stack.addWidget(self._editor)
+        stack.addWidget(self.source_view)
         self._analysis_message = QLabel(self)
         self._analysis_message.setObjectName("analysisMessage")
         self._analysis_message.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -300,12 +325,8 @@ class ResultsControls(QWidget):
         self._analysis_message.setStyleSheet(
             f"background: {THEME_COLORS['background']}; color: {THEME_COLORS['muted']};"
         )
-        self._view_stack.addWidget(self._analysis_message)
-        panel_layout.addLayout(self._view_stack, 1)
-        self.bookmarks = ResultsBookmarks(self)
-        panel_layout.insertWidget(1, self.bookmarks.bar)
-        self.source_view.editor_changed.connect(self._connect_source_editor)
-        self._connect_source_editor(self.source_view.editor)
+        stack.addWidget(self._analysis_message)
+        return stack
 
     def _connect_source_editor(self, source_editor):
         self._install_view_event_filters(self.source_view.surface)

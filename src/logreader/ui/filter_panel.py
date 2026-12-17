@@ -331,8 +331,13 @@ class SearchPatternMenu(TitleMenu):
 
 
 class SearchPatternRow(QWidget):
-    def __init__(self) -> None:
+    def __init__(self, item: QListWidgetItem, *, is_regex: bool) -> None:
         super().__init__()
+        self.item = item
+        self.is_regex = is_regex
+        self.pattern = str(item.data(Qt.ItemDataRole.UserRole))
+        self.preset_name = REGEX_PRESET_NAMES.get(self.pattern) if is_regex else None
+        self.label = self.preset_name or item.data(NAME_ROLE) or self.pattern
         self._context_target = False
         self._hovered = False
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -345,6 +350,101 @@ class SearchPatternRow(QWidget):
         policy.setRetainSizeWhenHidden(True)
         self.remove_button.setSizePolicy(policy)
         self.remove_button.hide()
+
+        self.setFixedHeight(18)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(4, 0, 2, 0)
+        layout.setSpacing(4)
+        self._text_row = self._build_labels()
+        layout.addWidget(self._text_row)
+        layout.addStretch(1)
+
+        self.menu_button.setAccessibleName(f"Options for {self.label}")
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.menu_button.clicked.connect(self._open_menu)
+        layout.addWidget(self.menu_button)
+        self.remove_button.setObjectName("regexPatternRemoveButton" if is_regex else "customPatternRemoveButton")
+        self.remove_button.setAccessibleName(f"Remove {self.label}")
+        self.remove_button.setToolTip(f"Remove {self.label}")
+        self.remove_button.setFixedSize(24, 16)
+        layout.addWidget(self.remove_button)
+        self.update_mode(EXCLUSIVE_ROLE, bool(item.data(EXCLUSIVE_ROLE)))
+
+    def _open_menu(self) -> None:
+        self.customContextMenuRequested.emit(self.menu_button.geometry().bottomLeft() + QPoint(0, 1))
+
+    def _build_labels(self) -> QWidget:
+        text_row = QWidget()
+        layout = QHBoxLayout(text_row)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+        self._item_label = QLabel(self.label)
+        self._item_label.setTextFormat(Qt.TextFormat.PlainText)
+        font = self._item_label.font()
+        font.setBold(False)
+        font.setWeight(QFont.Weight.Normal)
+        self._item_label.setFont(font)
+        self._item_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        self._item_label.setMinimumWidth(1)
+        self._item_label.setToolTip(self.pattern)
+        layout.addWidget(self._item_label, 1)
+
+        self._tag = None
+        if self.preset_name or self.item.data(NAME_ROLE):
+            self._tag = QLabel("(preset)" if self.preset_name else "(renamed)")
+            self._tag.setObjectName("regexPresetLabel" if self.preset_name else "renamedPatternLabel")
+            self._tag.setToolTip(self.pattern)
+            layout.addWidget(self._tag)
+        self._mode_label = QLabel()
+        self._mode_label.setObjectName("patternModeLabel")
+        layout.addWidget(self._mode_label)
+        self._case_label = QLabel("(case)")
+        self._case_label.setObjectName("patternCaseLabel")
+        self._case_label.setStyleSheet(f"color: {THEME_COLORS['ui_muted']};")
+        layout.addWidget(self._case_label)
+        return text_row
+
+    def update_mode(self, role: int | None, checked: bool) -> None:
+        if role is None:
+            self.item.setData(EXCLUSIVE_ROLE, False)
+            role, checked = EXCLUDE_ROLE, False
+        if checked and role in (EXCLUSIVE_ROLE, EXCLUDE_ROLE):
+            self.item.setData(EXCLUDE_ROLE if role == EXCLUSIVE_ROLE else EXCLUSIVE_ROLE, False)
+        self.item.setData(role, checked)
+        self._refresh_labels()
+
+    def _refresh_labels(self) -> None:
+        disabled = bool(self.item.data(DISABLED_ROLE))
+        if disabled:
+            annotation, color, tooltip = "(disabled)", "ui_muted", ""
+        elif self.item.data(EXCLUSIVE_ROLE):
+            annotation, color, tooltip = "(exclusive)", "ui_exclusive", EXCLUSIVE_TOOLTIP
+        elif self.item.data(EXCLUDE_ROLE):
+            annotation, color, tooltip = "(excluded)", "ui_excluded", EXCLUDE_TOOLTIP
+        else:
+            annotation, color, tooltip = "", "ui_excluded", EXCLUDE_TOOLTIP
+
+        self._item_label.setStyleSheet(f"color: {THEME_COLORS['ui_muted']};" if disabled else "")
+        visible = [self._item_label]
+        if self._tag is not None:
+            self._tag.setVisible(not disabled)
+            if not disabled:
+                visible.append(self._tag)
+        self._mode_label.setText(annotation)
+        self._mode_label.setStyleSheet(f"color: {THEME_COLORS[color]};")
+        self._mode_label.setToolTip(tooltip)
+        self._mode_label.setVisible(bool(annotation))
+        if annotation:
+            visible.append(self._mode_label)
+        match_case = bool(self.item.data(MATCH_CASE_ROLE))
+        self._case_label.setVisible(match_case)
+        if match_case:
+            visible.append(self._case_label)
+
+        self.item.setData(Qt.ItemDataRole.AccessibleTextRole, " ".join(label.text() for label in visible))
+        spacing = self._text_row.layout().spacing()
+        width = sum(label.sizeHint().width() for label in visible)
+        self._text_row.setMaximumWidth(width + spacing * (len(visible) - 1))
 
     def enterEvent(self, event) -> None:  # noqa: N802
         self._hovered = True
@@ -714,6 +814,33 @@ class FilterPanel(QGroupBox):
         layout.setSpacing(0)
         layout.setAlignment(Qt.AlignmentFlag.AlignTop)
 
+        options = self._build_options_page()
+        self._filter_header = self._build_filter_header()
+        layout.addWidget(self._filter_header)
+        layout.addSpacing(3)
+
+        self._pages = FilterPages(self)
+        self._pages.setObjectName("filterPages")
+        self._pages.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self._pages.addWidget(self._build_common_patterns_page())
+        self._pages.addWidget(self._build_advanced_patterns_page())
+        self._pages.addWidget(self._build_custom_searches_page())
+        self._pages.addWidget(options)
+        self._tabs.currentChanged.connect(self._select_editor)
+        # The remembered pattern tab can be clicked again after visiting Options.
+        self._tabs.tabBarClicked.connect(self._select_editor)
+        pages_container = QWidget(self)
+        pages_layout = QVBoxLayout(pages_container)
+        pages_layout.setContentsMargins(0, 0, 12, 0)
+        pages_layout.setSpacing(0)
+        pages_layout.addWidget(self._pages)
+        layout.addWidget(pages_container)
+        layout.addStretch(1)
+        QWidget.setTabOrder(self._combined_view, self._separate_entries)
+        QWidget.setTabOrder(self._separate_entries, self._context_spin)
+        QWidget.setTabOrder(self._context_spin, self._limit_spin)
+
+    def _build_options_page(self) -> QWidget:
         options = QWidget(self)
         options.setObjectName("optionsPage")
         options_layout = QHBoxLayout(options)
@@ -721,72 +848,66 @@ class FilterPanel(QGroupBox):
         options_layout.setSpacing(12)
         options_layout.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
 
-        results_options = BorderTitleGroupBox(options)
-        results_options.setObjectName("resultsOptionsGroup")
-        results_options.setAccessibleName("Results")
-        results_layout = QVBoxLayout(results_options)
-        results_layout.setContentsMargins(12, 0, 12, 6)
-        results_layout.setSpacing(0)
-        results_heading = QLabel("Results")
-        results_heading.setObjectName("filterSectionTitle")
-        results_layout.addWidget(results_heading, 0, Qt.AlignmentFlag.AlignLeft)
-        results_options.set_border_widgets(results_heading)
-        results_controls_layout = QHBoxLayout()
-        results_controls_layout.setContentsMargins(0, 0, 0, 0)
-        results_controls_layout.setSpacing(22)
-        results_layout.addLayout(results_controls_layout)
-        options_layout.addWidget(results_options, 0, Qt.AlignmentFlag.AlignTop)
+        results = self._build_option_group(options, "Results", "resultsOptionsGroup")
+        results_layout = QHBoxLayout()
+        results_layout.setContentsMargins(0, 0, 0, 0)
+        results_layout.setSpacing(22)
+        results.layout().addLayout(results_layout)
+        options_layout.addWidget(results, 0, Qt.AlignmentFlag.AlignTop)
 
-        scan_options = BorderTitleGroupBox(options)
-        scan_options.setObjectName("scanOptionsGroup")
-        scan_options.setAccessibleName("Scan")
-        scan_layout = QVBoxLayout(scan_options)
-        scan_layout.setContentsMargins(12, 0, 12, 6)
-        scan_layout.setSpacing(0)
-        scan_heading = QLabel("Scan")
-        scan_heading.setObjectName("filterSectionTitle")
-        scan_layout.addWidget(scan_heading, 0, Qt.AlignmentFlag.AlignLeft)
-        scan_options.set_border_widgets(scan_heading)
-        options_layout.addWidget(scan_options, 0, Qt.AlignmentFlag.AlignTop)
+        scan = self._build_option_group(options, "Scan", "scanOptionsGroup")
+        options_layout.addWidget(scan, 0, Qt.AlignmentFlag.AlignTop)
 
-        option_field_width = max(156, self.fontMetrics().horizontalAdvance("2 147 483 647") + 48)
-        context_controls = QWidget(results_options)
-        context_controls.setObjectName("contextControlsGroup")
-        context_layout = QVBoxLayout(context_controls)
-        context_layout.setContentsMargins(0, 0, 0, 0)
-        context_layout.setSpacing(2)
-
+        field_width = max(156, self.fontMetrics().horizontalAdvance("2 147 483 647") + 48)
         self._context_spin = ContextSpinBox()
-        self._context_spin.setObjectName("contextSpin")
-        self._context_spin.setAccessibleName("Context around matches")
         self._context_spin.setToolTip("Lines before and after each match.")
-        self._context_spin.setFixedWidth(option_field_width)
-        context_label = QLabel("Context around matches")
-        context_label.setObjectName("contextLabel")
-        context_label.setBuddy(self._context_spin)
-        context_label.setAlignment(Qt.AlignmentFlag.AlignRight)
-        context_layout.addWidget(context_label)
-        context_layout.addWidget(self._context_spin)
-
-        limit_controls = QWidget(scan_options)
-        limit_controls.setObjectName("limitControlsGroup")
-        limit_layout = QVBoxLayout(limit_controls)
-        limit_layout.setContentsMargins(0, 0, 0, 0)
-        limit_layout.setSpacing(2)
-
+        context = self._build_spin_control(
+            results, self._context_spin, "context", "Context around matches", field_width,
+        )
         self._limit_spin = ScanLimitSpinBox()
-        self._limit_spin.setObjectName("limitSpin")
-        self._limit_spin.setAccessibleName("Max lines scanned")
-        self._limit_spin.setFixedWidth(option_field_width)
-        limit_label = QLabel("Max lines scanned")
-        limit_label.setObjectName("limitLabel")
-        limit_label.setBuddy(self._limit_spin)
-        limit_label.setAlignment(Qt.AlignmentFlag.AlignRight)
-        limit_layout.addWidget(limit_label)
-        limit_layout.addWidget(self._limit_spin)
-        scan_layout.addWidget(limit_controls)
+        scan.layout().addWidget(self._build_spin_control(
+            scan, self._limit_spin, "limit", "Max lines scanned", field_width,
+        ))
+        results_layout.addWidget(self._build_display_controls(results), 0, Qt.AlignmentFlag.AlignBottom)
+        results_layout.addWidget(context)
+        return options
 
-        display_controls = QWidget(results_options)
+    @staticmethod
+    def _build_option_group(parent: QWidget, title: str, object_name: str) -> BorderTitleGroupBox:
+        group = BorderTitleGroupBox(parent)
+        group.setObjectName(object_name)
+        group.setAccessibleName(title)
+        layout = QVBoxLayout(group)
+        layout.setContentsMargins(12, 0, 12, 6)
+        layout.setSpacing(0)
+        heading = QLabel(title)
+        heading.setObjectName("filterSectionTitle")
+        layout.addWidget(heading, 0, Qt.AlignmentFlag.AlignLeft)
+        group.set_border_widgets(heading)
+        return group
+
+    @staticmethod
+    def _build_spin_control(
+        parent: QWidget, spin: QSpinBox, name: str, title: str, width: int,
+    ) -> QWidget:
+        controls = QWidget(parent)
+        controls.setObjectName(f"{name}ControlsGroup")
+        layout = QVBoxLayout(controls)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(2)
+        spin.setObjectName(f"{name}Spin")
+        spin.setAccessibleName(title)
+        spin.setFixedWidth(width)
+        label = QLabel(title)
+        label.setObjectName(f"{name}Label")
+        label.setBuddy(spin)
+        label.setAlignment(Qt.AlignmentFlag.AlignRight)
+        layout.addWidget(label)
+        layout.addWidget(spin)
+        return controls
+
+    def _build_display_controls(self, parent: QWidget) -> QWidget:
+        display_controls = QWidget(parent)
         display_controls.setObjectName("displayControlsGroup")
         display_layout = QVBoxLayout(display_controls)
         display_layout.setContentsMargins(0, 0, 0, 0)
@@ -809,39 +930,15 @@ class FilterPanel(QGroupBox):
             "Add a small gap as separation between mismatching context/errors in results."
         )
         display_layout.addWidget(self._separate_entries)
-        results_controls_layout.addWidget(display_controls, 0, Qt.AlignmentFlag.AlignBottom)
-        results_controls_layout.addWidget(context_controls)
+        return display_controls
 
-        self._filter_header = filter_header = QWidget(self)
+    def _build_filter_header(self) -> QWidget:
+        filter_header = QWidget(self)
         filter_header.setObjectName("filterHeader")
         header_layout = QHBoxLayout(filter_header)
         header_layout.setContentsMargins(0, 0, 0, 0)
         header_layout.setSpacing(12)
-        self._tabs = QTabBar(filter_header)
-        self._tabs.setObjectName("filterTabs")
-        self._tabs.setAccessibleName("Filter editors")
-        self._tabs.setDrawBase(False)
-        self._tabs.setExpanding(False)
-        self._tab_counts: list[QLabel] = []
-        for title, total in (
-            ("Common patterns", len(PAIRED_PATTERN_KEYS + TEXT_PATTERN_KEYS)),
-            ("Advanced patterns", len(ADVANCED_PATTERN_KEYS)),
-            ("Text and Regex", None),
-        ):
-            index = self._tabs.addTab(title)
-            count = QLabel(self._tabs)
-            count.setObjectName("filterTabCount")
-            count.setContentsMargins(0, 0, 8, 0)
-            if total is not None:
-                width = 0
-                for selected in range(total + 1):
-                    count.setText(f"({selected}/{total})")
-                    width = max(width, count.sizeHint().width())
-                count.setFixedWidth(width)
-                count.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            count.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-            self._tabs.setTabButton(index, QTabBar.ButtonPosition.RightSide, count)
-            self._tab_counts.append(count)
+        self._tabs = self._build_filter_tabs(filter_header)
         tab_controls = QHBoxLayout()
         tab_controls.setSpacing(9)
         header_layout.addLayout(tab_controls)
@@ -865,7 +962,39 @@ class FilterPanel(QGroupBox):
         self._exclusions_label = QLabel()
         self._exclusions_label.setObjectName("filterExclusions")
         header_layout.addWidget(self._exclusions_label)
-        actions = QWidget(filter_header)
+        header_layout.addWidget(self._build_filter_actions(filter_header))
+        return filter_header
+
+    def _build_filter_tabs(self, parent: QWidget) -> QTabBar:
+        tabs = QTabBar(parent)
+        tabs.setObjectName("filterTabs")
+        tabs.setAccessibleName("Filter editors")
+        tabs.setDrawBase(False)
+        tabs.setExpanding(False)
+        self._tab_counts: list[QLabel] = []
+        for title, total in (
+            ("Common patterns", len(PAIRED_PATTERN_KEYS + TEXT_PATTERN_KEYS)),
+            ("Advanced patterns", len(ADVANCED_PATTERN_KEYS)),
+            ("Text and Regex", None),
+        ):
+            index = tabs.addTab(title)
+            count = QLabel(tabs)
+            count.setObjectName("filterTabCount")
+            count.setContentsMargins(0, 0, 8, 0)
+            if total is not None:
+                width = 0
+                for selected in range(total + 1):
+                    count.setText(f"({selected}/{total})")
+                    width = max(width, count.sizeHint().width())
+                count.setFixedWidth(width)
+                count.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            count.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            tabs.setTabButton(index, QTabBar.ButtonPosition.RightSide, count)
+            self._tab_counts.append(count)
+        return tabs
+
+    def _build_filter_actions(self, parent: QWidget) -> QWidget:
+        actions = QWidget(parent)
         actions_layout = QHBoxLayout(actions)
         actions_layout.setContentsMargins(0, 0, 0, 0)
         actions_layout.setSpacing(0)
@@ -881,13 +1010,9 @@ class FilterPanel(QGroupBox):
         analyze_layout.setContentsMargins(0, 0, 0, 0)
         analyze_layout.setSpacing(0)
         actions_layout.addWidget(self._analyze_cell)
-        header_layout.addWidget(actions)
-        layout.addWidget(filter_header)
-        layout.addSpacing(3)
+        return actions
 
-        self._pages = FilterPages(self)
-        self._pages.setObjectName("filterPages")
-        self._pages.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+    def _build_common_patterns_page(self) -> QWidget:
         patterns = QWidget()
         patterns.setObjectName("commonPatternsPage")
         patterns_layout = QVBoxLayout(patterns)
@@ -917,59 +1042,31 @@ class FilterPanel(QGroupBox):
         )
         pattern_groups.addStretch(1)
         patterns_layout.addLayout(pattern_groups)
-        self._pages.addWidget(patterns)
+        return patterns
+
+    def _build_advanced_patterns_page(self) -> QWidget:
         advanced = QWidget()
         advanced.setObjectName("advancedPatternsPage")
         advanced_layout = QHBoxLayout(advanced)
         advanced_layout.setContentsMargins(12, 4, 0, 4)
         advanced_layout.setSpacing(12)
-        advanced_layout.addWidget(
-            self._build_pattern_group(
-                "Network",
-                ("connection_failures", "tls_certificates", "reachability_timeouts",
-                 "http_4xx", "http_5xx"),
-                object_name="networkPatternGroup",
-                columns=1,
-                toggle_object_name="toggleNetworkButton",
-            ),
-            0,
-            Qt.AlignmentFlag.AlignTop,
+        network_keys = (
+            "connection_failures", "tls_certificates", "reachability_timeouts", "http_4xx", "http_5xx",
         )
-        advanced_layout.addWidget(
-            self._build_pattern_group(
-                "Application",
-                APPLICATION_PATTERN_KEYS,
-                object_name="applicationPatternGroup",
-                columns=1,
-                toggle_object_name="toggleApplicationButton",
-            ),
-            0,
-            Qt.AlignmentFlag.AlignTop,
-        )
-        advanced_layout.addWidget(
-            self._build_pattern_group(
-                "Database",
-                DATABASE_PATTERN_KEYS,
-                object_name="databasePatternGroup",
-                columns=1,
-                toggle_object_name="toggleDatabaseButton",
-            ),
-            0,
-            Qt.AlignmentFlag.AlignTop,
-        )
-        advanced_layout.addWidget(
-            self._build_pattern_group(
-                "System",
-                SYSTEM_RUNTIME_PATTERN_KEYS,
-                object_name="systemRuntimePatternGroup",
-                columns=1,
-                toggle_object_name="toggleSystemButton",
-            ),
-            0,
-            Qt.AlignmentFlag.AlignTop,
-        )
+        for title, keys, group_name, toggle_name in (
+            ("Network", network_keys, "networkPatternGroup", "toggleNetworkButton"),
+            ("Application", APPLICATION_PATTERN_KEYS, "applicationPatternGroup", "toggleApplicationButton"),
+            ("Database", DATABASE_PATTERN_KEYS, "databasePatternGroup", "toggleDatabaseButton"),
+            ("System", SYSTEM_RUNTIME_PATTERN_KEYS, "systemRuntimePatternGroup", "toggleSystemButton"),
+        ):
+            group = self._build_pattern_group(
+                title, keys, object_name=group_name, columns=1, toggle_object_name=toggle_name,
+            )
+            advanced_layout.addWidget(group, 0, Qt.AlignmentFlag.AlignTop)
         advanced_layout.addStretch(1)
-        self._pages.addWidget(advanced)
+        return advanced
+
+    def _build_custom_searches_page(self) -> QWidget:
         searches = QWidget()
         searches.setObjectName("customSearchesPage")
         searches_layout = QVBoxLayout(searches)
@@ -985,21 +1082,7 @@ class FilterPanel(QGroupBox):
         self._resize_handle.height_changed.connect(self._resize_search_lists)
         searches_layout.addWidget(self._resize_handle)
         searches_layout.addStretch(1)
-        self._pages.addWidget(searches)
-        self._pages.addWidget(options)
-        self._tabs.currentChanged.connect(self._select_editor)
-        # The remembered pattern tab can be clicked again after visiting Options.
-        self._tabs.tabBarClicked.connect(self._select_editor)
-        pages_container = QWidget(self)
-        pages_layout = QVBoxLayout(pages_container)
-        pages_layout.setContentsMargins(0, 0, 12, 0)
-        pages_layout.setSpacing(0)
-        pages_layout.addWidget(self._pages)
-        layout.addWidget(pages_container)
-        layout.addStretch(1)
-        QWidget.setTabOrder(self._combined_view, self._separate_entries)
-        QWidget.setTabOrder(self._separate_entries, self._context_spin)
-        QWidget.setTabOrder(self._context_spin, self._limit_spin)
+        return searches
 
     def set_analysis_button(self, button: QPushButton) -> None:
         if button.parentWidget() is not self._analyze_cell:
@@ -1349,16 +1432,14 @@ class FilterPanel(QGroupBox):
             self._limit_spin.setValue(snapshot.max_lines_scanned)
             self._combined_view.setChecked(snapshot.combined_view)
             self._separate_entries.setChecked(snapshot.separate_entries)
-            for pattern_list, entries, button_name, remove_handler in (
-                (self._custom_pattern_list, snapshot.custom_patterns,
-                 "customPatternRemoveButton", self.remove_custom_pattern),
-                (self._regex_pattern_list, snapshot.regex_patterns,
-                 "regexPatternRemoveButton", self.remove_regex_pattern),
+            for pattern_list, entries in (
+                (self._custom_pattern_list, snapshot.custom_patterns),
+                (self._regex_pattern_list, snapshot.regex_patterns),
             ):
                 pattern_list.clear()
                 for entry in entries:
                     self._append_search_list_item(
-                        pattern_list, button_name, remove_handler, entry.text,
+                        pattern_list, entry.text,
                         enabled=entry.enabled, match_case=entry.match_case,
                         exclude=entry.exclude, exclusive=entry.exclusive,
                         name=entry.name,
@@ -1440,31 +1521,15 @@ class FilterPanel(QGroupBox):
     def add_custom_pattern(self) -> None:
         """Commit the current custom-pattern draft to the filter list."""
 
-        self._add_search_list_item(
-            self._custom_pattern,
-            self._custom_pattern_list,
-            "customPatternRemoveButton",
-            self.remove_custom_pattern,
-        )
+        self._add_search_list_item(self._custom_pattern, self._custom_pattern_list)
 
     def add_regex_pattern(self) -> None:
         """Commit the current regex draft to the filter list."""
 
-        self._add_search_list_item(
-            self._regex_pattern,
-            self._regex_pattern_list,
-            "regexPatternRemoveButton",
-            self.remove_regex_pattern,
-        )
+        self._add_search_list_item(self._regex_pattern, self._regex_pattern_list)
 
     def _add_search_list_item(
-        self,
-        input_box: QLineEdit,
-        pattern_list: QListWidget,
-        remove_button_object_name: str,
-        remove_handler: Callable[[QListWidgetItem], None],
-        *,
-        pattern: str | None = None,
+        self, input_box: QLineEdit, pattern_list: QListWidget, *, pattern: str | None = None,
     ) -> None:
         from_draft = pattern is None
         if from_draft:
@@ -1472,7 +1537,7 @@ class FilterPanel(QGroupBox):
         if not pattern:
             return
 
-        self._append_search_list_item(pattern_list, remove_button_object_name, remove_handler, pattern)
+        self._append_search_list_item(pattern_list, pattern)
 
         if from_draft:
             input_box.clear()
@@ -1480,8 +1545,7 @@ class FilterPanel(QGroupBox):
         self._update_summary()
 
     def _append_search_list_item(
-        self, pattern_list: QListWidget, remove_button_object_name: str,
-        remove_handler: Callable[[QListWidgetItem], None], pattern: str, *,
+        self, pattern_list: QListWidget, pattern: str, *,
         enabled: bool = True, match_case: bool = False, exclude: bool = False, exclusive: bool = False,
         name: str = "",
     ) -> None:
@@ -1494,155 +1558,58 @@ class FilterPanel(QGroupBox):
         item.setData(DISABLED_ROLE, not enabled)
         item.setSizeHint(QSize(0, 18))
         pattern_list.addItem(item)
-        self._set_search_list_item_widget(pattern_list, item, remove_button_object_name, remove_handler)
+        self._set_search_list_item_widget(item)
 
-    def _set_search_list_item_widget(
-        self, pattern_list: QListWidget, item: QListWidgetItem,
-        remove_button_object_name: str, remove_handler: Callable[[QListWidgetItem], None],
-    ) -> None:
-        pattern = str(item.data(Qt.ItemDataRole.UserRole))
-        is_custom = pattern_list is self._custom_pattern_list
-        preset_name = None if is_custom else REGEX_PRESET_NAMES.get(pattern)
-        name = item.data(NAME_ROLE)
-        label = preset_name or name or pattern
-
-        item_row = SearchPatternRow()
-        item_row.setFixedHeight(18)
-        item_layout = QHBoxLayout(item_row)
-        item_layout.setContentsMargins(4, 0, 2, 0)
-        item_layout.setSpacing(4)
-        item_label = QLabel(label)
-        item_label.setTextFormat(Qt.TextFormat.PlainText)
-        item_label_font = item_label.font()
-        item_label_font.setBold(False)
-        item_label_font.setWeight(QFont.Weight.Normal)
-        item_label.setFont(item_label_font)
-        text_row = QWidget()
-        text_layout = QHBoxLayout(text_row)
-        text_layout.setContentsMargins(0, 0, 0, 0)
-        text_layout.setSpacing(4)
-        text_layout.addWidget(item_label, 1)
-        item_layout.addWidget(text_row)
-        item_layout.addStretch(1)
-
-        item_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
-        item_label.setMinimumWidth(1)
-        item_label.setToolTip(pattern)
-        tag = None
-        if preset_name or name:
-            tag = QLabel("(preset)" if preset_name else "(renamed)")
-            tag.setObjectName("regexPresetLabel" if preset_name else "renamedPatternLabel")
-            tag.setToolTip(pattern)
-            text_layout.addWidget(tag)
-        mode_label = QLabel()
-        mode_label.setObjectName("patternModeLabel")
-        text_layout.addWidget(mode_label)
-        case_label = QLabel("(case)")
-        case_label.setObjectName("patternCaseLabel")
-        case_label.setStyleSheet(f"color: {THEME_COLORS['ui_muted']};")
-        text_layout.addWidget(case_label)
-
-        def update_mode(role: int | None, checked: bool) -> None:
-            if role is None:
-                item.setData(EXCLUSIVE_ROLE, False)
-                role, checked = EXCLUDE_ROLE, False
-            if checked and role in (EXCLUSIVE_ROLE, EXCLUDE_ROLE):
-                item.setData(EXCLUDE_ROLE if role == EXCLUSIVE_ROLE else EXCLUSIVE_ROLE, False)
-            item.setData(role, checked)
-            disabled = bool(item.data(DISABLED_ROLE))
-            exclusive = bool(item.data(EXCLUSIVE_ROLE))
-            excluded = bool(item.data(EXCLUDE_ROLE))
-            annotation = ("(disabled)" if disabled else "(exclusive)" if exclusive
-                          else "(excluded)" if excluded else "")
-            mode_label.setText(annotation)
-            color = THEME_COLORS["ui_muted" if disabled else "ui_exclusive" if exclusive else "ui_excluded"]
-            mode_label.setStyleSheet(f"color: {color};")
-            mode_label.setToolTip("" if disabled else EXCLUSIVE_TOOLTIP if exclusive else EXCLUDE_TOOLTIP)
-            mode_label.setVisible(bool(annotation))
-            item_label.setStyleSheet(f"color: {THEME_COLORS['ui_muted']};" if disabled else "")
-            visible_tag = tag is not None and not disabled
-            if tag is not None:
-                tag.setVisible(visible_tag)
-            match_case = bool(item.data(MATCH_CASE_ROLE))
-            case_label.setVisible(match_case)
-            item.setData(Qt.ItemDataRole.AccessibleTextRole, " ".join(
-                part for part in (label, tag.text() if visible_tag else "", annotation,
-                                  "(case)" if match_case else "") if part
-            ))
-            text_row.setMaximumWidth(
-                item_label.sizeHint().width()
-                + (tag.sizeHint().width() + 4 if visible_tag else 0)
-                + (mode_label.sizeHint().width() + 4 if annotation else 0)
-                + (case_label.sizeHint().width() + 4 if match_case else 0)
-            )
-
-        item_layout.addWidget(item_row.menu_button)
-
-        def edit_pattern() -> None:
-            dialog = PatternEditDialog(pattern, is_regex=not is_custom, parent=self)
-            try:
-                if dialog.exec() == QDialog.DialogCode.Accepted and dialog.pattern() != pattern:
-                    item.setData(RESULT_KEY_ROLE, None)
-                    if not is_custom and dialog.pattern() in REGEX_PRESET_NAMES:
-                        item.setData(NAME_ROLE, "")
-                    item.setData(Qt.ItemDataRole.UserRole, dialog.pattern())
-                    self._set_search_list_item_widget(
-                        pattern_list, item, remove_button_object_name, remove_handler,
-                    )
-            finally:
-                dialog.deleteLater()
-
-        def rename_pattern() -> None:
-            def save(name: str) -> None:
-                name = "" if name == pattern else name
-                validate_pattern_name(name)
-                if name == (item.data(NAME_ROLE) or ""):
-                    return
-                item.setData(NAME_ROLE, name)
-                self._set_search_list_item_widget(pattern_list, item, remove_button_object_name, remove_handler)
-                if key := item.data(RESULT_KEY_ROLE):
-                    self.result_label_changed.emit(key, pattern_result_label(pattern, name, is_regex=not is_custom))
-
-            dialog = NameDialog(self, "Rename pattern", "pattern", save, initial_name=label, allow_empty=True)
-            dialog.name_input.setPlaceholderText(pattern)
-            dialog.buttons.button(QDialogButtonBox.StandardButton.Save).setText("Rename")
-            try:
-                dialog.exec()
-            finally:
-                dialog.deleteLater()
-
-        def show_menu(position: QPoint) -> None:
-            self._show_pattern_menu(item_row, item, position, update_mode, edit_pattern,
-                                    None if preset_name else rename_pattern)
-
-        update_mode(EXCLUSIVE_ROLE, bool(item.data(EXCLUSIVE_ROLE)))
-        item_row.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        item_row.customContextMenuRequested.connect(show_menu)
-        item_row.menu_button.setAccessibleName(f"Options for {label}")
-        item_row.menu_button.clicked.connect(
-            lambda: show_menu(item_row.menu_button.geometry().bottomLeft() + QPoint(0, 1))
-        )
-
-        remove_button = item_row.remove_button
-        remove_button.setObjectName(remove_button_object_name)
-        remove_button.setAccessibleName(f"Remove {label}")
-        remove_button.setToolTip(f"Remove {label}")
-        remove_button.setFixedSize(24, 16)
-        remove_button.clicked.connect(
-            lambda _checked=False, list_item=item: remove_handler(list_item)
-        )
-        item_layout.addWidget(remove_button)
+    def _set_search_list_item_widget(self, item: QListWidgetItem) -> None:
+        pattern_list = item.listWidget()
+        row = SearchPatternRow(item, is_regex=pattern_list is self._regex_pattern_list)
+        row.customContextMenuRequested.connect(lambda position: self._show_pattern_menu(row, position))
+        remove = self.remove_regex_pattern if row.is_regex else self.remove_custom_pattern
+        row.remove_button.clicked.connect(lambda: remove(item))
         previous = pattern_list.itemWidget(item)
         if previous is not None:
             previous.hide()
-        pattern_list.setItemWidget(item, item_row)
+        pattern_list.setItemWidget(item, row)
 
-    def _show_pattern_menu(
-        self, row: SearchPatternRow, item: QListWidgetItem, position: QPoint,
-        update_mode: Callable[[int | None, bool], None],
-        edit_pattern: Callable[[], None],
-        rename_pattern: Callable[[], None] | None,
-    ) -> None:
+    def _edit_pattern(self, row: SearchPatternRow) -> None:
+        dialog = PatternEditDialog(row.pattern, is_regex=row.is_regex, parent=self)
+        try:
+            if dialog.exec() != QDialog.DialogCode.Accepted:
+                return
+            pattern = dialog.pattern()
+            if pattern == row.pattern:
+                return
+            item = row.item
+            item.setData(RESULT_KEY_ROLE, None)
+            if row.is_regex and pattern in REGEX_PRESET_NAMES:
+                item.setData(NAME_ROLE, "")
+            item.setData(Qt.ItemDataRole.UserRole, pattern)
+            self._set_search_list_item_widget(item)
+        finally:
+            dialog.deleteLater()
+
+    def _rename_pattern(self, row: SearchPatternRow) -> None:
+        def save(name: str) -> None:
+            name = "" if name == row.pattern else name
+            validate_pattern_name(name)
+            item = row.item
+            if name == (item.data(NAME_ROLE) or ""):
+                return
+            item.setData(NAME_ROLE, name)
+            self._set_search_list_item_widget(item)
+            if key := item.data(RESULT_KEY_ROLE):
+                self.result_label_changed.emit(key, pattern_result_label(row.pattern, name, is_regex=row.is_regex))
+
+        dialog = NameDialog(self, "Rename pattern", "pattern", save, initial_name=row.label, allow_empty=True)
+        dialog.name_input.setPlaceholderText(row.pattern)
+        dialog.buttons.button(QDialogButtonBox.StandardButton.Save).setText("Rename")
+        try:
+            dialog.exec()
+        finally:
+            dialog.deleteLater()
+
+    def _show_pattern_menu(self, row: SearchPatternRow, position: QPoint) -> None:
+        item = row.item
         menu = SearchPatternMenu(row)
         disabled = bool(item.data(DISABLED_ROLE))
         modes = QActionGroup(menu)
@@ -1660,14 +1627,14 @@ class FilterPanel(QGroupBox):
             ))
             action.setEnabled(not disabled)
             action.setToolTip(tooltip)
-        modes.triggered.connect(lambda action: update_mode(action.data(), True))
+        modes.triggered.connect(lambda action: row.update_mode(action.data(), True))
         menu.addSeparator()
         case_action = menu.addAction("Case sensitive")
         case_action.setObjectName("caseSensitive")
         case_action.setCheckable(True)
         case_action.setChecked(bool(item.data(MATCH_CASE_ROLE)))
         case_action.setEnabled(not disabled)
-        case_action.toggled.connect(lambda checked: update_mode(MATCH_CASE_ROLE, checked))
+        case_action.toggled.connect(lambda checked: row.update_mode(MATCH_CASE_ROLE, checked))
         menu.addSeparator()
         requested = None
 
@@ -1677,17 +1644,17 @@ class FilterPanel(QGroupBox):
 
         edit_action = menu.addAction("Edit…")
         edit_action.setObjectName("editPattern")
-        edit_action.triggered.connect(lambda: request(edit_pattern))
-        if rename_pattern is not None:
+        edit_action.triggered.connect(lambda: request(self._edit_pattern))
+        if not row.preset_name:
             rename_action = menu.addAction("Rename…")
             rename_action.setObjectName("renamePattern")
-            rename_action.triggered.connect(lambda: request(rename_pattern))
+            rename_action.triggered.connect(lambda: request(self._rename_pattern))
         enabled_action = menu.addAction("Enable" if disabled else "Disable")
         enabled_action.setObjectName("enablePattern" if disabled else "disablePattern")
 
         def toggle_enabled() -> None:
             disabled = not bool(item.data(DISABLED_ROLE))
-            update_mode(DISABLED_ROLE, disabled)
+            row.update_mode(DISABLED_ROLE, disabled)
             for action in (*modes.actions(), case_action):
                 action.setEnabled(not disabled)
             enabled_action.setText("Enable" if disabled else "Disable")
@@ -1701,7 +1668,7 @@ class FilterPanel(QGroupBox):
             row.set_context_target(False)
             menu.deleteLater()
         if requested is not None:
-            requested()
+            requested(row)
 
     def _update_regex_preset_menu(self, menu: QMenu) -> None:
         expressions = set(self._list_values(self._regex_pattern_list))
@@ -1711,13 +1678,7 @@ class FilterPanel(QGroupBox):
     def _add_regex_preset(self, pattern: str) -> None:
         if pattern in self._list_values(self._regex_pattern_list):
             return
-        self._add_search_list_item(
-            self._regex_pattern,
-            self._regex_pattern_list,
-            "regexPatternRemoveButton",
-            self.remove_regex_pattern,
-            pattern=pattern,
-        )
+        self._add_search_list_item(self._regex_pattern, self._regex_pattern_list, pattern=pattern)
 
     def remove_custom_pattern(self, item: QListWidgetItem) -> None:
         """Remove one committed custom pattern from the filter list."""
