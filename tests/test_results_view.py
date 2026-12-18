@@ -142,7 +142,7 @@ class ResultsViewTests(unittest.TestCase):
                                          enabled_patterns=("error", "failed"))
                 editor = self.render(("ERROR ERROR ERROR", "ERROR FAILED"), config)
                 output = editor.toPlainText()
-                self.assertTrue(output.startswith("Matches (5 total):\nERROR 4   FAILED 1\n"))
+                self.assertTrue(output.startswith("5 matches:\nERROR 4  FAILED 1\n"))
                 self.assertNotIn("Total matches -", output)
                 if combined:
                     self.assertIn("FAILED 1\n\nERROR ERROR ERROR", output)
@@ -211,7 +211,7 @@ class ResultsViewTests(unittest.TestCase):
                     self.assertTrue(view._pattern_indicator.isVisible())
 
         view._search_input.clear()
-        for text in ("Matches (", "   ", "No matches:", "FATAL", "ERROR: - 12 matches"):
+        for text in ("matches:", "  ", "No matches:", "FATAL", "ERROR: - 12 matches"):
             with self.subTest(inactive=text):
                 self.click_painted_point(self.painted_character(text), active=False)
                 self.assertEqual(view._search_input.text(), "")
@@ -279,7 +279,7 @@ class ResultsViewTests(unittest.TestCase):
                 entry = "ERROR: 12"
                 point = self.painted_character(entry)
                 self.assertIs(editor.childAt(point), editor.gutter)
-                self.hover_painted_point(self.painted_character("Matches ("))
+                self.hover_painted_point(self.painted_character("matches"))
                 editor.selectAll()
                 before = (editor.document().revision(), editor.top_point(), editor.anchor, editor.caret,
                           editor.selected_text(), view._results_query, view._search_generation)
@@ -297,7 +297,7 @@ class ResultsViewTests(unittest.TestCase):
                     self.assert_summary_background(entry, "summary_pressed", character=character)
                 QTest.mouseRelease(target, Qt.MouseButton.LeftButton, pos=local)
                 wait_for_search(view)
-                self.hover_painted_point(self.painted_character("Matches ("))
+                self.hover_painted_point(self.painted_character("matches"))
                 self.assert_summary_background(entry, "summary_active")
                 self.assert_summary_background(entry, "summary_active", character=-1)
 
@@ -370,7 +370,7 @@ class ResultsViewTests(unittest.TestCase):
         wait_source(view)
         view.set_source_active(False)
         wait_for_navigation(view)
-        self.hover_painted_point(self.painted_character("Matches ("))
+        self.hover_painted_point(self.painted_character("matches"))
         self.assert_summary_background("ERROR: 12", "summary_active")
         point = self.painted_character("needle 12")
         self.hover_painted_point(point)
@@ -384,7 +384,7 @@ class ResultsViewTests(unittest.TestCase):
         QTest.mouseRelease(target, Qt.MouseButton.LeftButton, pos=local)
         self.assertEqual(view._results_query, "")
         self.render(("ERROR: needle",) * 12, config, new_snapshot=False)
-        self.hover_painted_point(self.painted_character("Matches ("))
+        self.hover_painted_point(self.painted_character("matches"))
         self.assert_summary_background("ERROR: 12", "summary_background")
         self.assert_summary_background("needle 12", "summary_background")
 
@@ -564,13 +564,13 @@ class ResultsViewTests(unittest.TestCase):
     def test_summary_and_headings_paint_above_gutter_after_timing_insertion(self):
         editor = self.render(("Matches:", "ERROR: sample", "after"),
                              LogreaderConfig(context=1, combined_view=False,
-                                             enabled_patterns=("error_colon",)))
+                                             enabled_patterns=("error_colon", "fatal")))
         self.view.prepend_performance_timings(.1, .2)
         self.view.set_line_wrapping(True)
         self.app.processEvents()
         for row in range(self.view.model.row_count):
             self.assertIsNone(self.cursor(row).block().userData())
-        for heading in ("Matches (1 total):", "ERROR:"):
+        for heading in ("1 match:", "No matches:", "ERROR: - 1 matches"):
             cursor = editor.document().find(heading)
             block = cursor.block()
             self.assertIsInstance(block.userData(), StructuralBlock)
@@ -580,10 +580,12 @@ class ResultsViewTests(unittest.TestCase):
             rect = editor.blockBoundingGeometry(block).translated(editor.contentOffset())
             top = round(rect.top()) + editor.viewport().geometry().top()
             image = editor.grab().toImage()
+            scale = image.devicePixelRatio()
+            rows = range(round(top * scale), round((top + rect.height()) * scale))
             colors = {
                 image.pixelColor(x, y).name()
-                for x in range(editor.gutter.geometry().left(), editor.viewport().geometry().left())
-                for y in range(top, top + editor.fontMetrics().height())
+                for x in range(round(editor.gutter.x() * scale), round(editor.viewport().x() * scale))
+                for y in rows
             }
             self.assertGreater(len(colors), 1, heading)
 

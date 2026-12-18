@@ -9,7 +9,7 @@ from ...config import LogreaderConfig
 from ...core import AnalysisResult
 from .presentation import display_counts
 
-SUMMARY_ENTRY_GAP = 3
+SUMMARY_ENTRY_GAP = "  "
 SUMMARY_LINE_LENGTH = 100
 RESULT_LABEL_OVERRIDES = {"http_4xx": "HTTP 4xx", "http_5xx": "HTTP 5xx"}
 
@@ -27,9 +27,11 @@ class CategoryLabel:
     count: int = 0
 
     def fragment(self, name: str) -> RenderOperation:
+        if self.role in ("hit_count", "summary_unmatched"):
+            # Wrap between patterns, keeping each name and its count together.
+            name = name.replace(" ", "\u00a0")
         if self.role == "hit_count":
-            # Keep the label and its count together when Qt wraps the line.
-            name = name.replace(" ", "\u00a0") + "\u00a0"
+            name += "\u00a0"
         return name, self.role, self.role == "heading"
 
     def resolve(self, config: LogreaderConfig) -> RenderOperation:
@@ -38,7 +40,7 @@ class CategoryLabel:
     def fragments(self, name: str) -> Iterator[RenderOperation]:
         yield self.fragment(name)
         if self.count:
-            yield str(self.count), "body", False
+            yield str(self.count), "ui_text", True
 
 
 def summary_operations(analysis: AnalysisResult, config: LogreaderConfig) -> Iterator[RenderOperation | CategoryLabel]:
@@ -57,18 +59,19 @@ def summary_operations(analysis: AnalysisResult, config: LogreaderConfig) -> Ite
         else:
             positive_entries.append((key, match_count))
 
-    total_matches = sum(counts.values())
-    yield f"Matches ({total_matches:,} total):\n", "summary_heading", True
     if positive_entries:
+        total = sum(counts.values())
+        noun = "match" if total == 1 else "matches"
+        yield f"{total:,} {noun}:\n", "summary_heading", True
         yield from _iter_summary_entries(positive_entries, config)
-    else:
-        yield "0", "muted", False
-    yield "\n", "body", False
+        yield "\n", "body", False
 
-    if zero_entries:
-        yield "\nNo matches:\n", "summary_heading", False
+    if zero_entries or not positive_entries:
+        if positive_entries:
+            yield "\n", "body", False
+        yield "No matches:\n", "summary_subheading" if positive_entries else "summary_heading", True
         yield from _iter_summary_entries(zero_entries, config)
-        yield "\n", "muted", False
+        yield "\n", "body", False
 
 
 def _iter_summary_entries(
@@ -76,15 +79,14 @@ def _iter_summary_entries(
 ) -> Iterator[RenderOperation | CategoryLabel]:
     line_length = 0
     for key, count in entries:
-        label = CategoryLabel(key, "hit_count" if count else "muted", count)
+        label = CategoryLabel(key, "hit_count" if count else "summary_unmatched", count)
         entry_length = len(label.resolve(config)[0]) + (len(str(count)) if count else 0)
-        separator = " " * SUMMARY_ENTRY_GAP if count else ", "
         if line_length:
-            if line_length + len(separator) + entry_length > SUMMARY_LINE_LENGTH:
+            if line_length + len(SUMMARY_ENTRY_GAP) + entry_length > SUMMARY_LINE_LENGTH:
                 yield "\n", "muted", False
                 line_length = 0
             else:
-                yield separator, "muted", False
-                line_length += len(separator)
+                yield SUMMARY_ENTRY_GAP, "muted", False
+                line_length += len(SUMMARY_ENTRY_GAP)
         yield label
         line_length += entry_length

@@ -14,8 +14,6 @@ from PySide6.QtWidgets import QApplication, QStyle, QStyleOptionSlider
 
 from logreader.document_session import LoadPhase
 from logreader.search_storage import utf16_length
-from logreader.ui.results.results_editor import SummaryBlock
-from logreader.ui.widgets.line_number_editor import GUTTER_LEFT_PADDING
 from logreader.workers.load_worker import LoadWorker
 from logreader.workers.work_queue import WorkQueue
 
@@ -189,12 +187,11 @@ def painted_character(editor, text, character=0, occurrence=0):
     line = block.layout().lineForTextPosition(column)
     left = line.cursorToX(column)[0]
     right = line.cursorToX(column, QTextLine.Edge.Trailing)[0]
-    offset = editor.contentOffset()
-    x = editor.gutter.x() + offset.x() + GUTTER_LEFT_PADDING - editor.document().documentMargin()
-    if isinstance(block.userData(), SummaryBlock):
-        x += 6
-    y = editor.viewport().y() + editor.blockBoundingGeometry(block).top() + offset.y()
-    return QPoint(round(x + (left + right) / 2), round(y + line.naturalTextRect().center().y()))
+    for row, _, _, origin in editor.structure_area._structural_rows(editor.height()):
+        if row == block:
+            return QPoint(round(origin.x() + (left + right) / 2),
+                          round(origin.y() + line.naturalTextRect().center().y()))
+    raise AssertionError(f"Displayed text {text!r} is outside the visible rows")
 
 
 def click_summary_count(view, entry):

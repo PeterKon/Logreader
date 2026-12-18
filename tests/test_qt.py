@@ -1798,13 +1798,13 @@ class LogreaderQtTests(unittest.TestCase):
             ).toPlainText()
 
         self.assertIn(
-            "No matches:\nERROR, EXCEPTION:, EXCEPTION, FAILED, FAILURE, FATAL, CRITICAL, REFUSED\n",
+            "No matches:\nERROR  EXCEPTION:  EXCEPTION  FAILED  FAILURE  FATAL  CRITICAL  REFUSED\n",
             output,
         )
         self.assertNotIn(APP_VERSION, output)
         self.assertNotIn(str(log_path), output)
         self.assertNotIn("source lines", output)
-        self.assertTrue(output.startswith("Matches (1 total):\n"))
+        self.assertTrue(output.startswith("1 match:\n"))
         self.assertIn("REFUSED\n\nERROR: boom", output)
         self.assertNotIn("Total matches", output)
         self.assertNotIn("FAILED - 0 matches", output)
@@ -1840,9 +1840,9 @@ class LogreaderQtTests(unittest.TestCase):
         )
         summary = output.split("\nERROR: failed", 1)[0]
         self.assertTrue(summary.startswith(
-            "Matches (4 total):\nERROR: 1   FAILED 1   panic 1   code=\\d+ 1\n\n"
+            "4 matches:\nERROR: 1  FAILED 1  panic 1  code=\\d+ 1\n\n"
         ), summary)
-        self.assertIn("No matches:\nERROR, EXCEPTION:, EXCEPTION, FAILURE, CRITICAL, REFUSED\n", summary)
+        self.assertIn("No matches:\nERROR  EXCEPTION:  EXCEPTION  FAILURE  CRITICAL  REFUSED\n", summary)
         self.assertNotIn("Total matches", summary)
         self.assertNotIn("Total matches", output)
         self.assertNotIn(" · ", summary)
@@ -1917,7 +1917,7 @@ class LogreaderQtTests(unittest.TestCase):
                     while first_summary.isValid() and not isinstance(first_summary.userData(), SummaryBlock):
                         first_summary = first_summary.next()
                     self.assertTrue(first_summary.isValid(), "Expected a summary in the results")
-                    self.assertTrue(first_summary.text().startswith("Matches ("), first_summary.text())
+                    self.assertEqual(first_summary.text(), "1 match:" if limited else "2 matches:")
                     first = editor.document().findBlockByNumber(view._source_map.block(0))
                     self.assertEqual(first.text(), view.model.line(0).text)
                     self.assertIsNone(first.userData())

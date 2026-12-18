@@ -141,7 +141,7 @@ class DocumentPageTests(unittest.TestCase):
                 wait_until(done.count)
                 editor = view.editor
                 analysis = page.session.analysis
-                self.assertIn("ERROR 1   Second duplicate (text match) 1", editor.toPlainText())
+                self.assertIn("ERROR 1  Second duplicate (text match) 1", editor.toPlainText())
                 self.assertTrue(view.activate_pattern_search("custom_2", result_set_id=editor.result_set_id))
                 wait_for_search(view)
                 hits = view._search_matches
@@ -157,7 +157,7 @@ class DocumentPageTests(unittest.TestCase):
                 output = editor.toPlainText()
                 self.assertEqual(view._search_input.text(), "Failure (text match)")
                 self.assertIs(view._search_matches, hits)
-                self.assertIn("ERROR 1   Failure (text match) 1", output)
+                self.assertIn("ERROR 1  Failure (text match) 1", output)
                 self.assertIn("No matches:\nMissing ID (regex)", output)
                 if not combined:
                     self.assertIn("Failure (text match) - 1 matches", output)
@@ -172,7 +172,7 @@ class DocumentPageTests(unittest.TestCase):
                 self.assertEqual(editor.toPlainText(), output)
                 rename_pattern(items, 0, "")
                 self.assertEqual(items.item(0).data(Qt.ItemDataRole.AccessibleTextRole), "ERROR")
-                self.assertIn("ERROR 1   ERROR 1", editor.toPlainText())
+                self.assertIn("ERROR 1  ERROR 1", editor.toPlainText())
 
     def test_equal_request_numbers_complete_in_their_own_pages(self):
         first_done = QSignalSpy(self.first.analysis_finished)

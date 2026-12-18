@@ -45,7 +45,7 @@ class PresentationTests(unittest.TestCase):
             counts = {f"custom_{i}": count for i, (_, count) in enumerate(entries, 1)}
             analysis = AnalysisResult(0, {}, len(entries), category_occurrence_counts=counts)
             output = "\n".join(self.present(analysis, config).iter_texts())
-            return output.split(":\n")[-1].rstrip("\n").replace("\u00a0", " ")
+            return output.partition("\n")[2].rstrip("\n").replace("\u00a0", " ")
 
         oversized = "Z" * 101
         self.assertEqual(
@@ -53,14 +53,14 @@ class PresentationTests(unittest.TestCase):
                 ("ERROR:", 13), ("ERROR", 206), ("EXCEPTION", 4), ("HTTP 5xx", 12),
                 (oversized, 3), ("FATAL", 4),
             ]),
-            "ERROR: 13   ERROR 206   EXCEPTION 4   HTTP 5xx 12\n"
+            "ERROR: 13  ERROR 206  EXCEPTION 4  HTTP 5xx 12\n"
             f"{oversized} 3\nFATAL 4",
         )
         self.assertEqual(
             text([
                 ("A" * 90, 1), ("END", 2), ("NEXT", 3),
             ]),
-            f"{'A' * 90} 1   END 2\nNEXT 3",
+            f"{'A' * 90} 1  END 2\nNEXT 3",
         )
         self.assertEqual(
             text([("A" * 100, 0), ("FAILED", 0), (oversized, 0), ("FATAL", 0)]),
@@ -74,8 +74,8 @@ class PresentationTests(unittest.TestCase):
                 regex_patterns=(r"code=\d+",), combined_view=combined,
             )
             for source, expected in (
-                ("ERROR: needle code=42", "Matches (3 total):\nERROR: 1   needle 1   code=\\d+ 1\n"),
-                ("ordinary", "Matches (0 total):\n0\n\nNo matches:\nERROR:, needle, code=\\d+\n"),
+                ("ERROR: needle code=42", "3 matches:\nERROR: 1  needle 1  code=\\d+ 1\n"),
+                ("ordinary", "No matches:\nERROR:  needle  code=\\d+\n"),
             ):
                 analysis = analyze_lines((source,), config.search_patterns(), combined=combined)
                 analysis = replace(
@@ -94,4 +94,4 @@ class PresentationTests(unittest.TestCase):
                 analysis = analyze_lines(("ERROR: needle",) * 6250, config.search_patterns(),
                                          combined=combined)
                 presentation = self.present(analysis, config)
-                self.assertEqual(presentation.line(0).text, "Matches (12,500 total):")
+                self.assertEqual(presentation.line(0).text, "12,500 matches:")

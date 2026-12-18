@@ -23,6 +23,9 @@ from ..theme import THEME_COLORS
 from ..widgets.line_number_editor import GUTTER_LEFT_PADDING
 
 SUMMARY_PATTERN_PROPERTY = QTextFormat.Property.UserProperty
+SUMMARY_PADDING = 14
+SUMMARY_HEADING_GAP = 4
+SUMMARY_BOTTOM_PADDING = 6
 
 
 class StructuralBlock(QTextBlockUserData):
@@ -49,8 +52,9 @@ def excerpt_gap_format(font: QFont) -> QTextCharFormat:
 
 
 class SummaryBlock(StructuralBlock):
-    def __init__(self, *, last=False) -> None:
+    def __init__(self, *, heading=False, last=False) -> None:
         super().__init__()
+        self.heading = heading
         self.last = last
 
 
@@ -87,24 +91,38 @@ class ResultsStructureArea(QWidget):
         editor = self.parent()
         offset = editor.contentOffset()
         offset.setY(offset.y() + editor.viewport().y())
-        x = (editor.gutter.x() + offset.x() + GUTTER_LEFT_PADDING
-             - editor.document().documentMargin())
+        x = offset.x() - editor.document().documentMargin()
         first_visible = editor.firstVisibleBlock()
         block = first_visible
+        summary_bottom = None
         while block.isValid():
             data = block.userData()
             if stop_at_source and not isinstance(data, StructuralBlock):
                 break  # The entire summary precedes the first source row.
             rect = editor.blockBoundingGeometry(block).translated(offset)
+            summary = data if isinstance(data, SummaryBlock) else None
+            if summary:
+                # Borrow space from the blank line after each list without
+                # adding scroll positions or moving the log lines.
+                if not summary.heading:
+                    rect.setTop(rect.top() + SUMMARY_HEADING_GAP)
+                if block.length() > 1:
+                    rect.setBottom(rect.bottom() + SUMMARY_HEADING_GAP)
+                if summary.last:
+                    rect.setBottom(rect.bottom() + SUMMARY_BOTTOM_PADDING)
+                    summary_bottom = rect.bottom()
+            elif summary_bottom is not None:
+                rect.setTop(min(summary_bottom, rect.bottom()))
+                summary_bottom = None
             text_top = rect.top()
-            if block == first_visible and isinstance(data, SummaryBlock):
+            if block == first_visible and summary:
                 # Fill the editor's top padding without moving the summary text.
                 rect.setTop(min(0, text_top))
             if rect.top() > bottom:
                 break
             if block.isVisible() and isinstance(data, StructuralBlock):
-                summary = data if isinstance(data, SummaryBlock) else None
-                yield block, summary, rect, QPointF(x + (6 if summary else 0), text_top)
+                inset = SUMMARY_PADDING if summary else editor.gutter.x() + GUTTER_LEFT_PADDING
+                yield block, summary, rect, QPointF(x + inset, text_top)
             block = block.next()
 
     def _pattern_at(self, point):
@@ -257,9 +275,3 @@ class ResultsStructureArea(QWidget):
                 QColor(THEME_COLORS["summary_background" if summary else "background"]),
             )
             block.layout().draw(painter, origin, self._summary_formats(block) if summary else [])
-            previous = block.previous()
-            previous_summary = previous.userData() if previous.isValid() else None
-            if isinstance(previous_summary, SummaryBlock) and previous_summary.last:
-                # Extend the summary into the blank separator below it.
-                painter.fillRect(QRectF(0, rect.top(), self.width(), min(6, rect.height())),
-                                 QColor(THEME_COLORS["summary_background"]))

@@ -17,6 +17,7 @@ from PySide6.QtGui import (
     QTextCursor,
     QTextLayout,
 )
+from PySide6.QtWidgets import QApplication
 
 from ..theme import THEME_COLORS
 from ..widgets.line_number_editor import LineNumberEditor
@@ -83,10 +84,15 @@ class StyledWindowEditor(WindowedResultsEditor):
         super().set_bookmarked_blocks({block: preferred for block, preferred in blocks.items() if block >= 0})
 
     def _write_decoration(self, cursor, entry):
+        heading = bool(entry.fragments and entry.fragments[0].role in ("summary_heading", "summary_subheading"))
         for fragment in entry.fragments:
             fmt = QTextCharFormat()
             fmt.setForeground(QColor(THEME_COLORS[fragment.role]))
-            fmt.setFontWeight(QFont.Weight.Bold if fragment.bold else QFont.Weight.Normal)
+            if heading:
+                fmt.setFontFamilies([QApplication.font().family()])
+                fmt.setFontWeight(QFont.Weight.DemiBold)
+            else:
+                fmt.setFontWeight(QFont.Weight.Bold if fragment.bold else QFont.Weight.Normal)
             if fragment.pattern_key is not None:
                 fmt.setProperty(SUMMARY_PATTERN_PROPERTY, fragment.pattern_key)
             cursor.insertText(fragment.text, fmt)
@@ -99,7 +105,7 @@ class StyledWindowEditor(WindowedResultsEditor):
         if block.layout().formats():
             block.layout().setFormats([])
         if entry.kind == "summary":
-            block.setUserData(SummaryBlock(last=entry.last))
+            block.setUserData(SummaryBlock(heading=heading, last=entry.last))
         else:
             block.setUserData(StructuralBlock())
 
@@ -664,9 +670,10 @@ class SparseResultsEditor(ProgressiveResultsEditor):
         # Use the same rounded line heights as centered navigation, even
         # after these individual block layouts have been evicted.
         if self.text_line_height is None or (self.gap_height is None and self._gap_format is not None):
-            if isinstance(block.userData(), ExcerptGapBlock):
+            data = block.userData()
+            if isinstance(data, ExcerptGapBlock):
                 self.gap_height = round(block.layout().lineAt(0).height())
-            elif self.text_line_height is None:
+            elif self.text_line_height is None and data is None:
                 self.text_line_height = round(block.layout().lineAt(0).height())
         if geometry[2] != self.LineWrapMode.NoWrap:
             self.wrap_index(geometry).measure(row, block)
