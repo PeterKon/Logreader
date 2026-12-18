@@ -33,7 +33,7 @@ from ..theme import (
     configure_clear_button,
     diagonal_resize_icon,
 )
-from ..view_menu import view_navigation_icons
+from ..view_menu import toolbar_navigation_icons
 from ..widgets.input_menus import InputContextMenu, ScrollbarContextMenu
 from ..widgets.menu_style import style_menu
 from ..widgets.search_widgets import SearchMarkerScrollBar
@@ -149,9 +149,9 @@ class ResultsControls(QWidget):
         self._maximize_button.setToolTip("Expand results window")
         self._maximize_button.clicked.connect(self.toggle_maximized)
         header_layout.addWidget(self._maximize_button)
-        # Add four transparent pixels between the 16 px menu symbol and the label.
+        # Add four transparent pixels between the 16 px symbol and the label.
         icon_size = QSize(20, 16)
-        self._navigation_icons = view_navigation_icons(width=icon_size.width())
+        self._navigation_icons = toolbar_navigation_icons(width=icon_size.width())
         self._source_button = QPushButton("Go to results", header_layout.parentWidget())
         self._source_button.setObjectName("sourceToggleButton")
         self._source_button.setIcon(self._navigation_icons["source"])

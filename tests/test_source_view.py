@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QPoint, QSize, Qt
 from PySide6.QtGui import QPalette, QTextCursor, QTextDocument
 from PySide6.QtTest import QSignalSpy, QTest
 from PySide6.QtWidgets import QPlainTextEdit, QWidget
@@ -16,6 +16,7 @@ from logreader.core import analyze_lines
 from logreader.file_loader import LoadedLog
 from logreader.ui.qt_app import LogreaderWindow
 from logreader.ui.source_search import iter_source_matches, utf16_length
+from logreader.ui.theme import THEME_COLORS
 from logreader.workers.work_queue import WorkQueue
 from qt_helpers import qt_application, retire_window, wait_source
 
@@ -113,9 +114,11 @@ class SourceViewTests(unittest.TestCase):
         def assert_destination(destination):
             self.assertEqual(button.text(), f"Go to {destination}")
             self.assertEqual(button.palette().color(QPalette.ColorRole.Button).name(), "#0d1117")
-            menu_symbol = self.window._view_icons[destination].pixmap(16, 16).toImage()
-            button_icon = button.icon().pixmap(button.iconSize()).toImage()
-            self.assertEqual(button_icon.copy(menu_symbol.rect()), menu_symbol)
+            menu_symbol = self.window._view_icons[destination].pixmap(QSize(16, 16), 2.0).toImage()
+            button_icon = button.icon().pixmap(button.iconSize(), 1.0).toImage()
+            for image, expected in ((button_icon, "#ffffff"), (menu_symbol, THEME_COLORS["ui_muted"])):
+                colors = (image.pixelColor(x, y) for y in range(image.height()) for x in range(image.width()))
+                self.assertEqual({c.name() for c in colors if c.alpha() == 255}, {expected})
 
         assert_destination("source")
         button.click()

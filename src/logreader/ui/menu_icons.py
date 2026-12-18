@@ -32,10 +32,12 @@ for x in (3, 5.5, 8, 10.5):
 stroke(KEYBOARD_PATH, (4.5, 8.5), (9.5, 8.5))
 
 
-def menu_icon(path: QPainterPath, *, width: int = 16) -> QIcon:
+def menu_icon(
+    path: QPainterPath, *, width: int = 16, enabled_color: str = THEME_COLORS["ui_muted"], stroke_width: float = 1.2,
+) -> QIcon:
     icon = QIcon()
     for enabled in (True, False):
-        color = QColor(THEME_COLORS["ui_muted" if enabled else "ui_disabled_text"])
+        color = QColor(enabled_color if enabled else THEME_COLORS["ui_disabled_text"])
         for scale in (1, 2, 3):
             pixmap = QPixmap(width * scale, 16 * scale)
             pixmap.setDevicePixelRatio(scale)
@@ -43,7 +45,7 @@ def menu_icon(path: QPainterPath, *, width: int = 16) -> QIcon:
             painter = QPainter(pixmap)
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             painter.translate(1, 1)
-            painter.setPen(QPen(color, 1.2, Qt.PenStyle.SolidLine,
+            painter.setPen(QPen(color, stroke_width, Qt.PenStyle.SolidLine,
                                 Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawPath(path)
