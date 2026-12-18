@@ -544,7 +544,7 @@ QCheckBox[patternGroupToggle="true"]::indicator:!checked:!hover:!focus {{
     border-color: #80{THEME_COLORS['ui_border_strong'][1:]};
 }}
 QCheckBox[patternTabToggle="true"]::indicator:!checked:!hover:!focus {{
-    background-color: transparent;
+    background-clip: padding;
 }}
 QCheckBox:disabled {{
     color: {THEME_COLORS['ui_disabled_text']};

@@ -120,12 +120,11 @@ class ControlFocusTests(unittest.TestCase):
             box = button.style().subElementRect(QStyle.SubElement.SE_CheckBoxIndicator, option, button)
             sample = QPoint(box.center().x(), box.top() + 3) * image.devicePixelRatio()
             border = QPoint(box.left(), box.center().y()) * image.devicePixelRatio()
-            if not hovered and not focused and button.checkState() != Qt.CheckState.Checked:
-                self.assertEqual(image.pixelColor(sample).alpha(), 0)
-                self.assertEqual(image.pixelColor(border).alpha(), 128)
-                return
             expected = THEME_COLORS["ui_button_hover_on_selected" if hovered else "ui_field"]
             self.assertEqual(image.pixelColor(sample), QColor(expected))
+            if not hovered and not focused and button.checkState() != Qt.CheckState.Checked:
+                self.assertEqual(image.pixelColor(border).alpha(), 128)
+                return
             self.assertEqual(image.pixelColor(border), QColor(THEME_COLORS["ui_accent" if hovered else "ui_border_strong"]))
             return
         normal_border = "ui_border" if button.objectName() == "openButton" else "ui_border_strong"
