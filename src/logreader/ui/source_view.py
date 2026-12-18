@@ -28,6 +28,7 @@ from .source_model import SourcePresentation
 from .source_search import SourceMatches, iter_source_matches
 from .theme import THEME_COLORS, configure_action_button
 from .widgets.input_menus import InputContextMenu, ScrollbarContextMenu
+from .widgets.search_widgets import search_count_text
 
 
 class SourceView(QWidget):
@@ -485,7 +486,7 @@ class SourceView(QWidget):
             return
         self._search_identity = self.editor.result_set_id
         self._search_work = iter_source_matches(self.lines, self.query)
-        self._status("Searching...")
+        self._status("Searching…")
         if self._active:
             self._search_timer.start(0)
 
@@ -503,7 +504,7 @@ class SourceView(QWidget):
                 self.global_scroll.set_marker_rows(matches=self._pending_markers, hits=self.matches)
                 self._pending_markers = array("Q")
                 direction, self._pending_navigation = self._pending_navigation, None
-                self._status(f"0 / {len(self.matches):,}" if self.matches else "No matches")
+                self._status(search_count_text(len(self.matches)))
                 if (direction is not None and self.isVisible()
                         and self._pending_sequence == self.editor.navigation._sequence):
                     self.navigate(direction)
@@ -541,7 +542,7 @@ class SourceView(QWidget):
         self.editor.jump_to(TextPoint(row, column), match_end=self.matches.ends[self.current_match])
         self._search_request = self.editor.navigation.pending
         self._from_viewport = False
-        self._status(f"{self.current_match + 1:,} / {len(self.matches):,}")
+        self._status(search_count_text(len(self.matches), self.current_match))
         self._schedule_decorations()
 
     def _status(self, text):

@@ -20,10 +20,15 @@ def toolbar_navigation_icons(*, width: int) -> dict[str, QIcon]:
     paths = _navigation_paths()
     paths["source"].translate(0.5, 0.5)
     paths["results"].translate(0, 0.5)
-    return {
+    icons = {
         name: menu_icon(path, width=width, enabled_color="#ffffff", stroke_width=1.5)
         for name, path in paths.items()
     }
+    for name, tip, ends in (("previous", 4.5, 9), ("next", 9.5, 5)):
+        path = QPainterPath()
+        stroke(path, (2.5, ends), (7, tip), (11.5, ends))
+        icons[name] = menu_icon(path, enabled_color="#ffffff", stroke_width=1.5)
+    return icons
 
 
 def view_menu_icons() -> dict[str, QIcon]:

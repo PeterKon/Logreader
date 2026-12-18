@@ -170,7 +170,7 @@ class InputMenuTests(unittest.TestCase):
     def test_right_clicking_arrows_never_opens_a_menu_or_changes_the_value(self):
         self.panel._options_tab.click()
         self.app.processEvents()
-        for spin in (self.panel._context_spin, self.panel._limit_spin, self.view._search_navigation):
+        for spin in (self.panel._context_spin, self.panel._limit_spin):
             option = QStyleOptionSpinBox()
             spin.initStyleOption(option)
             value = spin.value()
@@ -179,8 +179,6 @@ class InputMenuTests(unittest.TestCase):
                                                   option, subcontrol, spin)
                 self.assertEqual(self.send_context_menu(spin, rect.center()), [])
                 self.assertEqual(spin.value(), value)
-        self.assertEqual(self.send_context_menu(
-            self.view._search_navigation, QPoint(), QContextMenuEvent.Reason.Keyboard), [])
 
     def scrollbars(self):
         for widget, vertical_labels in (

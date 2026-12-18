@@ -22,6 +22,7 @@ from logreader.ui.source_search import SourceMatches, iter_source_matches
 from logreader.ui.theme import THEME_COLORS
 from logreader.ui.widgets.input_menus import ScrollbarContextMenu
 from logreader.ui.widgets.line_number_editor import LineNumberEditor
+from logreader.ui.widgets.search_widgets import search_count_text
 
 from .range_loading import SparseLoader
 from .result_coordinates import TextPoint
@@ -224,8 +225,9 @@ class ResultsView(ResultsControls):
         self._view_stack.setCurrentWidget(target)
         self._editor.structure_area.setEnabled(not self._results_stale)
         available = self.source_active or not self._results_stale
-        for control in (self._search_input, self._search_navigation, self._line_wrap_check):
-            control.setEnabled(available)
+        self._search_input.setEnabled(available)
+        self._line_wrap_check.setEnabled(available)
+        self._update_search_buttons()
 
     def begin_analysis(self):
         # Retain the old document until replacement, without clearing or rebuilding it.
@@ -733,9 +735,9 @@ class ResultsView(ResultsControls):
 
     def _update_count(self):
         if not self.is_searching:
-            current = 0 if self._current_search_match is None else self._current_search_match + 1
-            self._search_count_label.setText(f"{current} / {len(self._search_matches)}" if len(self._search_matches) else "No matches")
+            self._search_count_label.setText(search_count_text(len(self._search_matches), self._current_search_match))
             self._search_count_label.setVisible(bool(self._searched_query) and not self.source_active)
+            self._update_search_buttons()
 
     def _bookmarks_changed(self):
         rows = {}

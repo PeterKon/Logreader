@@ -143,7 +143,7 @@ class TabTests(unittest.TestCase):
                 QTest.keyClicks(view._search_input, "503")
                 QTest.keyClick(view._search_input, Qt.Key.Key_Return)
                 wait_for_search(view)
-                self.assertEqual(view._search_count_label.text(), f"0 / {copies * 2}")
+                self.assertEqual(view._search_count_label.text(), f"{copies * 2} matches")
                 self.assertEqual(list(view._search_matches), [
                     (row, start, start + 3) for row in range(copies) for start in (9, line.rindex("503"))
                 ])

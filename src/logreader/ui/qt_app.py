@@ -192,8 +192,12 @@ QWidget#resultsHeader {{
     border-top: 1px solid {THEME_COLORS['ui_border']};
 }}
 QWidget#resultsHeader QPushButton#maximizeResultsButton,
-QWidget#resultsHeader QPushButton#sourceToggleButton {{
+QWidget#resultsHeader QPushButton#sourceToggleButton,
+QWidget#resultsSearchControls QPushButton:enabled {{
     background-color: {THEME_COLORS['background']};
+}}
+QWidget#resultsSearchControls QPushButton {{
+    padding: 0;
 }}
 QLineEdit#sourceGoToLine {{
     background-color: {THEME_COLORS['background']};
@@ -212,20 +216,17 @@ QPushButton#sourceGoToLineButton:hover {{
     color: {THEME_COLORS['ui_accent']};
 }}
 QWidget#resultsHeader QLineEdit#resultsSearch,
-QWidget#resultsHeader QSpinBox#resultsSearchNavigation,
-QWidget#resultsHeader QSpinBox#resultsSearchNavigation::up-button,
-QWidget#resultsHeader QSpinBox#resultsSearchNavigation::down-button,
 QWidget#resultsHeader QCheckBox#lineWrapCheck::indicator {{
     background-color: {THEME_COLORS['background']};
 }}
 QWidget#resultsHeader QPushButton#maximizeResultsButton:hover,
 QWidget#resultsHeader QPushButton#sourceToggleButton:hover,
-QWidget#resultsHeader QSpinBox#resultsSearchNavigation::up-button:hover,
-QWidget#resultsHeader QSpinBox#resultsSearchNavigation::down-button:hover {{
+QWidget#resultsSearchControls QPushButton:enabled:hover {{
     background-color: {THEME_COLORS['ui_button_hover']};
 }}
 QWidget#resultsHeader QPushButton#maximizeResultsButton:pressed,
-QWidget#resultsHeader QPushButton#sourceToggleButton:pressed {{
+QWidget#resultsHeader QPushButton#sourceToggleButton:pressed,
+QWidget#resultsSearchControls QPushButton:enabled:pressed {{
     background-color: {THEME_COLORS['ui_button_pressed']};
 }}
 QLabel {{

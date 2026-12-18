@@ -8,17 +8,18 @@ from dataclasses import dataclass
 from typing import Literal
 from uuid import uuid4
 
-from PySide6.QtCore import QEvent, QSignalBlocker, QSize, Qt, QTimer, Signal, Slot
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QFontDatabase, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox,
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLayout,
     QLineEdit,
     QPlainTextEdit,
     QPushButton,
-    QSpinBox,
+    QSizePolicy,
     QStackedLayout,
     QStackedWidget,
     QVBoxLayout,
@@ -42,7 +43,6 @@ from .results_model import ResultLocation, SourceLocation
 from .results_style import _results_editor_style_sheet
 
 CheckBoxFactory = Callable[[], QCheckBox]
-SpinBoxFactory = Callable[[], QSpinBox]
 SearchDestination = int | Literal["next", "previous"]
 
 
@@ -65,7 +65,6 @@ class ResultsControls(QWidget):
         parent: QWidget | None = None,
         *,
         checkbox_factory: CheckBoxFactory = QCheckBox,
-        spinbox_factory: SpinBoxFactory = QSpinBox,
     ) -> None:
         super().__init__(parent)
         self.setObjectName("resultsPanel")
@@ -82,14 +81,16 @@ class ResultsControls(QWidget):
         panel_layout = QVBoxLayout(self)
         panel_layout.setContentsMargins(0, 0, 0, 0)
         panel_layout.setSpacing(0)
-        header = self._build_header(checkbox_factory, spinbox_factory)
+        header = self._build_header(checkbox_factory)
         panel_layout.addWidget(header)
 
         self._build_results_editor()
         self.source_view = SourceView(self)
-        header.layout().insertWidget(2, self.source_view.navigation_controls)
+        header.layout().insertWidget(2, self.source_view.navigation_controls, 0, Qt.AlignmentFlag.AlignLeft)
         self.source_view.navigation_controls.hide()
         self.source_view.search_status_changed.connect(self._source_search_count.setText)
+        self.source_view.search_status_changed.connect(self._update_search_buttons)
+        self._search_input.textChanged.connect(self._update_search_buttons)
         self._view_stack = self._build_view_stack()
         panel_layout.addLayout(self._view_stack, 1)
         self.bookmarks = ResultsBookmarks(self)
@@ -113,9 +114,7 @@ class ResultsControls(QWidget):
         self._search_timer.setSingleShot(True)
         self._search_timer.timeout.connect(self._search_next_batch)
 
-    def _build_header(
-        self, checkbox_factory: CheckBoxFactory, spinbox_factory: SpinBoxFactory,
-    ) -> QWidget:
+    def _build_header(self, checkbox_factory: CheckBoxFactory) -> QWidget:
         header = QWidget(self)
         header.setObjectName("resultsHeader")
         header.setMinimumHeight(36)
@@ -124,9 +123,9 @@ class ResultsControls(QWidget):
         header_layout.setSpacing(8)
 
         self._add_view_buttons(header_layout)
-        header_layout.addStretch(1)
+        header_layout.addStretch()
         self._add_search_counts(header_layout)
-        header_layout.addWidget(self._build_search_controls(header, spinbox_factory))
+        header_layout.addWidget(self._build_search_controls(header), 1)
         self._add_wrapping_controls(header_layout, checkbox_factory)
         return header
 
@@ -170,75 +169,76 @@ class ResultsControls(QWidget):
         self._source_search_count = QLabel()
         for label in (self._search_count_label, self._source_search_count):
             label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            label.setStyleSheet(f"color: {THEME_COLORS['ui_muted']};")
+            label.setStyleSheet(f"color: {THEME_COLORS['ui_accent']}; font-weight: 600;")
             label.setMinimumWidth(84)
         count_size_policy = self._search_count_label.sizePolicy()
         count_size_policy.setRetainSizeWhenHidden(True)
         self._search_count_label.setSizePolicy(count_size_policy)
         self._count_stack = QStackedWidget()
         self._count_stack.setObjectName("searchCountStack")
+        self._count_stack.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Preferred)
         self._count_stack.addWidget(self._search_count_label)
         self._count_stack.addWidget(self._source_search_count)
         self._search_count_label.hide()
         header_layout.addWidget(self._count_stack)
 
-    def _build_search_controls(self, header: QWidget, spinbox_factory: SpinBoxFactory) -> QWidget:
+    def _build_search_controls(self, header: QWidget) -> QWidget:
         search_controls = QWidget(header)
         search_controls.setObjectName("resultsSearchControls")
         search_controls_layout = QHBoxLayout(search_controls)
+        # Shrink the field before clipping the line number or match count.
+        search_controls_layout.setSizeConstraint(QLayout.SizeConstraint.SetMinAndMaxSize)
         search_controls_layout.setContentsMargins(0, 0, 0, 0)
-        search_controls_layout.setSpacing(0)
+        search_controls_layout.setSpacing(4)
 
         self._search_input = self._build_search_input()
         search_controls_layout.addWidget(self._search_input)
 
-        search_button_separator = QFrame(search_controls)
-        search_button_separator.setObjectName("resultsSearchButtonSeparator")
-        search_button_separator.setFixedSize(1, 28)
-        search_button_separator.setStyleSheet(
-            f"background-color: {THEME_COLORS['ui_border_strong']};"
-            " border: none;"
-        )
-        search_controls_layout.addWidget(search_button_separator)
-
-        self._search_navigation = spinbox_factory()
-        self._search_navigation.setObjectName("resultsSearchNavigation")
-        self._search_navigation.setContextMenuPolicy(Qt.ContextMenuPolicy.PreventContextMenu)
-        self._search_navigation.setAccessibleName("Navigate search results")
-        self._search_navigation.setRange(-1, 1)
-        self._search_navigation.setValue(0)
-        self._search_navigation.setFixedSize(22, 28)
-        self._search_navigation.setStyleSheet(
-            "QSpinBox#resultsSearchNavigation {"
-            " border-left: none;"
-            " border-top-left-radius: 0;"
-            " border-bottom-left-radius: 0;"
-            " padding: 0;"
-            "}"
-        )
-        self._search_navigation.lineEdit().hide()
-        self._search_navigation.installEventFilter(self)
-        self._search_navigation.valueChanged.connect(
-            self._navigate_from_search_arrows
-        )
-        search_controls_layout.addWidget(self._search_navigation)
+        search_controls_layout.addSpacing(3)
+        self._previous_match_button = self._match_button("previous", self.find_previous)
+        self._next_match_button = self._match_button("next", self.find_next)
+        search_controls_layout.addWidget(self._previous_match_button)
+        search_controls_layout.addWidget(self._next_match_button)
         return search_controls
+
+    def _match_button(self, direction: str, navigate: Callable[[], None]) -> QPushButton:
+        button = QPushButton()
+        configure_action_button(button)
+        button.setObjectName(f"{direction}MatchButton")
+        label = f"{direction.capitalize()} match"
+        button.setAccessibleName(label)
+        button.setToolTip(label)
+        button.setIcon(self._navigation_icons[direction])
+        button.setIconSize(QSize(16, 16))
+        button.setFixedSize(30, 28)
+        button.setAutoRepeat(True)
+        button.installEventFilter(self)
+        button.clicked.connect(navigate)
+        return button
+
+    @Slot()
+    def _update_search_buttons(self) -> None:
+        # A button can submit newly typed text and navigate in one step.
+        if self.source_active:
+            source = self.source_view
+            available = source.searched_query is None or source.is_searching or bool(source.matches)
+        else:
+            available = self.results_ready and (
+                self._searched_query is None or self.is_searching or bool(self._search_matches)
+            )
+        enabled = available and bool(self._search_input.text())
+        self._previous_match_button.setEnabled(enabled)
+        self._next_match_button.setEnabled(enabled)
 
     def _build_search_input(self) -> QLineEdit:
         search_input = QLineEdit()
         search_input.setObjectName("resultsSearch")
         InputContextMenu(search_input, undo=True)
         search_input.setAccessibleName("Search results")
-        search_input.setPlaceholderText("Press enter to search...")
+        search_input.setPlaceholderText("Press Enter to search…")
         configure_clear_button(search_input)
-        search_input.setFixedWidth(220)
-        search_input.setStyleSheet(
-            "QLineEdit#resultsSearch {"
-            " border-right: none;"
-            " border-top-right-radius: 0;"
-            " border-bottom-right-radius: 0;"
-            "}"
-        )
+        search_input.setMinimumWidth(120)
+        search_input.setMaximumWidth(220)
         self._pattern_indicator = QLabel("Pattern", search_input)
         self._pattern_indicator.setObjectName("searchPatternIndicator")
         self._pattern_indicator.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
@@ -489,7 +489,7 @@ class ResultsControls(QWidget):
             if watched is active:
                 # Qt applies Ctrl+wheel and menu zoom to the active editor's font.
                 self._set_editor_zoom(other, active.font().pointSizeF())
-        if event.type() == QEvent.Type.Wheel and self._handle_search_wheel(watched, event):
+        if event.type() == QEvent.Type.Wheel and self._handle_search_wheel(event):
             return True
         if (event.type() == QEvent.Type.KeyPress and watched is self._search_input
                 and event.modifiers() == Qt.KeyboardModifier.NoModifier
@@ -508,15 +508,11 @@ class ResultsControls(QWidget):
             font.setPointSizeF(points)
             editor.setFont(font)
 
-    def _handle_search_wheel(self, watched, event) -> bool:
+    def _handle_search_wheel(self, event) -> bool:
         if event.modifiers() != Qt.KeyboardModifier.ShiftModifier:
             self._search_wheel_remainder = 0.0
             return False
         if not self._has_submitted_search():
-            # The arrow spin box would otherwise submit the text on a wheel step.
-            if watched is self._search_navigation:
-                event.ignore()
-                return True
             return False
 
         editor = self.source_view.editor if self._source_active else self._editor
@@ -558,15 +554,3 @@ class ResultsControls(QWidget):
             self.source_view.navigate(False)
         else:
             self._navigate_search("previous")
-
-
-    @Slot(int)
-    def _navigate_from_search_arrows(self, value: int) -> None:
-        if value > 0:
-            self.find_previous()
-        elif value < 0:
-            self.find_next()
-
-        blocker = QSignalBlocker(self._search_navigation)
-        self._search_navigation.setValue(0)
-        del blocker

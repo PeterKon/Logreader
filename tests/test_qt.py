@@ -43,10 +43,7 @@ try:
     from logreader.core import analyze_lines
     from logreader.document_session import AnalysisPhase
     from logreader.file_loader import load_log
-    from logreader.ui.filter_panel import (
-        FilterPanel,
-        VisibleSpinBox,
-    )
+    from logreader.ui.filter_panel import FilterPanel
     from logreader.ui.qt_app import (
         COLORS,
         LogreaderWindow,
@@ -401,11 +398,7 @@ class LogreaderQtTests(unittest.TestCase):
         self.window.activateWindow()
         self.assertTrue(QTest.qWaitForWindowExposed(self.window))
 
-        for object_name in (
-            "contextSpin",
-            "limitSpin",
-            "resultsSearchNavigation",
-        ):
+        for object_name in ("contextSpin", "limitSpin"):
             spin_box = self.window.findChild(QSpinBox, object_name)
             for subcontrol in (
                 QStyle.SubControl.SC_SpinBoxUp,
@@ -752,7 +745,6 @@ class LogreaderQtTests(unittest.TestCase):
         self.assertIs(header_layout.itemAt(2).widget(), results_panel.source_view.navigation_controls)
         self.assertTrue(header_layout.itemAt(2).widget().isHidden())
         self.assertIsNone(header_layout.itemAt(3).widget())
-        self.assertEqual(header_layout.stretch(3), 1)
         self.assertEqual(
             header_layout.itemAt(4).widget().objectName(),
             "searchCountStack",
@@ -833,38 +825,20 @@ class LogreaderQtTests(unittest.TestCase):
         results = self.window.findChild(QPlainTextEdit, "resultsView")
         search = self.window.findChild(QLineEdit, "resultsSearch")
         count = self.window.findChild(QLabel, "resultsSearchCount")
-        navigation = self.window.findChild(QSpinBox, "resultsSearchNavigation")
-        button_separator = self.window.findChild(
-            QFrame,
-            "resultsSearchButtonSeparator",
-        )
+        previous = self.window.findChild(QPushButton, "previousMatchButton")
+        next_match = self.window.findChild(QPushButton, "nextMatchButton")
         separator = self.window.findChild(QFrame, "resultsSearchSeparator")
         search_controls = self.window.findChild(QWidget, "resultsSearchControls")
 
-        self.assertEqual(search.placeholderText(), "Press enter to search...")
+        self.assertEqual(search.placeholderText(), "Press Enter to search…")
         self.assertTrue(search.isClearButtonEnabled())
-        self.assertIsInstance(navigation, VisibleSpinBox)
-        self.assertFalse(navigation.lineEdit().isVisibleTo(navigation))
-        self.assertEqual(navigation.width(), 22)
-        self.assertEqual(search_controls.layout().spacing(), 0)
-        self.assertEqual(
-            search_controls.layout().contentsMargins().left(),
-            0,
-        )
-        self.assertIs(search_controls.layout().itemAt(0).widget(), search)
-        self.assertIs(
-            search_controls.layout().itemAt(1).widget(),
-            button_separator,
-        )
-        self.assertIs(search_controls.layout().itemAt(2).widget(), navigation)
-        self.assertIn("border-right: none", search.styleSheet())
-        self.assertIn("border-left: none", navigation.styleSheet())
-        self.assertEqual(button_separator.width(), 1)
-        self.assertEqual(button_separator.height(), 28)
-        self.assertIn(
-            f"background-color: {COLORS['ui_border_strong'].name()}",
-            button_separator.styleSheet(),
-        )
+        layout = search_controls.layout()
+        self.assertLess(layout.indexOf(search), layout.indexOf(previous))
+        self.assertLess(layout.indexOf(previous), layout.indexOf(next_match))
+        for button, label in ((previous, "Previous match"), (next_match, "Next match")):
+            self.assertEqual(button.accessibleName(), label)
+            self.assertFalse(button.icon().isNull())
+            self.assertFalse(button.isEnabled())
         self.assertEqual(separator.width(), 1)
         self.assertTrue(count.isHidden())
         self.assertTrue(count.sizePolicy().retainSizeWhenHidden())
@@ -884,11 +858,11 @@ class LogreaderQtTests(unittest.TestCase):
         search.returnPressed.emit()
         wait_for_search(self.window)
 
-        self.assertEqual(count.text(), "0 / 3")
+        self.assertEqual(count.text(), "3 matches")
         self.assertEqual(results.textCursor().position(), original_position)
         self.assertEqual(results.extraSelections(), [])
 
-        navigation.stepDown()
+        next_match.click()
         wait_for_search(self.window)
         self.assertEqual(count.text(), "1 / 3")
         self.assertEqual(self.window._document.results_view._source_map.row(results.textCursor().blockNumber()), 1)
@@ -920,7 +894,7 @@ class LogreaderQtTests(unittest.TestCase):
             all(format_range.length == 5 for format_range in block_highlights)
         )
 
-        navigation.stepDown()
+        next_match.click()
         wait_for_search(self.window)
         self.assertEqual(count.text(), "2 / 3")
         search_highlights = results.extraSelections()
@@ -933,7 +907,7 @@ class LogreaderQtTests(unittest.TestCase):
             COLORS["search_current"].name(),
         )
 
-        navigation.stepUp()
+        previous.click()
         self.assertEqual(count.text(), "1 / 3")
 
         search.setText("missing")
@@ -944,10 +918,12 @@ class LogreaderQtTests(unittest.TestCase):
         wait_for_search(self.window)
         self.assertFalse(count.isHidden())
         self.assertEqual(count.text(), "No matches")
+        self.assertFalse(previous.isEnabled())
+        self.assertFalse(next_match.isEnabled())
         self.assertEqual(results.extraSelections(), [])
 
         search.setText("neutral")
-        navigation.stepDown()
+        next_match.click()
         wait_for_search(self.window)
         self.assertEqual(count.text(), "1 / 1")
         self.assertEqual(self.window._document.results_view._source_map.row(results.textCursor().blockNumber()), 2)
@@ -991,7 +967,7 @@ class LogreaderQtTests(unittest.TestCase):
                 wait_for_search(self.window)
                 self.app.processEvents()
 
-                self.assertEqual(view._search_count_label.text(), "0 / 5")
+                self.assertEqual(view._search_count_label.text(), "5 matches")
                 self.assertEqual(editor.extraSelections(), [])
                 self.assertEqual(before, (
                     view.global_scroll.value(),
@@ -1016,7 +992,7 @@ class LogreaderQtTests(unittest.TestCase):
         view._search_input.returnPressed.emit()
         wait_for_search(self.window)
         self.assertEqual(scrollbar.value(), 450)
-        self.assertEqual(view._search_count_label.text(), "0 / 5")
+        self.assertEqual(view._search_count_label.text(), "5 matches")
 
         with patch.object(view, "_refresh_search_matches") as refresh:
             for expected_block in (500, 510, 900, 100):
@@ -1060,11 +1036,11 @@ class LogreaderQtTests(unittest.TestCase):
         view._search_input.returnPressed.emit()
         wait_for_search(self.window)
         for expected_block in (500, 510, 900, 100):
-            view._search_navigation.stepDown()
+            view._next_match_button.click()
             wait_for_search(self.window)
             self.assertEqual(view._source_map.row(view.editor.textCursor().blockNumber()), expected_block)
         for expected_block in (900, 510, 500):
-            view._search_navigation.stepUp()
+            view._previous_match_button.click()
             wait_for_search(self.window)
             self.assertEqual(view._source_map.row(view.editor.textCursor().blockNumber()), expected_block)
 

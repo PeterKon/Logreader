@@ -13,6 +13,14 @@ from PySide6.QtWidgets import QScrollBar, QStyle, QStyleOptionSlider, QWidget
 from ..theme import THEME_COLORS
 
 
+def search_count_text(total: int, current: int | None = None) -> str:
+    if not total:
+        return "No matches"
+    if current is None:
+        return "1 match" if total == 1 else f"{total:,} matches"
+    return f"{current + 1:,} / {total:,}"
+
+
 class SearchMarkerScrollBar(QScrollBar):
     """Paint search and bookmark markers behind the scrollbar thumb."""
 

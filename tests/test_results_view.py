@@ -719,7 +719,7 @@ class ResultsViewTests(unittest.TestCase):
                         bar = (self.view.source_view if source_active else self.view).global_scroll
                         for action, row in (
                             (lambda: QTest.keyClick(self.view.windowHandle(), Qt.Key.Key_Down), 120),
-                            (self.view._search_navigation.stepDown, 220),
+                            (self.view._next_match_button.click, 220),
                             (lambda: QTest.keyClick(self.view.windowHandle(), Qt.Key.Key_Up), 120),
                             (self.view._search_input.returnPressed.emit, 220),
                         ):
@@ -824,7 +824,7 @@ class ResultsViewTests(unittest.TestCase):
                 self.wheel_over(editor.gutter, -60)
                 wait_for_navigation(view)
                 self.assertEqual(view._current_search_match, 1)
-                self.wheel_over(view._search_navigation, 240)
+                self.wheel_over(view._previous_match_button, 240)
                 wait_for_navigation(view)
                 self.assertEqual(view._current_search_match, len(view._search_matches) - 1)
 
@@ -847,7 +847,7 @@ class ResultsViewTests(unittest.TestCase):
         self.assertFalse(editor.ranges.contains(400))
         self.wheel_over(editor.viewport(), -60)
         self.assertEqual(editor.top_point(), TextPoint(0))
-        self.assertEqual(view._source_search_count.text(), "0 / 3")
+        self.assertEqual(view._source_search_count.text(), "3 matches")
         self.assert_search_scroll_settles_once(lambda: self.wheel_over(editor.viewport(), -60))
         first = destination()
         self.assertEqual(first, (TextPoint(400, 4), "1 / 3"))
@@ -865,7 +865,7 @@ class ResultsViewTests(unittest.TestCase):
             self.assertEqual(destination(), expected)
 
         field.setText("row")
-        self.wheel_over(view._search_navigation, -120)
+        self.wheel_over(view._next_match_button, -120)
         self.assertIsNone(view.source_view.searched_query)
 
     def test_shift_wheel_requires_an_active_results_search_and_ctrl_wheel_zooms(self):
@@ -882,7 +882,7 @@ class ResultsViewTests(unittest.TestCase):
 
         for text in ("ERROR", ""):
             field.setText(text)
-            for widget in (editor.viewport(), field, view._search_navigation):
+            for widget in (editor.viewport(), field, view._next_match_button):
                 self.wheel_over(widget, -120)
             wait_for_search(view)
             self.assertIsNone(view._searched_query)
@@ -934,11 +934,11 @@ class ResultsViewTests(unittest.TestCase):
                 wait_for_navigation(view)
                 self.assertIs(view._search_matches, hits)
                 self.assertEqual(editor.caret, first)
-                self.assert_search_scroll_settles_once(view._search_navigation.stepDown)
+                self.assert_search_scroll_settles_once(view._next_match_button.click)
                 self.assertEqual(editor.caret.column, 11)
                 view.global_scroll.triggerAction(view.global_scroll.SliderAction.SliderToMinimum)
                 wait_for_navigation(view)
-                self.assert_search_scroll_settles_once(view._search_navigation.stepUp)
+                self.assert_search_scroll_settles_once(view._previous_match_button.click)
                 self.assertEqual(view._current_search_match, len(hits) - 1)
                 self.assert_search_scroll_settles_once(view._search_input.returnPressed.emit)
                 self.assertEqual(view._current_search_match, 0)

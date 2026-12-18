@@ -83,7 +83,7 @@ class IncrementalSearchTests(unittest.TestCase):
         self.view._search_input.setText("error")
         self.view.search_results()
         wait_for_search(self.view)
-        self.assertEqual(self.view._search_count_label.text(), "0 / 1")
+        self.assertEqual(self.view._search_count_label.text(), "1 match")
         matches = self.view._search_matches
         with patch.object(self.view, "_refresh_search_matches") as refresh:
             self.view.search_results()
@@ -202,7 +202,7 @@ class IncrementalSearchTests(unittest.TestCase):
                 click_summary_count(view, ".* 6000")
                 QTest.keyClick(view.windowHandle(), key)
                 wait_for_search(view)
-                self.assertEqual(view._search_count_label.text(), f"{number} / 6000")
+                self.assertEqual(view._search_count_label.text(), f"{number:,} / 6,000")
                 target = editor.presentation.display_row(number - 1)
                 self.assertEqual(editor.caret.row, target)
                 self.assertTrue(editor.ranges.contains(target))
