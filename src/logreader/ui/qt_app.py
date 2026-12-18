@@ -133,7 +133,7 @@ QTabBar#filterTabs::tab {{
 }}
 QTabBar#filterTabs::tab:first,
 QTabBar#filterTabs::tab:middle {{
-    padding-left: 2px;
+    padding-right: 2px;
 }}
 QTabBar#filterTabs::tab:selected {{
     background-color: {THEME_COLORS['ui_island']};
@@ -503,9 +503,6 @@ QCheckBox::indicator:disabled {{
 QCheckBox:hover,
 QCheckBox:focus {{
     color: #ffffff;
-}}
-QCheckBox[patternTabToggle="true"] {{
-    padding-left: 10px;
 }}
 QCheckBox[patternTabToggle="true"]::indicator {{
     width: 13px;

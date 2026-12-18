@@ -1027,6 +1027,8 @@ class FilterPanel(QGroupBox):
             count = QLabel(tabs)
             count.setObjectName("filterTabCount")
             count.setContentsMargins(0, 0, 8, 0)
+            count.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            trailing = count
             if keys:
                 toggle = PatternGroupCheckBox("", keys)
                 toggle.setObjectName(name)
@@ -1034,10 +1036,11 @@ class FilterPanel(QGroupBox):
                 toggle.setAccessibleName(f"All {title.lower()}")
                 toggle.setToolTip(f"Select or clear all {title.lower()}.")
                 toggle.clicked.connect(lambda _checked=False, keys=keys: self.toggle_patterns(keys))
-                # Keep both slots installed so changing tabs never moves the labels.
-                toggle.setFixedSize(26, 16)
-                tabs.setTabButton(index, QTabBar.ButtonPosition.LeftSide, toggle)
-                toggle.setVisible(index == tabs.currentIndex())
+                toggle.setFixedSize(16, 16)
+                # Reserve the active tab's checkbox space on inactive tabs too.
+                policy = toggle.sizePolicy()
+                policy.setRetainSizeWhenHidden(True)
+                toggle.setSizePolicy(policy)
                 self._tab_pattern_toggles.append(toggle)
                 total = len(keys)
                 width = 0
@@ -1046,8 +1049,15 @@ class FilterPanel(QGroupBox):
                     width = max(width, count.sizeHint().width())
                 count.setFixedWidth(width)
                 count.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            count.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-            tabs.setTabButton(index, QTabBar.ButtonPosition.RightSide, count)
+                trailing = QWidget(tabs)
+                layout = QHBoxLayout(trailing)
+                layout.setContentsMargins(0, 0, 0, 0)
+                layout.setSpacing(6)
+                layout.addWidget(toggle)
+                layout.addWidget(count)
+                toggle.setVisible(index == tabs.currentIndex())
+                trailing.adjustSize()
+            tabs.setTabButton(index, QTabBar.ButtonPosition.RightSide, trailing)
             self._tab_counts.append(count)
         return tabs
 
@@ -1378,12 +1388,13 @@ class FilterPanel(QGroupBox):
         outer_layout.setSpacing(9)
         outer_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         heading = PatternGroupCheckBox(title, pattern_keys)
+        heading.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         heading.setObjectName(toggle_object_name)
         heading.setProperty("patternGroupToggle", True)
         heading.clicked.connect(lambda: self.toggle_patterns(pattern_keys))
         self._group_toggles.append(heading)
         group.set_border_widgets(heading)
-        outer_layout.addWidget(heading, 0, Qt.AlignmentFlag.AlignLeft)
+        outer_layout.addWidget(heading, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignAbsolute)
         layout = QGridLayout()
         layout.setContentsMargins(8, 0, 0, 0)
         layout.setHorizontalSpacing(10)
