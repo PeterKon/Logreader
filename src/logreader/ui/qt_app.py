@@ -41,6 +41,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QStackedWidget,
+    QStyle,
     QTabBar,
     QVBoxLayout,
     QWidget,
@@ -68,7 +69,7 @@ from .app_icon import (
 )
 from .dialogs import confirm_action, show_warning
 from .document_page import DocumentPage
-from .file_labels import file_label
+from .file_labels import tab_labels
 from .menu_icons import KEYBOARD_PATH, PROFILE_PATH, SAVE_PATH, menu_icon
 from .profile_menu import ProfileMenuController
 from .session_menu import SessionMenuController
@@ -564,6 +565,8 @@ def _document_path(source_path: str | Path) -> Path:
 class DocumentTabBar(QTabBar):
     """Keep long filenames from consuming the neighboring tabs' label space."""
 
+    MIN_TAB_WIDTH = 100
+
     def mousePressEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.RightButton:
             event.accept()
@@ -572,8 +575,122 @@ class DocumentTabBar(QTabBar):
 
     def tabSizeHint(self, index: int) -> QSize:  # noqa: N802 - Qt API name
         size = super().tabSizeHint(index)
-        size.setWidth(min(size.width(), 280))
+        size.setWidth(self.MIN_TAB_WIDTH if self.expanding() else min(size.width(), 280))
         return size
+
+    def minimumTabSizeHint(self, index: int) -> QSize:  # noqa: N802
+        # Let the bar scroll before long labels shrink to a single letter and an ellipsis.
+        size = super().tabSizeHint(index)
+        size.setWidth(min(size.width(), self.MIN_TAB_WIDTH))
+        return size
+
+    def initStyleOption(self, option, index: int) -> None:  # noqa: N802
+        super().initStyleOption(option, index)
+        data = self.tabData(index)
+        if data is None or option.text == self.tabText(index):
+            return
+        label, status = data
+        visible = option.text.removesuffix("…").replace("&&", "&")
+        if not label.detail_start and label.difference < len(visible):
+            return
+        rect = self.style().subElementRect(QStyle.SubElement.SE_TabBarTabText, option, self)
+        text = label.shortened(option.fontMetrics, rect.width(), status)
+        option.text = text.replace("&", "&&")
+
+
+class TabScrollButton(QAbstractButton):
+    def __init__(self, parent: QWidget, direction: int) -> None:
+        super().__init__(parent)
+        self.direction = direction
+        self.setAccessibleName("Scroll tabs left" if direction < 0 else "Scroll tabs right")
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setAutoRepeat(True)
+        self.setAutoRepeatInterval(120)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover)
+        self.hide()
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        background = "ui_canvas"
+        if self.isDown():
+            background = "ui_button_pressed"
+        elif self.isEnabled() and self.underMouse():
+            background = "ui_button_hover"
+        painter.fillRect(self.rect(), COLORS[background])
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pen = QPen(COLORS["ui_text" if self.isEnabled() else "ui_border_strong"], 1.6)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(pen)
+        painter.translate(self.rect().center())
+        painter.drawLine(-2 * self.direction, -4, 2 * self.direction, 0)
+        painter.drawLine(-2 * self.direction, 4, 2 * self.direction, 0)
+
+
+class DocumentTabStrip(QWidget):
+    """Clip the bar and its close buttons between two independent scroll controls."""
+
+    ARROW_WIDTH = 26
+
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent)
+        self._viewport = QWidget(self)
+        self.tabs = DocumentTabBar(self._viewport)
+        self.tabs.setExpanding(False)
+        self.tabs.setUsesScrollButtons(False)
+        self.tabs.currentChanged.connect(self.reveal_current)
+        self._first = 0
+        self._visible = 0
+        self.left = TabScrollButton(self, -1)
+        self.right = TabScrollButton(self, 1)
+        self.left.clicked.connect(lambda: self._scroll_to(self._first - 1))
+        self.right.clicked.connect(lambda: self._scroll_to(self._first + 1))
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return QSize(0, self.tabs.sizeHint().height())
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self.refresh()
+
+    def refresh(self) -> None:
+        count = self.tabs.count()
+        width = self.width()
+        current = self.tabs.currentIndex()
+        keep_current = self._first <= current < self._first + self._visible
+        overflow = count > 1 and self.tabs.minimumSizeHint().width() > width
+        self.left.setVisible(overflow)
+        self.right.setVisible(overflow)
+        self.tabs.setExpanding(overflow)
+        if overflow:
+            available = max(1, width - 2 * self.ARROW_WIDTH)
+            self._visible = max(1, available // self.tabs.MIN_TAB_WIDTH)
+            slot_width = available // self._visible
+            # Divide any spare pixels between the arrows, keeping both edge tabs whole.
+            width = self._visible * slot_width
+            margin = (self.width() - width) // 2
+            self.left.setGeometry(0, 0, margin, self.height())
+            self.right.setGeometry(margin + width, 0, self.width() - margin - width, self.height())
+        else:
+            self._visible = count
+            margin = 0
+        self._viewport.setGeometry(margin, 0, width, self.height())
+        self.tabs.resize(count * slot_width if overflow else width, self.height())
+        if keep_current:
+            self.reveal_current()
+        else:
+            self._scroll_to(self._first)
+
+    def reveal_current(self) -> None:
+        current = self.tabs.currentIndex()
+        self._scroll_to(min(current, max(self._first, current - self._visible + 1)))
+
+    def _scroll_to(self, first: int) -> None:
+        last = self.tabs.count() - self._visible
+        self._first = max(0, min(first, last))
+        self.tabs.move(-self.tabs.tabRect(self._first).left(), 0)
+        self.left.setEnabled(self._first > 0)
+        self.right.setEnabled(self._first < last)
 
 
 class DocumentTabMenu(TitleMenu):
@@ -979,15 +1096,14 @@ class LogreaderWindow(TitleBarWindow):
         self._title_bar_shadow = TitleBarShadow(central)
 
     def _build_tab_controls(self, central: QWidget) -> QWidget:
-        self._tabs = DocumentTabBar(central)
+        self._tab_strip = DocumentTabStrip(central)
+        self._tabs = self._tab_strip.tabs
         self._tabs.setObjectName("documentTabs")
         self._tabs.setDrawBase(False)
-        self._tabs.setExpanding(False)
         self._tabs.setElideMode(Qt.TextElideMode.ElideRight)
-        self._tabs.setUsesScrollButtons(True)
         self._tabs.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self._tabs.customContextMenuRequested.connect(self._show_tab_menu)
-        self._tabs.hide()
+        self._tab_strip.hide()
         controls = QWidget(central)
         tab_row = QHBoxLayout(controls)
         tab_row.setContentsMargins(0, 0, 0, 0)
@@ -997,7 +1113,7 @@ class LogreaderWindow(TitleBarWindow):
         self._empty_tab_label.setContentsMargins(12, 0, 0, 0)
         self._empty_tab_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         tab_row.addWidget(self._empty_tab_label, 1)
-        tab_row.addWidget(self._tabs, 1)
+        tab_row.addWidget(self._tab_strip, 1)
         self._open_button = QPushButton("&Open file")
         configure_action_button(self._open_button)
         self._open_button.setObjectName("openButton")
@@ -1169,7 +1285,7 @@ class LogreaderWindow(TitleBarWindow):
     @Slot(int)
     def _current_document_changed(self, index: int) -> None:
         self._pages.setCurrentIndex(index)
-        self._tabs.setVisible(self._tabs.count() > 0)
+        self._tab_strip.setVisible(self._tabs.count() > 0)
         page = self._document
         for page_index in range(self._pages.count()):
             other = self._pages.widget(page_index)
@@ -1226,18 +1342,20 @@ class LogreaderWindow(TitleBarWindow):
     def _refresh_tab_labels(self) -> None:
         pages = [self._pages.widget(index) for index in range(self._tabs.count())]
         paths = [page.session.path for page in pages]
-        for index, page in enumerate(pages):
+        for index, (page, label) in enumerate(zip(pages, tab_labels(paths), strict=True)):
             path = page.session.path
-            label = file_label(path, paths)
+            status = ""
             if page.session.load_phase is LoadPhase.LOADING:
-                label += " (Queued)" if page.load_queued else " (Loading…)"
+                status = " (Queued)" if page.load_queued else " (Loading…)"
             elif page.session.load_phase is LoadPhase.FAILED:
-                label += " (Failed)"
-            self._tabs.setTabText(index, label.replace("&", "&&"))
+                status = " (Failed)"
+            self._tabs.setTabData(index, (label, status))
+            self._tabs.setTabText(index, (label.text + status).replace("&", "&&"))
             self._tabs.setTabToolTip(index, str(path))
             close = self._tabs.tabButton(index, QTabBar.ButtonPosition.RightSide)
             if close is not None:
                 close.setAccessibleName(f"Close {path.name}")
+        self._tab_strip.refresh()
 
     def _apply_interface_palette(self) -> None:
         palette = self.palette()

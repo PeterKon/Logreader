@@ -18,6 +18,7 @@ try:
         QPlainTextEdit,
         QPushButton,
         QSpinBox,
+        QStyleOptionTab,
         QTabBar,
         QTabWidget,
     )
@@ -670,6 +671,77 @@ class TabTests(unittest.TestCase):
             self.assertIn("server.log", self.window._tabs.tabText(index))
             self.assertEqual(self.window._tabs.tabToolTip(index), str(page.session.path))
 
+    def test_crowded_tabs_keep_distinguishing_folders_and_filename_parts(self):
+        self.window.resize(820, 560)
+        self.window.show()
+        tabs = self.window._tabs
+        cases = [
+            ("node-0/2026-12-18-webservices-1.log", "node-0"),
+            ("node-1/2026-12-18-webservices-1.log", "node-1"),
+            ("2026-12-18-webservices-api.log", "api"),
+            ("2026-12-18-webservices-auth.log", "auth"),
+            ("2026-12-18-webservices-worker.log", "worker"),
+            ("application-service-a&b-events.log", "a&b"),
+            ("application-service-a&c-events.log", "a&c"),
+        ]
+        for name, _ in cases:
+            self.open_log(name)
+
+        def displayed(index):
+            option = QStyleOptionTab()
+            tabs.initStyleOption(option, index)
+            return option.text
+
+        for index, (_, part) in enumerate(cases):
+            text = displayed(index)
+            self.assertIn(part, text.replace("&&", "&"))
+            self.assertTrue(QKeySequence.mnemonic(text).isEmpty())
+
+        # A second pair from the same folders needs both the file and folder identifiers.
+        for node in (0, 1):
+            self.open_log(f"node-{node}/2026-12-18-webservices-10.log")
+        labels = [displayed(i) for i in (0, 1, 7, 8)]
+        self.assertEqual(len(set(labels)), 4, labels)
+
+        while tabs.count() > 3:
+            self.window.close_tab(tabs.count() - 1)
+        self.window.resize(1100, 560)
+        self.app.processEvents()
+        self.assertEqual(displayed(2), cases[2][0])
+
+    def test_tab_arrows_scroll_whole_tabs_without_changing_the_active_file(self):
+        self.window.resize(975, 560)
+        self.window.show()
+        tabs = self.window._tabs
+        strip = self.window._tab_strip
+        for name in ["logon", *(f"service-{i}.log" for i in range(11))]:
+            self.open_log(name)
+        active = self.window._document
+
+        def visible_tabs():
+            area = tabs.visibleRegion().boundingRect()
+            visible = [i for i in range(tabs.count()) if area.intersects(tabs.tabRect(i))]
+            for i in visible:
+                self.assertTrue(area.contains(tabs.tabRect(i)))
+            for arrow in (strip.left, strip.right):
+                self.assertIs(strip.childAt(arrow.geometry().center()), arrow)
+            return visible
+
+        end = visible_tabs()
+        self.assertEqual(end[-1], tabs.count() - 1)
+        self.assertFalse(strip.right.isEnabled())
+        for first in reversed(range(end[0])):
+            QTest.mouseClick(strip.left, Qt.MouseButton.LeftButton)
+            self.assertEqual(visible_tabs()[0], first)
+        self.assertFalse(strip.left.isEnabled())
+        QTest.mouseClick(strip.right, Qt.MouseButton.LeftButton)
+        self.assertEqual(visible_tabs()[0], 1)
+        self.assertIs(self.window._document, active)
+        self.window.resize(1400, 560)
+        self.app.processEvents()
+        self.assertFalse(strip.left.isVisible() or strip.right.isVisible())
+        self.assertTrue(tabs.visibleRegion().contains(tabs.tabRect(0)))
+
     def test_long_selected_tab_keeps_close_control_visible_with_overflow(self):
         self.window.resize(820, 560)
         self.window.show()
@@ -687,7 +759,7 @@ class TabTests(unittest.TestCase):
             self.window._tabs.setCurrentIndex(selected)
             self.app.processEvents()
             button = self.window._tabs.tabButton(selected, QTabBar.ButtonPosition.RightSide)
-            self.assertTrue(self.window._tabs.rect().contains(button.geometry()))
+            self.assertTrue(self.window._tabs.visibleRegion().boundingRect().contains(button.geometry()))
             self.assertIs(self.window._tabs.childAt(button.geometry().center()), button)
         self.assertEqual(self.window._tabs.tabToolTip(index), str(path))
         button.click()
