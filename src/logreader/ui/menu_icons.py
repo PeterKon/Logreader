@@ -10,6 +10,10 @@ def stroke(path, *points):
         path.lineTo(QPointF(*point))
 
 
+PLUS_PATH = QPainterPath()
+stroke(PLUS_PATH, (3.5, 7.5), (11.5, 7.5))
+stroke(PLUS_PATH, (7.5, 3.5), (7.5, 11.5))
+
 SAVE_PATH = QPainterPath()
 stroke(SAVE_PATH, (11, 1.5), (12.5, 3), (12.5, 12.5), (1.5, 12.5), (1.5, 1.5), (11, 1.5))
 stroke(SAVE_PATH, (4, 1.5), (4, 5), (9.5, 5), (9.5, 1.5))

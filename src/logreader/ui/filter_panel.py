@@ -80,6 +80,7 @@ from ..file_loader import DEFAULT_MAX_LINES_SCANNED
 from ..filter_snapshot import FilterSnapshot, PatternSnapshot
 from ..regex_presets import REGEX_PRESET_NAMES, REGEX_PRESETS
 from .dialogs import CompactDialog, NameDialog
+from .menu_icons import PLUS_PATH, menu_icon
 from .theme import (
     THEME_COLORS,
     configure_action_button,
@@ -1203,6 +1204,7 @@ class FilterPanel(QGroupBox):
         ) = self._build_list_search_group(
             title="Plain text matches",
             name="customPattern",
+            placeholder="Enter text",
             add_handler=self.add_custom_pattern,
         )
         return group
@@ -1216,6 +1218,7 @@ class FilterPanel(QGroupBox):
         ) = self._build_list_search_group(
             title="Regex matches",
             name="regexPattern",
+            placeholder="Enter regex",
             add_handler=self.add_regex_pattern,
             presets=REGEX_PRESETS,
         )
@@ -1226,6 +1229,7 @@ class FilterPanel(QGroupBox):
         *,
         title: str,
         name: str,
+        placeholder: str,
         add_handler: Callable[[], None],
         presets: tuple[tuple[str, str], ...] = (),
     ) -> tuple[QGroupBox, QLabel, QLineEdit, QListWidget]:
@@ -1254,7 +1258,7 @@ class FilterPanel(QGroupBox):
             group.set_border_widgets(heading)
         layout.addLayout(header)
 
-        entry_row, input_box = self._build_pattern_entry(name, add_handler)
+        entry_row, input_box = self._build_pattern_entry(name, placeholder, add_handler)
         layout.addLayout(entry_row)
         pattern_list = self._build_pattern_list(name)
         layout.addWidget(pattern_list)
@@ -1280,7 +1284,7 @@ class FilterPanel(QGroupBox):
 
     @staticmethod
     def _build_pattern_entry(
-        name: str, add_handler: Callable[[], None],
+        name: str, placeholder: str, add_handler: Callable[[], None],
     ) -> tuple[QHBoxLayout, QLineEdit]:
         entry_row = QHBoxLayout()
         entry_row.setSpacing(6)
@@ -1288,12 +1292,12 @@ class FilterPanel(QGroupBox):
         input_box.setObjectName(name)
         InputContextMenu(input_box, undo=True, redo=True, cut=True)
         configure_clear_button(input_box)
-        input_box.setPlaceholderText("Enter item")
+        input_box.setPlaceholderText(placeholder)
         input_palette = input_box.palette()
         placeholder_color = input_palette.color(
             QPalette.ColorRole.PlaceholderText
         )
-        placeholder_color.setAlpha(90)
+        placeholder_color.setAlpha(153)
         input_palette.setColor(
             QPalette.ColorRole.PlaceholderText,
             placeholder_color,
@@ -1302,7 +1306,8 @@ class FilterPanel(QGroupBox):
         input_box.returnPressed.connect(add_handler)
         entry_row.addWidget(input_box)
 
-        add_button = QPushButton("+add")
+        icon = menu_icon(PLUS_PATH, enabled_color=THEME_COLORS["ui_text"], stroke_width=1.5)
+        add_button = QPushButton(icon, "Add")
         configure_action_button(add_button)
         add_button.setObjectName(f"{name}AddButton")
         add_button.clicked.connect(add_handler)

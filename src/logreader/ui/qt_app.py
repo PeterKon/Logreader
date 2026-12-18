@@ -111,7 +111,7 @@ QTabBar#documentTabs::tab:hover {{
     background-color: {THEME_COLORS['ui_button_hover']};
 }}
 QLineEdit#customPattern, QLineEdit#regexPattern {{
-    placeholder-text-color: rgba({COLORS['ui_muted'].red()}, {COLORS['ui_muted'].green()}, {COLORS['ui_muted'].blue()}, 90);
+    placeholder-text-color: rgba({COLORS['ui_muted'].red()}, {COLORS['ui_muted'].green()}, {COLORS['ui_muted'].blue()}, 153);
 }}
 QWidget#filterHeader {{
     border-bottom: 1px solid {THEME_COLORS['ui_border']};
