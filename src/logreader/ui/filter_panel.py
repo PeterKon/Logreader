@@ -80,7 +80,7 @@ from ..file_loader import DEFAULT_MAX_LINES_SCANNED
 from ..filter_snapshot import FilterSnapshot, PatternSnapshot
 from ..regex_presets import REGEX_PRESET_NAMES, REGEX_PRESETS
 from .dialogs import CompactDialog, NameDialog
-from .menu_icons import PLUS_PATH, menu_icon
+from .menu_icons import NAME_TAG_PATH, PLUS_PATH, menu_icon
 from .theme import (
     THEME_COLORS,
     configure_action_button,
@@ -400,9 +400,16 @@ class SearchPatternRow(QWidget):
         layout.addWidget(self._item_label, 1)
 
         self._tag = None
-        if self.preset_name or self.item.data(NAME_ROLE):
-            self._tag = QLabel("(preset)" if self.preset_name else "(renamed)")
-            self._tag.setObjectName("regexPresetLabel" if self.preset_name else "renamedPatternLabel")
+        if self.preset_name:
+            self._tag = QLabel("(preset)")
+            self._tag.setObjectName("regexPresetLabel")
+        elif self.item.data(NAME_ROLE):
+            self._tag = QLabel()
+            self._tag.setObjectName("renamedPatternLabel")
+            self._tag.setAccessibleName("(renamed)")
+            icon = menu_icon(NAME_TAG_PATH, stroke_width=1.5)
+            self._tag.setPixmap(icon.pixmap(QSize(12, 12), self.devicePixelRatioF()))
+        if self._tag is not None:
             self._tag.setToolTip(self.pattern)
             layout.addWidget(self._tag)
         self._mode_label = QLabel()
@@ -451,7 +458,8 @@ class SearchPatternRow(QWidget):
         if match_case:
             visible.append(self._case_label)
 
-        self.item.setData(Qt.ItemDataRole.AccessibleTextRole, " ".join(label.text() for label in visible))
+        accessible_text = " ".join(label.accessibleName() or label.text() for label in visible)
+        self.item.setData(Qt.ItemDataRole.AccessibleTextRole, accessible_text)
         spacing = self._text_row.layout().spacing()
         width = sum(label.sizeHint().width() for label in visible)
         self._text_row.setMaximumWidth(width + spacing * (len(visible) - 1))

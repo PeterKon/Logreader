@@ -228,7 +228,7 @@ QLabel {{
 QLabel#emptyTabLabel, QLabel#emptySubtitle, QLabel#emptyVersionLabel {{
     color: {THEME_COLORS['ui_muted']};
 }}
-QLabel#regexPresetLabel, QLabel#renamedPatternLabel {{
+QLabel#regexPresetLabel {{
     color: rgba({COLORS['ui_muted'].red()}, {COLORS['ui_muted'].green()}, {COLORS['ui_muted'].blue()}, 170);
 }}
 QGroupBox#filterGroup,
