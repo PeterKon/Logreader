@@ -8,6 +8,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, QRect, Qt, QTimer
+from PySide6.QtGui import QFontMetrics
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QMenu
 
@@ -887,7 +888,7 @@ class ProfileMenuTests(unittest.TestCase):
         self.assertFalse(page.profile_modified)
         self.assertTrue(self.profile_action(profile).isChecked())
 
-    def test_only_the_selected_profile_and_group_icons_stay_blue_without_hover(self):
+    def test_active_profile_edge_and_group_icon_stay_blue_without_hover(self):
         profile = Profile("Errors, warnings and network connections", FilterSnapshot(context=8))
         self.controller.store.save(profile)
         page = self.open_log("active.log")
@@ -901,12 +902,15 @@ class ProfileMenuTests(unittest.TestCase):
                 for color in (image.pixelColor(x, y),)
             )
 
-        def assert_selected_icon(menu, action):
+        def assert_selected_marker(menu, action):
             bounds = menu.actionGeometry(action)
-            icon = QRect(bounds.left() + 8, bounds.center().y() - 7, 14, 15)
-            self.assertTrue(has_accent(menu, icon))
+            if action.menu() is None:
+                marker = QRect(bounds.left() + 4, bounds.center().y() - 5, 6, 11)
+            else:
+                marker = QRect(bounds.left() + 8, bounds.center().y() - 7, 14, 15)
+            self.assertTrue(has_accent(menu, marker))
             self.assertFalse(has_accent(menu, bounds.adjusted(30, 0, 0, 0)))
-            return icon
+            return marker
 
         self.controller.apply(profile)
         menu = self.show_menu("Saved profiles")
@@ -914,24 +918,26 @@ class ProfileMenuTests(unittest.TestCase):
         bounds = menu.actionGeometry(action)
         QTest.mouseMove(menu, bounds.center())
         button = self.controller._row_options.button
-        self.assertLess(bounds.left() + 30 + menu.fontMetrics().horizontalAdvance(profile.name), button.x())
-        self.assertTrue(has_accent(menu, bounds))
+        self.assertLess(bounds.left() + 20 + QFontMetrics(action.font()).horizontalAdvance(profile.name), button.x())
+        assert_selected_marker(menu, action)
         menu.setActiveAction(None)
-        icon = assert_selected_icon(menu, action)
+        edge = assert_selected_marker(menu, action)
         root = self.controller.menu
-        assert_selected_icon(root, self.menu_action("Saved profiles"))
+        assert_selected_marker(root, self.menu_action("Saved profiles"))
         page.filter_panel._context_spin.setValue(9)
-        self.assertFalse(has_accent(menu, icon))
+        self.assertFalse(has_accent(menu, edge))
+        gutter = menu.grab(QRect(bounds.left() + 2, bounds.top(), 16, bounds.height())).toImage()
+        self.assertEqual(len({gutter.pixel(x, y) for x in range(gutter.width()) for y in range(gutter.height())}), 1)
         self.assertFalse(self.menu_action("Saved profiles").isChecked())
         page.filter_panel._context_spin.setValue(8)
-        self.assertTrue(has_accent(menu, icon))
+        self.assertTrue(has_accent(menu, edge))
         root.close()
 
         self.preset_action("HTTP errors").trigger()
         menu = self.show_menu("Presets")
         menu.setActiveAction(None)
-        assert_selected_icon(menu, self.preset_action("HTTP errors"))
-        assert_selected_icon(root, self.menu_action("Presets"))
+        assert_selected_marker(menu, self.preset_action("HTTP errors"))
+        assert_selected_marker(root, self.menu_action("Presets"))
         root.close()
 
     def test_overwrite_requires_confirmation_for_context_profile_using_current_tab_settings(self):

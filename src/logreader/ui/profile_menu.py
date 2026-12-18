@@ -21,6 +21,7 @@ from PySide6.QtGui import (
     QColor,
     QContextMenuEvent,
     QDesktopServices,
+    QFont,
     QPainter,
     QPainterPath,
     QPen,
@@ -64,12 +65,16 @@ class _ProfileMenuSymbols(QWidget):
             if not symbol or not action.isVisible():
                 continue
             bounds = menu.actionGeometry(action)
+            if symbol == "edge":
+                if action.isChecked():
+                    inset = bounds.height() // 5
+                    bar = QPainterPath()
+                    bar.addRoundedRect(bounds.left() + 6, bounds.top() + inset, 3, bounds.height() - 2 * inset, 1.5, 1.5)
+                    painter.fillPath(bar, QColor(THEME_COLORS["ui_accent"]))
+                continue
             painter.save()
             if action.isChecked():
                 color = THEME_COLORS["ui_accent"]
-            elif symbol == "profile" and action.menu() is None and action is not menu.activeAction():
-                color = THEME_COLORS["ui_disabled_text"]
-                painter.setOpacity(0.20)
             else:
                 color = THEME_COLORS["ui_muted" if action.isEnabled() else "ui_disabled_text"]
             painter.setPen(QPen(QColor(color), 1.2, Qt.PenStyle.SolidLine,
@@ -280,13 +285,14 @@ class ProfileMenuController(QObject):
         self._profiles: tuple[Profile, ...] = ()
         self._load_errors = ""
         self._folder_available = True
-        # Only checkable profile rows need space for the icon and options button.
-        menu.setStyleSheet("""
-            QMenu#profilesMenu::item { padding-left: 30px; padding-right: 40px; }
-            QMenu#savedProfilesMenu::item { min-width: 160px; }
-            QMenu#savedProfilesMenu::item:non-exclusive { min-width: 88px; padding-left: 30px; padding-right: 62px; }
-            QMenu#profilePresetsMenu::item { padding-left: 30px; padding-right: 30px; }
-            QMenu::indicator { width: 0; height: 0; }
+        menu.setStyleSheet(f"""
+            QMenu#profilesMenu::item {{ padding-left: 30px; padding-right: 40px; }}
+            QMenu#savedProfilesMenu::item {{ min-width: 160px; }}
+            QMenu#savedProfilesMenu::item:non-exclusive {{ min-width: 98px; padding-left: 20px; padding-right: 62px; }}
+            QMenu#profilePresetsMenu::item {{ padding-left: 20px; padding-right: 30px; }}
+            QMenu#savedProfilesMenu::item:checked:!selected,
+            QMenu#profilePresetsMenu::item:checked:!selected {{ background: {THEME_COLORS['ui_island']}; }}
+            QMenu::indicator {{ width: 0; height: 0; }}
         """)
         _ProfileMenuSymbols(menu)
         self._saved_menu = TitleMenu(menu)
@@ -335,7 +341,7 @@ class ProfileMenuController(QObject):
         action = menu.addAction(profile.name.replace("&", "&&"))
         action.setData(profile.profile_id)
         action.setProperty("profileName", profile.name)
-        action.setProperty("profileSymbol", "profile")
+        action.setProperty("profileSymbol", "edge")
         action.setCheckable(True)
         action.triggered.connect(lambda _checked=False: self.apply(profile))
         return action
@@ -409,9 +415,13 @@ class ProfileMenuController(QObject):
             (self._saved_menu, self._profile_actions),
             (self._presets_menu, self._presets_menu.actions()),
         ):
+            normal_font = submenu.font()
+            active_font = QFont(normal_font)
+            active_font.setWeight(QFont.Weight.DemiBold)
             for action in actions:
                 action.setEnabled(available)
                 action.setChecked(applied is not None and applied.profile_id == action.data())
+                action.setFont(active_font if action.isChecked() else normal_font)
             submenu.menuAction().setChecked(any(action.isChecked() for action in actions))
 
     def _editable_page(self) -> DocumentPage | None:
