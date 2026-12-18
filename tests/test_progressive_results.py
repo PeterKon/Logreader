@@ -1102,7 +1102,8 @@ class ProgressiveResultsTests(unittest.TestCase):
                 self.assertEqual(editor.top_point().row, row + direction * 3)
                 self.assertTrue(editor.viewport_evidence()["useful"])
                 self.assertFalse(editor.ranges.contains(row + 60))
-                self.assertFalse(editor.ranges.contains(old.point.row))
+                # The loader may prepare the old destination before the wheel cancels the jump.
+                self.assertNotIn(old.sequence, [m["sequence"] for m in editor.navigation.measurements])
 
 
     def test_page_and_vertical_keys_cross_wrapped_boundaries_and_preserve_shift_anchor(self):
