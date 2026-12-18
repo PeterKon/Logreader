@@ -69,7 +69,9 @@ def summary_operations(analysis: AnalysisResult, config: LogreaderConfig) -> Ite
     if zero_entries or not positive_entries:
         if positive_entries:
             yield "\n", "body", False
-        yield "No matches:\n", "summary_subheading" if positive_entries else "summary_heading", True
+            yield "No matches:\n", "summary_subheading", True
+        else:
+            yield "No matches found\n", "summary_heading", True
         yield from _iter_summary_entries(zero_entries, config)
         yield "\n", "body", False
 

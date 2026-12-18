@@ -75,7 +75,7 @@ class PresentationTests(unittest.TestCase):
             )
             for source, expected in (
                 ("ERROR: needle code=42", "3 matches:\nERROR: 1  needle 1  code=\\d+ 1\n"),
-                ("ordinary", "No matches:\nERROR:  needle  code=\\d+\n"),
+                ("ordinary", "No matches found\nERROR:  needle  code=\\d+\n"),
             ):
                 analysis = analyze_lines((source,), config.search_patterns(), combined=combined)
                 analysis = replace(
