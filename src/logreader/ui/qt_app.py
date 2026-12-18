@@ -486,7 +486,8 @@ QCheckBox::indicator {{
 QCheckBox::indicator:hover {{
     border-color: {THEME_COLORS['ui_accent']};
 }}
-QCheckBox::indicator:checked {{
+QCheckBox::indicator:checked,
+QCheckBox[patternTabToggle="true"]::indicator:checked:hover {{
     background-color: {THEME_COLORS['ui_button_pressed']};
     border-color: {THEME_COLORS['ui_accent']};
 }}
@@ -524,7 +525,6 @@ QCheckBox[patternTabToggle="true"]::indicator:focus:!hover {{
     border-style: dashed;
 }}
 QCheckBox[patternTabToggle="true"]::indicator:hover {{
-    background-color: {THEME_COLORS['ui_button_hover_on_selected']};
     border-color: {THEME_COLORS['ui_accent']};
 }}
 QCheckBox[patternTabToggle="true"]::indicator:!checked:!hover:!focus {{
