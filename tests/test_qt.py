@@ -310,7 +310,7 @@ class LogreaderQtTests(unittest.TestCase):
         )
         self.assertEqual(
             self.window.findChild(QCheckBox, "separateEntriesCheck").text(),
-            "Line-spacing",
+            "Line spacing",
         )
         self.assertEqual(
             self.window.findChild(QCheckBox, "combinedViewCheck").text(),
@@ -685,19 +685,15 @@ class LogreaderQtTests(unittest.TestCase):
             label = filters.findChild(QLabel, label_name)
             self.assertLess(label.mapTo(page, label.rect().bottomLeft()).y(),
                             spin.mapTo(page, QPoint()).y())
-            self.assertTrue(label.alignment() & Qt.AlignmentFlag.AlignRight)
-            self.assertEqual(label.mapTo(page, label.rect().topRight()).x(),
-                             spin.mapTo(page, spin.rect().topRight()).x())
-            self.assertLessEqual(results.height(), 2 * label.sizeHint().height() + spin.height() + 8)
+            self.assertTrue(label.alignment() & Qt.AlignmentFlag.AlignLeft)
+            self.assertEqual(label.mapTo(page, QPoint()).x(), spin.mapTo(page, QPoint()).x())
+            self.assertLessEqual(results.height(), 2 * label.sizeHint().height() + spin.height() + 14)
         context = filters.findChild(QWidget, "contextControlsGroup")
         display = filters.findChild(QWidget, "displayControlsGroup")
         checkbox_gap = context.x() - display.geometry().right() - 1
         self.assertGreaterEqual(checkbox_gap, 20)
         self.assertLessEqual(checkbox_gap, 28)
-        self.assertGreaterEqual(display.y(), context.y())
-        self.assertEqual(filters._separate_entries.mapTo(page, filters._separate_entries.rect().bottomLeft()).y(),
-                         filters._context_spin.mapTo(page, filters._context_spin.rect().bottomLeft()).y())
-        self.assertEqual(filters._separate_entries.y() - filters._combined_view.geometry().bottom() - 1, 4)
+        self.assertAlmostEqual(display.geometry().center().y(), context.geometry().center().y(), delta=1)
         self.assertEqual(filters._combined_view.x(), filters._separate_entries.x())
         filters._combined_view.setFocus()
         for control in (filters._separate_entries, filters._context_spin, filters._limit_spin):

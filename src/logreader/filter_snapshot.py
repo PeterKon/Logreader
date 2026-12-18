@@ -89,7 +89,7 @@ class FilterSnapshot:
             if type(value) is not int or not minimum <= value <= maximum:
                 raise ValueError(f"{label} must be an integer from {minimum} to {maximum}")
         _boolean(self.combined_view, "Combined view")
-        _boolean(self.separate_entries, "Line-spacing")
+        _boolean(self.separate_entries, "Line spacing")
         if not isinstance(self.enabled_patterns, (tuple, list)) or any(
             not isinstance(key, str) for key in self.enabled_patterns
         ):

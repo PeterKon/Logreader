@@ -178,6 +178,10 @@ QLabel#filterTabCount {{
 QLabel#filterSectionTitle {{
     color: {THEME_COLORS['ui_accent']};
 }}
+QWidget#optionsPage QLabel#filterSectionTitle {{
+    font-weight: 600;
+}}
+QLabel#contextLabel, QLabel#limitLabel,
 QLabel#filterExclusions {{
     color: {THEME_COLORS['ui_muted']};
 }}

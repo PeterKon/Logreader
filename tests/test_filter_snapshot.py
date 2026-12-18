@@ -46,7 +46,7 @@ class FilterSnapshotTests(unittest.TestCase):
             ("context", MAX_CONTEXT + 1, "Context"), ("context", 2.5, "Context"),
             ("max_lines_scanned", 0, "Max lines"), ("max_lines_scanned", "20", "Max lines"),
             ("max_lines_scanned", MAX_LINES_SCANNED + 1, "Max lines"),
-            ("combined_view", 1, "Combined view"), ("separate_entries", "false", "Line-spacing"),
+            ("combined_view", 1, "Combined view"), ("separate_entries", "false", "Line spacing"),
             ("enabled_patterns", "error", "list"), ("enabled_patterns", [{}], "identifiers"),
             ("enabled_patterns", ["missing"], "Unknown patterns"),
             ("enabled_patterns", ["error", "error"], "duplicate"),

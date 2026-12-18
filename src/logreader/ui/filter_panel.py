@@ -899,21 +899,21 @@ class FilterPanel(QGroupBox):
         options = QWidget(self)
         options.setObjectName("optionsPage")
         options_layout = QHBoxLayout(options)
-        options_layout.setContentsMargins(12, 4, 12, 8)
-        options_layout.setSpacing(12)
+        options_layout.setContentsMargins(18, 10, 12, 14)
+        options_layout.setSpacing(20)
         options_layout.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
 
         results = self._build_option_group(options, "Results", "resultsOptionsGroup")
         results_layout = QHBoxLayout()
         results_layout.setContentsMargins(0, 0, 0, 0)
-        results_layout.setSpacing(22)
+        results_layout.setSpacing(20)
         results.layout().addLayout(results_layout)
         options_layout.addWidget(results, 0, Qt.AlignmentFlag.AlignTop)
 
         scan = self._build_option_group(options, "Scan", "scanOptionsGroup")
         options_layout.addWidget(scan, 0, Qt.AlignmentFlag.AlignTop)
 
-        field_width = max(156, self.fontMetrics().horizontalAdvance("2 147 483 647") + 48)
+        field_width = max(160, self.fontMetrics().horizontalAdvance("2 147 483 647") + 48)
         self._context_spin = ContextSpinBox()
         self._context_spin.setToolTip("Lines before and after each match.")
         context = self._build_spin_control(
@@ -923,22 +923,29 @@ class FilterPanel(QGroupBox):
         scan.layout().addWidget(self._build_spin_control(
             scan, self._limit_spin, "limit", "Max lines scanned", field_width,
         ))
-        results_layout.addWidget(self._build_display_controls(results), 0, Qt.AlignmentFlag.AlignBottom)
+        results_layout.addWidget(self._build_display_controls(results), 0, Qt.AlignmentFlag.AlignVCenter)
         results_layout.addWidget(context)
         return options
 
     @staticmethod
-    def _build_option_group(parent: QWidget, title: str, object_name: str) -> BorderTitleGroupBox:
-        group = BorderTitleGroupBox(parent)
+    def _build_option_group(parent: QWidget, title: str, object_name: str) -> QGroupBox:
+        group = QGroupBox(parent)
         group.setObjectName(object_name)
         group.setAccessibleName(title)
+        group.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         layout = QVBoxLayout(group)
-        layout.setContentsMargins(12, 0, 12, 6)
-        layout.setSpacing(0)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(7)
+        header = QHBoxLayout()
+        header.setSpacing(9)
         heading = QLabel(title)
         heading.setObjectName("filterSectionTitle")
-        layout.addWidget(heading, 0, Qt.AlignmentFlag.AlignLeft)
-        group.set_border_widgets(heading)
+        header.addWidget(heading)
+        divider = QFrame()
+        divider.setFixedHeight(1)
+        divider.setStyleSheet(f"background: {THEME_COLORS['ui_field_border']};")
+        header.addWidget(divider, 1)
+        layout.addLayout(header)
         return group
 
     @staticmethod
@@ -949,14 +956,13 @@ class FilterPanel(QGroupBox):
         controls.setObjectName(f"{name}ControlsGroup")
         layout = QVBoxLayout(controls)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(2)
+        layout.setSpacing(5)
         spin.setObjectName(f"{name}Spin")
         spin.setAccessibleName(title)
         spin.setFixedWidth(width)
         label = QLabel(title)
         label.setObjectName(f"{name}Label")
         label.setBuddy(spin)
-        label.setAlignment(Qt.AlignmentFlag.AlignRight)
         layout.addWidget(label)
         layout.addWidget(spin)
         return controls
@@ -964,9 +970,10 @@ class FilterPanel(QGroupBox):
     def _build_display_controls(self, parent: QWidget) -> QWidget:
         display_controls = QWidget(parent)
         display_controls.setObjectName("displayControlsGroup")
+        display_controls.setMinimumWidth(132)
         display_layout = QVBoxLayout(display_controls)
         display_layout.setContentsMargins(0, 0, 0, 0)
-        display_layout.setSpacing(4)
+        display_layout.setSpacing(8)
 
         self._combined_view = VisibleCheckBox("Combined view")
         self._combined_view.setObjectName("combinedViewCheck")
@@ -977,7 +984,7 @@ class FilterPanel(QGroupBox):
         )
         display_layout.addWidget(self._combined_view)
 
-        self._separate_entries = VisibleCheckBox("Line-spacing")
+        self._separate_entries = VisibleCheckBox("Line spacing")
         self._separate_entries.setObjectName("separateEntriesCheck")
         self._separate_entries.setProperty("islandIndicator", True)
         self._separate_entries.setChecked(True)
