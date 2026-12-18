@@ -162,6 +162,7 @@ class LoadingTests(unittest.TestCase):
         self.assertTrue(self.window._analyze_button.isEnabled())
         self.assertIn("Failed", self.window._tabs.tabText(1))
         self.assertEqual(second.results_view.editor.placeholderText(), "")
+        self.assertIsNone(second.results_view._ready_message)
         self.assertIn(second.session.load_error, second.status_message)
         failed_status = self.window.statusBar().currentMessage()
         workers[0].run()
@@ -175,6 +176,9 @@ class LoadingTests(unittest.TestCase):
         self.assertEqual(second.session.lines, ("ERROR: retry",))
         self.assertIsNone(second.session.load_error)
         self.assertTrue(self.window._analyze_button.isEnabled())
+        hint = second.results_view._ready_message
+        self.assertEqual(hint.text(), "Ready to analyze")
+        self.assertTrue(hint.isVisibleTo(second.results_view))
 
     def test_close_or_shutdown_pending_load_releases_resources_and_ignores_late_result(self):
         for shutdown in (False, True):

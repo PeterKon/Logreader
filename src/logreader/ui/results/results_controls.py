@@ -355,6 +355,10 @@ class ResultsControls(QWidget):
         self.source_view.set_source(lines, total_line_count, snapshot_id=snapshot_id)
         if self._snapshot_id != snapshot_id:
             self._reset_results(snapshot_id)
+            self._ready_message = QLabel("Ready to analyze", self.surface)
+            self._ready_message.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            self._ready_message.setStyleSheet(f"color: {THEME_COLORS['muted']};")
+            self.surface.layout().addWidget(self._ready_message, 0, 0, -1, -1, Qt.AlignmentFlag.AlignCenter)
         if self._source_active:
             self.source_view.ensure_view()
         self.bookmarks.refresh()

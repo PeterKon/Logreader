@@ -184,6 +184,7 @@ class ResultsView(ResultsControls):
         editor.request_wrapping(self._line_wrapping)
         editor.setFont(font)
         self.surface = ScrollSurface(editor, self)
+        self._ready_message = None
         self.global_scroll = self.surface.global_scroll
         self._install_view_event_filters(self.surface)
         self._view_stack.insertWidget(0, self.surface)
@@ -230,6 +231,8 @@ class ResultsView(ResultsControls):
         self._update_search_buttons()
 
     def begin_analysis(self):
+        if self._ready_message is not None:
+            self._ready_message.hide()
         # Retain the old document until replacement, without clearing or rebuilding it.
         self._results_stale = True
         if isinstance(self._results_query, PatternSearch):
