@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QDialog,
     QStyle,
+    QStyleOptionButton,
     QStyleOptionSpinBox,
     QTabBar,
 )
@@ -115,8 +116,14 @@ class ControlFocusTests(unittest.TestCase):
             ))
             return
         if button.property("patternTabToggle"):
-            fill = "ui_button_hover" if hovered else "ui_island"
-            self.assertEqual(image.pixelColor(3, image.height() // 2), QColor(THEME_COLORS[fill]))
+            option = QStyleOptionButton()
+            button.initStyleOption(option)
+            box = button.style().subElementRect(QStyle.SubElement.SE_CheckBoxIndicator, option, button)
+            sample = QPoint(box.center().x(), box.top() + 3) * image.devicePixelRatio()
+            expected = THEME_COLORS["ui_button_hover_on_selected" if hovered else "ui_field"]
+            self.assertEqual(image.pixelColor(sample), QColor(expected))
+            border = QPoint(box.left(), box.center().y()) * image.devicePixelRatio()
+            self.assertEqual(image.pixelColor(border), QColor(THEME_COLORS["ui_accent" if hovered else "ui_border_strong"]))
             return
         normal_border = "ui_border" if button.objectName() == "openButton" else "ui_border_strong"
         expected = QColor(THEME_COLORS["ui_accent" if hovered else normal_border])
@@ -139,6 +146,9 @@ class ControlFocusTests(unittest.TestCase):
                         "customPatternAddButton", "regexPatternAddButton",
                     ) else 1 if name in advanced_names else 0)
                     self.app.processEvents()
+                    if button.property("patternTabToggle"):
+                        self.move_pointer(self.window, QPoint(1, self.window.height() - 1))
+                        self.assert_button_state(button, False)
                     self.move_pointer(button)
                     self.assert_button_state(button, True)
                     QTest.mouseClick(button, Qt.MouseButton.LeftButton)

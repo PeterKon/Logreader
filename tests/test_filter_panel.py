@@ -934,34 +934,32 @@ class FilterPanelTests(unittest.TestCase):
     def test_tab_pattern_toggles_are_scoped_and_follow_selection(self):
         self.panel._custom_pattern.setText("keep")
         self.panel.add_custom_pattern()
-        for name, keys in (
-            ("toggleCommonButton", PAIRED_PATTERN_KEYS + TEXT_PATTERN_KEYS),
-            ("toggleAdvancedButton", ADVANCED_PATTERN_KEYS),
-        ):
-            with self.subTest(category=name):
-                button = self.panel.findChild(QPushButton, name)
-                self.assertIsNotNone(button)
+        for index, keys in enumerate((PAIRED_PATTERN_KEYS + TEXT_PATTERN_KEYS, ADVANCED_PATTERN_KEYS)):
+            with self.subTest(tab=index):
+                self.panel._tabs.setCurrentIndex(index)
+                button = self.panel._tabs.tabButton(index, QTabBar.ButtonPosition.LeftSide)
                 outside = {
                     key: checkbox.isChecked()
                     for key, checkbox in self.panel._pattern_checkboxes.items()
                     if key not in keys
                 }
-                self.assertEqual(button.text(), "Select all")
+                expected = Qt.CheckState.PartiallyChecked if index == 0 else Qt.CheckState.Unchecked
+                self.assertEqual(button.checkState(), expected)
                 button.click()
                 self.assertTrue(all(self.panel._pattern_checkboxes[key].isChecked() for key in keys))
-                self.assertEqual(button.text(), "Clear all")
+                self.assertEqual(button.checkState(), Qt.CheckState.Checked)
                 self.assertEqual(
                     {key: self.panel._pattern_checkboxes[key].isChecked() for key in outside},
                     outside,
                 )
                 self.panel._pattern_checkboxes[keys[0]].setChecked(False)
-                self.assertEqual(button.text(), "Select all")
-                button.click()
+                self.assertEqual(button.checkState(), Qt.CheckState.PartiallyChecked)
+                QTest.keyClick(button, Qt.Key.Key_Space)
                 self.assertTrue(all(self.panel._pattern_checkboxes[key].isChecked() for key in keys))
-                self.assertEqual(button.text(), "Clear all")
+                self.assertEqual(button.checkState(), Qt.CheckState.Checked)
                 button.click()
                 self.assertFalse(any(self.panel._pattern_checkboxes[key].isChecked() for key in keys))
-                self.assertEqual(button.text(), "Select all")
+                self.assertEqual(button.checkState(), Qt.CheckState.Unchecked)
                 self.assertEqual(
                     {key: self.panel._pattern_checkboxes[key].isChecked() for key in outside},
                     outside,
@@ -981,14 +979,14 @@ class FilterPanelTests(unittest.TestCase):
         self.assertTrue(all(self.panel._pattern_checkboxes[key].isChecked() for key in PAIRED_PATTERN_KEYS))
         self.assertEqual(group.width(), width)
 
-    def test_pattern_tab_widths_stay_fixed_for_every_selection_count(self):
+    def test_pattern_tabs_stay_in_place_when_switching_and_changing_selection(self):
         self.panel.setStyleSheet(INTERFACE_STYLE_SHEET)
         self.panel.resize(975, 500)
         self.panel.show()
         self.app.processEvents()
         tabs = self.panel._tabs
-        widths = [tabs.tabRect(index).width() for index in (0, 1)]
-        toggle_width = self.panel._tab_pattern_toggles[0].width()
+        rects = [tabs.tabRect(i) for i in range(tabs.count())]
+        counts = [label.geometry() for label in self.panel._tab_counts]
         for index, keys in enumerate((PAIRED_PATTERN_KEYS + TEXT_PATTERN_KEYS, ADVANCED_PATTERN_KEYS)):
             tabs.setCurrentIndex(index)
             for key in keys:
@@ -998,8 +996,8 @@ class FilterPanelTests(unittest.TestCase):
                     if selected:
                         self.panel._pattern_checkboxes[keys[selected - 1]].setChecked(True)
                     self.app.processEvents()
-                    self.assertEqual([tabs.tabRect(i).width() for i in (0, 1)], widths)
-                    self.assertEqual(self.panel._tab_pattern_toggles[index].width(), toggle_width)
+                    self.assertEqual([tabs.tabRect(i) for i in range(tabs.count())], rects)
+                    self.assertEqual([label.geometry() for label in self.panel._tab_counts], counts)
                     count = self.panel._tab_counts[index]
                     self.assertEqual(count.text(), f"({selected}/{len(keys)})")
                     self.assertGreaterEqual(count.width(), count.sizeHint().width())
@@ -1076,12 +1074,9 @@ class FilterPanelTests(unittest.TestCase):
             self.assertEqual(self.panel.build_config(), before)
             self.assertEqual(self.panel._custom_pattern.text(), "unfinished text")
             self.assertEqual(self.panel._regex_pattern.text(), "unfinished [")
-            self.assertEqual(
-                self.panel.findChild(QPushButton, "toggleCommonButton").isVisible(), index == 0,
-            )
-            self.assertEqual(
-                self.panel.findChild(QPushButton, "toggleAdvancedButton").isVisible(), index == 1,
-            )
+            for tab_index in (0, 1):
+                toggle = tabs.tabButton(tab_index, QTabBar.ButtonPosition.LeftSide)
+                self.assertEqual(toggle.isVisible(), index == tab_index)
             self.assertEqual(self.panel._custom_pattern.isVisible(), index == 2)
             self.assertEqual(self.panel._pattern_checkboxes["error_colon"].isVisible(), index == 0)
             self.assertEqual(self.panel._pattern_checkboxes["http_5xx"].isVisible(), index == 1)

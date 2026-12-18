@@ -516,6 +516,22 @@ class VisibleCheckBox(QCheckBox):
 
 
 class PatternGroupCheckBox(VisibleCheckBox):
+    def __init__(self, title: str, pattern_keys: tuple[str, ...]) -> None:
+        super().__init__(title)
+        self.pattern_keys = pattern_keys
+        self.setTristate(True)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+
+    def update_selection(self, patterns: dict[str, QCheckBox]) -> int:
+        selected = sum(patterns[key].isChecked() for key in self.pattern_keys)
+        if not selected:
+            self.setCheckState(Qt.CheckState.Unchecked)
+        elif selected == len(self.pattern_keys):
+            self.setCheckState(Qt.CheckState.Checked)
+        else:
+            self.setCheckState(Qt.CheckState.PartiallyChecked)
+        return selected
+
     def nextCheckState(self) -> None:  # noqa: N802
         # Only the individual patterns can produce a partial selection.
         full = self.checkState() == Qt.CheckState.Checked
@@ -524,10 +540,12 @@ class PatternGroupCheckBox(VisibleCheckBox):
     def _paint_mark(self, painter, indicator) -> None:
         painter.translate(indicator.topLeft())
         painter.scale(indicator.width() / 16, indicator.height() / 16)
-        active = self.underMouse() or self.hasFocus()
+        active = self.underMouse() or (self.hasFocus() and self.property("patternGroupToggle"))
+        partial = self.checkState() == Qt.CheckState.PartiallyChecked
+        if partial:
+            painter.setOpacity(0.8)
         paint_checkmark(
-            painter, QRectF(0, 0, 16, 16), enabled=self.isEnabled(),
-            partial=self.checkState() == Qt.CheckState.PartiallyChecked,
+            painter, QRectF(0, 0, 16, 16), enabled=self.isEnabled(), partial=partial,
             color=THEME_COLORS["ui_accent" if active else "ui_muted"],
         )
 
@@ -823,7 +841,8 @@ class FilterPanel(QGroupBox):
         self.setObjectName("filterGroup")
         self.setAccessibleName("Filters")
         self._pattern_checkboxes: dict[str, QCheckBox] = {}
-        self._group_toggles: list[tuple[PatternGroupCheckBox, tuple[str, ...]]] = []
+        self._group_toggles: list[PatternGroupCheckBox] = []
+        self._tab_pattern_toggles: list[PatternGroupCheckBox] = []
         self._build_interface()
         for checkbox in self._pattern_checkboxes.values():
             checkbox.toggled.connect(self._update_summary)
@@ -966,28 +985,7 @@ class FilterPanel(QGroupBox):
         header_layout.setContentsMargins(0, 0, 0, 0)
         header_layout.setSpacing(12)
         self._tabs = self._build_filter_tabs(filter_header)
-        tab_controls = QHBoxLayout()
-        tab_controls.setSpacing(9)
-        header_layout.addLayout(tab_controls)
-        tab_controls.addWidget(self._tabs)
-        toggle_layout = QHBoxLayout()
-        toggle_layout.setContentsMargins(0, 0, 0, 2)
-        tab_controls.addLayout(toggle_layout)
-        self._tab_pattern_toggles = []
-        for index, (keys, name, scope) in enumerate((
-            (PAIRED_PATTERN_KEYS + TEXT_PATTERN_KEYS, "toggleCommonButton", "common"),
-            (ADVANCED_PATTERN_KEYS, "toggleAdvancedButton", "advanced"),
-        )):
-            button = QPushButton("Select all")
-            configure_action_button(button)
-            button.setObjectName(name)
-            button.clicked.connect(lambda _checked=False, keys=keys: self.toggle_patterns(keys))
-            button.setProperty("patternTabToggle", True)
-            button.setToolTip(f"Select or clear all {scope} patterns.")
-            button.setFixedWidth(max(72, button.fontMetrics().horizontalAdvance("Select all") + 16))
-            toggle_layout.addWidget(button, 0, Qt.AlignmentFlag.AlignVCenter)
-            button.setVisible(index == self._tabs.currentIndex())
-            self._tab_pattern_toggles.append(button)
+        header_layout.addWidget(self._tabs)
         header_layout.addStretch(1)
         self._exclusions_label = QLabel()
         self._exclusions_label.setObjectName("filterExclusions")
@@ -1002,16 +1000,28 @@ class FilterPanel(QGroupBox):
         tabs.setDrawBase(False)
         tabs.setExpanding(False)
         self._tab_counts: list[QLabel] = []
-        for title, total in (
-            ("Common patterns", len(PAIRED_PATTERN_KEYS + TEXT_PATTERN_KEYS)),
-            ("Advanced patterns", len(ADVANCED_PATTERN_KEYS)),
-            ("Text and Regex", None),
+        for title, keys, name in (
+            ("Common patterns", PAIRED_PATTERN_KEYS + TEXT_PATTERN_KEYS, "toggleCommonButton"),
+            ("Advanced patterns", ADVANCED_PATTERN_KEYS, "toggleAdvancedButton"),
+            ("Text and Regex", (), ""),
         ):
             index = tabs.addTab(title)
             count = QLabel(tabs)
             count.setObjectName("filterTabCount")
             count.setContentsMargins(0, 0, 8, 0)
-            if total is not None:
+            if keys:
+                toggle = PatternGroupCheckBox("", keys)
+                toggle.setObjectName(name)
+                toggle.setProperty("patternTabToggle", True)
+                toggle.setAccessibleName(f"All {title.lower()}")
+                toggle.setToolTip(f"Select or clear all {title.lower()}.")
+                toggle.clicked.connect(lambda _checked=False, keys=keys: self.toggle_patterns(keys))
+                # Keep both slots installed so changing tabs never moves the labels.
+                toggle.setFixedSize(26, 16)
+                tabs.setTabButton(index, QTabBar.ButtonPosition.LeftSide, toggle)
+                toggle.setVisible(index == tabs.currentIndex())
+                self._tab_pattern_toggles.append(toggle)
+                total = len(keys)
                 width = 0
                 for selected in range(total + 1):
                     count.setText(f"({selected}/{total})")
@@ -1150,18 +1160,12 @@ class FilterPanel(QGroupBox):
             layout.activate()
 
     def _update_summary(self) -> None:
-        for index, keys in enumerate((PAIRED_PATTERN_KEYS + TEXT_PATTERN_KEYS, ADVANCED_PATTERN_KEYS)):
-            selected = sum(self._pattern_checkboxes[key].isChecked() for key in keys)
-            self._set_tab_count(index, f"({selected}/{len(keys)})", f"{selected} of {len(keys)} selected")
-            self._tab_pattern_toggles[index].setText("Clear all" if selected == len(keys) else "Select all")
-        for heading, keys in self._group_toggles:
-            selected = sum(self._pattern_checkboxes[key].isChecked() for key in keys)
-            if selected == 0:
-                heading.setCheckState(Qt.CheckState.Unchecked)
-            elif selected == len(keys):
-                heading.setCheckState(Qt.CheckState.Checked)
-            else:
-                heading.setCheckState(Qt.CheckState.PartiallyChecked)
+        for index, toggle in enumerate(self._tab_pattern_toggles):
+            selected = toggle.update_selection(self._pattern_checkboxes)
+            total = len(toggle.pattern_keys)
+            self._set_tab_count(index, f"({selected}/{total})", f"{selected} of {total} selected")
+        for heading in self._group_toggles:
+            heading.update_selection(self._pattern_checkboxes)
         custom_count = self._custom_pattern_list.count()
         regex_count = self._regex_pattern_list.count()
         search_count = custom_count + regex_count
@@ -1344,13 +1348,11 @@ class FilterPanel(QGroupBox):
         outer_layout.setContentsMargins(12, 2, 12, 13)
         outer_layout.setSpacing(9)
         outer_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
-        heading = PatternGroupCheckBox(title)
+        heading = PatternGroupCheckBox(title, pattern_keys)
         heading.setObjectName(toggle_object_name)
         heading.setProperty("patternGroupToggle", True)
-        heading.setTristate(True)
-        heading.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         heading.clicked.connect(lambda: self.toggle_patterns(pattern_keys))
-        self._group_toggles.append((heading, pattern_keys))
+        self._group_toggles.append(heading)
         group.set_border_widgets(heading)
         outer_layout.addWidget(heading, 0, Qt.AlignmentFlag.AlignLeft)
         layout = QGridLayout()

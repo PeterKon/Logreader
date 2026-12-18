@@ -126,8 +126,9 @@ QTabBar#filterTabs::tab {{
     border-bottom: 2px solid transparent;
     padding: 8px 12px;
 }}
-QTabBar#filterTabs::tab:first {{
-    padding-left: 24px;
+QTabBar#filterTabs::tab:first,
+QTabBar#filterTabs::tab:middle {{
+    padding-left: 2px;
 }}
 QTabBar#filterTabs::tab:selected {{
     background-color: {THEME_COLORS['ui_island']};
@@ -144,26 +145,6 @@ QTabBar#filterTabs[optionsActive="true"]::tab:selected {{
 }}
 QTabBar#filterTabs[optionsActive="true"]::tab:selected:hover {{
     background-color: {THEME_COLORS['ui_button_hover']};
-}}
-QPushButton[patternTabToggle="true"] {{
-    background-color: {THEME_COLORS['ui_island']};
-    color: {THEME_COLORS['ui_text']};
-    border: 1px solid {THEME_COLORS['ui_border_strong']};
-    border-radius: 4px;
-    font-weight: 600;
-    min-height: 18px;
-    padding: 3px 0;
-}}
-QPushButton[patternTabToggle="true"]:hover {{
-    background-color: {THEME_COLORS['ui_button_hover']};
-    border-color: {THEME_COLORS['ui_border_strong']};
-    color: {THEME_COLORS['ui_menu_text']};
-}}
-QPushButton[patternTabToggle="true"]:focus {{
-    border-color: {THEME_COLORS['ui_accent']};
-}}
-QPushButton[patternTabToggle="true"]:pressed {{
-    background-color: {THEME_COLORS['ui_button_pressed']};
 }}
 QPushButton#optionsTab {{
     background-color: {THEME_COLORS['ui_button']};
@@ -512,6 +493,22 @@ QCheckBox::indicator:disabled {{
 QCheckBox:hover,
 QCheckBox:focus {{
     color: #ffffff;
+}}
+QCheckBox[patternTabToggle="true"] {{
+    padding-left: 10px;
+}}
+QCheckBox[patternTabToggle="true"]::indicator {{
+    width: 13px;
+    height: 13px;
+    background-color: {THEME_COLORS['ui_field']};
+    border-color: {THEME_COLORS['ui_border_strong']};
+}}
+QCheckBox[patternTabToggle="true"]::indicator:focus:!hover {{
+    border-style: dashed;
+}}
+QCheckBox[patternTabToggle="true"]::indicator:hover {{
+    background-color: {THEME_COLORS['ui_button_hover_on_selected']};
+    border-color: {THEME_COLORS['ui_accent']};
 }}
 QCheckBox[patternGroupToggle="true"] {{
     color: {THEME_COLORS['ui_pattern_heading']};
