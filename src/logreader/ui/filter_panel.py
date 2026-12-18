@@ -88,6 +88,7 @@ from .theme import (
 )
 from .title_bar import TITLE_MENU_STYLE_SHEET, TitleMenu
 from .widgets.input_menus import InputContextMenu, ScrollbarContextMenu
+from .widgets.menu_style import add_menu_heading
 from .widgets.row_menu_button import RowMenuButton
 
 MATCH_CASE_ROLE = Qt.ItemDataRole.UserRole + 1
@@ -181,20 +182,7 @@ class SearchPatternMenu(TitleMenu):
         )
         self.setToolTipsVisible(True)
         self.hovered.connect(lambda _action: self.update())
-        heading = QLabel("Matching", self)
-        heading.setContentsMargins(8, 5, 8, 1)
-        heading.setStyleSheet(f"background: transparent; color: {THEME_COLORS['ui_muted']};")
-        heading_font = heading.font()
-        if heading_font.pointSizeF() > 0:
-            heading_font.setPointSizeF(heading_font.pointSizeF() * 11 / 12)
-        else:
-            heading_font.setPixelSize(round(heading_font.pixelSize() * 11 / 12))
-        heading.setFont(heading_font)
-        section = QWidgetAction(self)
-        section.setText("Matching")
-        section.setEnabled(False)
-        section.setDefaultWidget(heading)
-        self.addAction(section)
+        add_menu_heading(self, "Matching")
 
     def event(self, event) -> bool:
         if event.type() in (QEvent.Type.MouseMove, QEvent.Type.MouseButtonPress,

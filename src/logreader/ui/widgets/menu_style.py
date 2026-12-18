@@ -1,6 +1,13 @@
 from PySide6.QtCore import QEvent, QObject, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen
-from PySide6.QtWidgets import QApplication, QMenu, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QHBoxLayout,
+    QLabel,
+    QMenu,
+    QWidget,
+    QWidgetAction,
+)
 
 from ..theme import THEME_COLORS, paint_checkmark
 from ..title_bar import TITLE_MENU_STYLE_SHEET, TitleMenu
@@ -13,6 +20,27 @@ CONTEXT_MENU_STYLE_SHEET = TITLE_MENU_STYLE_SHEET + """
 
 _TEXT_ACTIONS = {"edit-undo", "edit-redo", "edit-cut", "edit-copy", "edit-paste",
                  "edit-delete", "select-all"}
+
+
+def add_menu_heading(menu: QMenu, text: str) -> QWidgetAction:
+    row = QWidget()
+    layout = QHBoxLayout(row)
+    layout.setContentsMargins(9, 5, 6, 5)
+    layout.setSpacing(8)
+    label = QLabel(text)
+    label.setStyleSheet(f"color: {THEME_COLORS['ui_menu_text']}; font-weight: 600;")
+    layout.addWidget(label)
+    line = QWidget()
+    line.setFixedHeight(1)
+    line.setStyleSheet(f"background: {THEME_COLORS['ui_border_strong']};")
+    layout.addWidget(line, 1)
+
+    heading = QWidgetAction(menu)
+    heading.setText(text)
+    heading.setDefaultWidget(row)
+    heading.setEnabled(False)
+    menu.addAction(heading)
+    return heading
 
 
 def _tint_text_action_icons(menu: QMenu) -> None:
