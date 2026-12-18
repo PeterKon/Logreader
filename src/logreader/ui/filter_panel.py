@@ -1027,8 +1027,6 @@ class FilterPanel(QGroupBox):
             count = QLabel(tabs)
             count.setObjectName("filterTabCount")
             count.setContentsMargins(0, 0, 8, 0)
-            count.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-            trailing = count
             if keys:
                 toggle = PatternGroupCheckBox("", keys)
                 toggle.setObjectName(name)
@@ -1036,11 +1034,10 @@ class FilterPanel(QGroupBox):
                 toggle.setAccessibleName(f"All {title.lower()}")
                 toggle.setToolTip(f"Select or clear all {title.lower()}.")
                 toggle.clicked.connect(lambda _checked=False, keys=keys: self.toggle_patterns(keys))
-                toggle.setFixedSize(16, 16)
-                # Reserve the active tab's checkbox space on inactive tabs too.
-                policy = toggle.sizePolicy()
-                policy.setRetainSizeWhenHidden(True)
-                toggle.setSizePolicy(policy)
+                # Keep both slots installed so changing tabs never moves the labels.
+                toggle.setFixedSize(26, 16)
+                tabs.setTabButton(index, QTabBar.ButtonPosition.LeftSide, toggle)
+                toggle.setVisible(index == tabs.currentIndex())
                 self._tab_pattern_toggles.append(toggle)
                 total = len(keys)
                 width = 0
@@ -1049,15 +1046,8 @@ class FilterPanel(QGroupBox):
                     width = max(width, count.sizeHint().width())
                 count.setFixedWidth(width)
                 count.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-                trailing = QWidget(tabs)
-                layout = QHBoxLayout(trailing)
-                layout.setContentsMargins(0, 0, 0, 0)
-                layout.setSpacing(6)
-                layout.addWidget(toggle)
-                layout.addWidget(count)
-                toggle.setVisible(index == tabs.currentIndex())
-                trailing.adjustSize()
-            tabs.setTabButton(index, QTabBar.ButtonPosition.RightSide, trailing)
+            count.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            tabs.setTabButton(index, QTabBar.ButtonPosition.RightSide, count)
             self._tab_counts.append(count)
         return tabs
 

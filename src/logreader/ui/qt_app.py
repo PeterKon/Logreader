@@ -133,7 +133,7 @@ QTabBar#filterTabs::tab {{
 }}
 QTabBar#filterTabs::tab:first,
 QTabBar#filterTabs::tab:middle {{
-    padding-right: 2px;
+    padding-left: 2px;
 }}
 QTabBar#filterTabs::tab:selected {{
     background-color: {THEME_COLORS['ui_island']};
@@ -504,6 +504,9 @@ QCheckBox:hover,
 QCheckBox:focus {{
     color: #ffffff;
 }}
+QCheckBox[patternTabToggle="true"] {{
+    padding-left: 10px;
+}}
 QCheckBox[patternTabToggle="true"]::indicator {{
     width: 13px;
     height: 13px;
@@ -535,6 +538,13 @@ QCheckBox[patternGroupToggle="true"]:focus {{
 QCheckBox[patternGroupToggle="true"]::indicator:hover,
 QCheckBox[patternGroupToggle="true"]::indicator:focus {{
     border-color: {THEME_COLORS['ui_accent']};
+}}
+QCheckBox[patternTabToggle="true"]::indicator:!checked:!hover:!focus,
+QCheckBox[patternGroupToggle="true"]::indicator:!checked:!hover:!focus {{
+    border-color: #80{THEME_COLORS['ui_border_strong'][1:]};
+}}
+QCheckBox[patternTabToggle="true"]::indicator:!checked:!hover:!focus {{
+    background-color: transparent;
 }}
 QCheckBox:disabled {{
     color: {THEME_COLORS['ui_disabled_text']};

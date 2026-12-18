@@ -11,7 +11,6 @@ from PySide6.QtGui import QColor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
     QAbstractButton,
-    QApplication,
     QDialog,
     QStyle,
     QStyleOptionButton,
@@ -21,13 +20,13 @@ from PySide6.QtWidgets import (
 
 from logreader.ui.qt_app import LogreaderWindow
 from logreader.ui.theme import THEME_COLORS
-from qt_helpers import wait_for_load
+from qt_helpers import qt_application, wait_for_load
 
 
 class ControlFocusTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication([])
+        cls.app = qt_application()
 
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -120,9 +119,13 @@ class ControlFocusTests(unittest.TestCase):
             button.initStyleOption(option)
             box = button.style().subElementRect(QStyle.SubElement.SE_CheckBoxIndicator, option, button)
             sample = QPoint(box.center().x(), box.top() + 3) * image.devicePixelRatio()
+            border = QPoint(box.left(), box.center().y()) * image.devicePixelRatio()
+            if not hovered and not focused and button.checkState() != Qt.CheckState.Checked:
+                self.assertEqual(image.pixelColor(sample).alpha(), 0)
+                self.assertEqual(image.pixelColor(border).alpha(), 128)
+                return
             expected = THEME_COLORS["ui_button_hover_on_selected" if hovered else "ui_field"]
             self.assertEqual(image.pixelColor(sample), QColor(expected))
-            border = QPoint(box.left(), box.center().y()) * image.devicePixelRatio()
             self.assertEqual(image.pixelColor(border), QColor(THEME_COLORS["ui_accent" if hovered else "ui_border_strong"]))
             return
         normal_border = "ui_border" if button.objectName() == "openButton" else "ui_border_strong"
