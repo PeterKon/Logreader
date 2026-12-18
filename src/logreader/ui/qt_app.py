@@ -835,7 +835,7 @@ class LogreaderWindow(TitleBarWindow):
         settings.setStyleSheet("QMenu::icon { left: 6px; }")
         self._default_actions = []
         self._add_default_menu(
-            settings, "Default Profile", menu_icon(PROFILE_PATH), path=default_profile_path,
+            settings, "Default profile", menu_icon(PROFILE_PATH), path=default_profile_path,
             capture=lambda page: page.filter_panel.capture_snapshot(), save=save_default_profile,
             overwrite_question="Use this tab's settings as the default for new files?",
             restore_question="Replace your custom default with the factory settings for new files?",
@@ -854,7 +854,7 @@ class LogreaderWindow(TitleBarWindow):
         settings.addMenu(submenu)
         overwrite = submenu.addAction(menu_icon(SAVE_PATH), "Overwrite with current settings")
         overwrite.triggered.connect(lambda: self._overwrite_defaults(title, overwrite_question, capture, save))
-        restore = submenu.addAction(self._view_icons["reset"], "Restore factory default settings")
+        restore = submenu.addAction(self._view_icons["reset"], "Restore factory defaults")
         restore.triggered.connect(lambda: self._restore_factory_defaults(path, restore_question))
         self._default_actions.append((overwrite, restore, path))
         submenu.aboutToShow.connect(self._update_default_actions)
@@ -884,7 +884,7 @@ class LogreaderWindow(TitleBarWindow):
         self.statusBar().showMessage(f"{title.capitalize()} saved for new files")
 
     def _restore_factory_defaults(self, path, question) -> None:
-        if not confirm_action(self, "Restore factory default settings", question):
+        if not confirm_action(self, "Restore factory defaults", question):
             return
         try:
             path().unlink(missing_ok=True)

@@ -374,7 +374,7 @@ class ProfileMenuController(QObject):
         self._saved_menu.setTitle("Saved profiles" if self._folder_available else "Saved profiles unavailable")
         self._profile_actions = [self._add_profile_action(self._saved_menu, profile) for profile in self._profiles]
         if self._folder_available and not self._profile_actions:
-            self._saved_menu.addAction("(empty)").setEnabled(False)
+            self._saved_menu.addAction("No saved profiles").setEnabled(False)
         self.menu.addMenu(self._saved_menu)
         self.menu.addMenu(self._presets_menu)
         self.menu.addSeparator()

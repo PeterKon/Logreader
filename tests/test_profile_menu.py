@@ -93,12 +93,12 @@ class ProfileMenuTests(unittest.TestCase):
         default = next(action for action in settings.actions() if action.text() == title)
         overwrite, restore = default.menu().actions()
         self.assertEqual([overwrite.text(), restore.text()],
-                         ["Overwrite with current settings", "Restore factory default settings"])
+                         ["Overwrite with current settings", "Restore factory defaults"])
         return overwrite, restore
 
     def test_default_profile_applies_a_copy_to_new_files_and_restores_factory_settings(self):
         button = QDialogButtonBox.StandardButton
-        overwrite, restore = self.default_actions("Default Profile")
+        overwrite, restore = self.default_actions("Default profile")
         self.assertFalse(overwrite.isEnabled())
         self.assertFalse(restore.isEnabled())
 
@@ -147,7 +147,7 @@ class ProfileMenuTests(unittest.TestCase):
 
     @patch("logreader.ui.qt_app.confirm_action", return_value=True)
     def test_invalid_default_can_be_restored_and_invalid_filters_cannot_overwrite_it(self, _confirm):
-        overwrite, restore = self.default_actions("Default Profile")
+        overwrite, restore = self.default_actions("Default profile")
         path = default_profile_path()
         path.write_text("broken", encoding="utf-8")
         with patch("logreader.ui.qt_app.show_warning") as warning:
@@ -219,7 +219,7 @@ class ProfileMenuTests(unittest.TestCase):
     def test_damaged_appearance_uses_factory_appearance_and_preserves_default_profile(self):
         page = self.open_log("first.log")
         page.filter_panel._limit_spin.setValue(1)
-        self.answer(self.default_actions("Default Profile")[0], QDialogButtonBox.StandardButton.Yes)
+        self.answer(self.default_actions("Default profile")[0], QDialogButtonBox.StandardButton.Yes)
         saved_profile = default_profile_path().read_bytes()
         path = default_appearance_path()
         path.write_text('{"version":1,"font_size_points":-3,"line_wrapping":true}', encoding="utf-8")
@@ -306,7 +306,7 @@ class ProfileMenuTests(unittest.TestCase):
         self.assertTrue(presets.isEnabled())
         submenu = self.show_menu("Saved profiles")
         empty, = submenu.actions()
-        self.assertEqual(empty.text(), "(empty)")
+        self.assertEqual(empty.text(), "No saved profiles")
         self.assertFalse(empty.isEnabled())
         QTest.mouseMove(submenu.windowHandle(), submenu.actionGeometry(empty).center())
         self.assertFalse(self.controller._row_options.button.isVisible())
