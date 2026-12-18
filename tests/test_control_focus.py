@@ -10,9 +10,9 @@ from PySide6.QtCore import QPoint, Qt, QThreadPool, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QApplication,
     QDialog,
-    QPushButton,
     QStyle,
     QStyleOptionSpinBox,
     QTabBar,
@@ -108,14 +108,14 @@ class ControlFocusTests(unittest.TestCase):
         image = button.grab().toImage()
         if button.property("patternGroupToggle"):
             self.assertEqual(image.pixelColor(0, 0), QColor(Qt.GlobalColor.transparent))
-            text_color = QColor(THEME_COLORS["ui_accent" if hovered else "ui_text"])
+            text_color = QColor(THEME_COLORS["ui_accent" if hovered else "ui_pattern_heading"])
             self.assertTrue(any(
                 image.pixelColor(x, y) == text_color
                 for y in range(image.height()) for x in range(image.width())
             ))
             return
         if button.property("patternTabToggle"):
-            fill = "ui_button_hover" if hovered else "ui_button"
+            fill = "ui_button_hover" if hovered else "ui_island"
             self.assertEqual(image.pixelColor(3, image.height() // 2), QColor(THEME_COLORS[fill]))
             return
         normal_border = "ui_border" if button.objectName() == "openButton" else "ui_border_strong"
@@ -134,7 +134,7 @@ class ControlFocusTests(unittest.TestCase):
         with patch("logreader.ui.qt_app.QFileDialog.getOpenFileNames", return_value=([], "")):
             for name in names:
                 with self.subTest(button=name):
-                    button = self.window.findChild(QPushButton, name)
+                    button = self.window.findChild(QAbstractButton, name)
                     page.filter_panel._tabs.setCurrentIndex(2 if name in (
                         "customPatternAddButton", "regexPatternAddButton",
                     ) else 1 if name in advanced_names else 0)

@@ -32,7 +32,6 @@ try:
         ADVANCED_PATTERN_KEYS,
         APPLICATION_PATTERN_KEYS,
         DATABASE_PATTERN_KEYS,
-        DEFAULT_ENABLED_PATTERNS,
         NETWORK_PATTERN_KEYS,
         PAIRED_PATTERN_KEYS,
         SYSTEM_RUNTIME_PATTERN_KEYS,
@@ -907,74 +906,37 @@ class FilterPanelTests(unittest.TestCase):
                 self.assertFalse(replacement._hovered)
                 self.assertTrue(replacement.remove_button.isHidden())
 
-    def test_category_toggles_are_scoped(self):
-        paired_toggle = self.panel.findChild(QPushButton, "togglePairedButton")
-        text_toggle = self.panel.findChild(QPushButton, "toggleTextButton")
-        common_toggle = self.panel.findChild(QPushButton, "toggleCommonButton")
-        self.panel.findChild(QCheckBox, "pattern_http_4xx").setChecked(True)
-        self.panel._custom_pattern.setText("keep")
-        self.panel.add_custom_pattern()
+    def test_group_checkboxes_follow_selection_and_toggle_only_their_group(self):
+        for name, keys in (
+            ("togglePairedButton", PAIRED_PATTERN_KEYS),
+            ("toggleTextButton", TEXT_PATTERN_KEYS),
+            ("toggleNetworkButton", NETWORK_PATTERN_KEYS),
+            ("toggleApplicationButton", APPLICATION_PATTERN_KEYS),
+            ("toggleDatabaseButton", DATABASE_PATTERN_KEYS),
+            ("toggleSystemButton", SYSTEM_RUNTIME_PATTERN_KEYS),
+        ):
+            with self.subTest(group=name):
+                heading = self.panel.findChild(QCheckBox, name)
+                outside = "http_4xx" if keys[0] in PAIRED_PATTERN_KEYS else "error"
+                self.panel.restore_snapshot(FilterSnapshot(enabled_patterns=(outside, keys[0])))
+                self.assertEqual(heading.checkState(), Qt.CheckState.PartiallyChecked)
+                heading.click()
+                self.assertEqual(set(self.panel.build_config().enabled_patterns), {outside, *keys})
+                self.assertEqual(heading.checkState(), Qt.CheckState.Checked)
+                heading.click()
+                self.assertEqual(self.panel.build_config().enabled_patterns, (outside,))
+                self.assertEqual(heading.checkState(), Qt.CheckState.Unchecked)
+                heading.click()
+                self.assertEqual(heading.checkState(), Qt.CheckState.Checked)
+                self.panel._pattern_checkboxes[keys[0]].setChecked(False)
+                self.assertEqual(heading.checkState(), Qt.CheckState.PartiallyChecked)
 
-        paired_toggle.click()
-        self.assertTrue(
-            all(
-                self.panel.findChild(
-                    QCheckBox,
-                    f"pattern_{key}",
-                ).isChecked()
-                for key in PAIRED_PATTERN_KEYS
-            )
-        )
-        self.assertEqual(
-            tuple(
-                key
-                for key in TEXT_PATTERN_KEYS
-                if self.panel.findChild(
-                    QCheckBox,
-                    f"pattern_{key}",
-                ).isChecked()
-            ),
-            tuple(key for key in TEXT_PATTERN_KEYS if key in DEFAULT_ENABLED_PATTERNS),
-        )
-
-        text_toggle.click()
-        self.assertTrue(
-            all(
-                self.panel.findChild(
-                    QCheckBox,
-                    f"pattern_{key}",
-                ).isChecked()
-                for key in TEXT_PATTERN_KEYS
-            )
-        )
-
-        paired_toggle.click()
-        text_toggle.click()
-        self.assertEqual(self.panel.build_config().enabled_patterns, ("http_4xx",))
-        self.assertEqual(paired_toggle.text(), "Select all")
-        self.assertEqual(text_toggle.text(), "Select all")
-        self.assertEqual(common_toggle.text(), "Select all")
-        paired_toggle.click()
-        text_toggle.click()
-        self.assertEqual(
-            self.panel.build_config().enabled_patterns,
-            PAIRED_PATTERN_KEYS + TEXT_PATTERN_KEYS + ("http_4xx",),
-        )
-        self.assertEqual(paired_toggle.text(), "Clear all")
-        self.assertEqual(text_toggle.text(), "Clear all")
-        self.assertEqual(common_toggle.text(), "Clear all")
-        self.assertEqual(self.panel.build_config().custom_patterns, ("keep",))
-
-    def test_bulk_pattern_toggles_are_scoped_and_follow_selection(self):
+    def test_tab_pattern_toggles_are_scoped_and_follow_selection(self):
         self.panel._custom_pattern.setText("keep")
         self.panel.add_custom_pattern()
         for name, keys in (
             ("toggleCommonButton", PAIRED_PATTERN_KEYS + TEXT_PATTERN_KEYS),
             ("toggleAdvancedButton", ADVANCED_PATTERN_KEYS),
-            ("toggleNetworkButton", NETWORK_PATTERN_KEYS),
-            ("toggleApplicationButton", APPLICATION_PATTERN_KEYS),
-            ("toggleDatabaseButton", DATABASE_PATTERN_KEYS),
-            ("toggleSystemButton", SYSTEM_RUNTIME_PATTERN_KEYS),
         ):
             with self.subTest(category=name):
                 button = self.panel.findChild(QPushButton, name)
@@ -1006,16 +968,17 @@ class FilterPanelTests(unittest.TestCase):
                 )
                 self.assertEqual(self.panel.build_config().custom_patterns, ("keep",))
 
-    def test_paired_pattern_group_keeps_its_select_all_width(self):
+    def test_paired_pattern_heading_toggles_with_space_without_resizing(self):
         self.panel.setStyleSheet(INTERFACE_STYLE_SHEET)
         self.panel.resize(975, 500)
         self.panel.show()
         self.app.processEvents()
         group = self.panel.findChild(QGroupBox, "pairedPatternGroup")
-        toggle = group.findChild(QPushButton, "togglePairedButton")
+        toggle = group.findChild(QCheckBox, "togglePairedButton")
         width = group.width()
-        toggle.click()
+        QTest.keyClick(toggle, Qt.Key.Key_Space)
         self.app.processEvents()
+        self.assertTrue(all(self.panel._pattern_checkboxes[key].isChecked() for key in PAIRED_PATTERN_KEYS))
         self.assertEqual(group.width(), width)
 
     def test_pattern_tab_widths_stay_fixed_for_every_selection_count(self):

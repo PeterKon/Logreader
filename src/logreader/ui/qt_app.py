@@ -146,10 +146,11 @@ QTabBar#filterTabs[optionsActive="true"]::tab:selected:hover {{
     background-color: {THEME_COLORS['ui_button_hover']};
 }}
 QPushButton[patternTabToggle="true"] {{
-    background-color: {THEME_COLORS['ui_button']};
+    background-color: {THEME_COLORS['ui_island']};
     color: {THEME_COLORS['ui_text']};
-    border: 1px solid {THEME_COLORS['ui_button']};
-    border-radius: 0;
+    border: 1px solid {THEME_COLORS['ui_border_strong']};
+    border-radius: 4px;
+    font-weight: 600;
     min-height: 18px;
     padding: 3px 0;
 }}
@@ -511,6 +512,24 @@ QCheckBox::indicator:disabled {{
 QCheckBox:hover,
 QCheckBox:focus {{
     color: #ffffff;
+}}
+QCheckBox[patternGroupToggle="true"] {{
+    color: {THEME_COLORS['ui_pattern_heading']};
+    spacing: 5px;
+}}
+QCheckBox[patternGroupToggle="true"]::indicator {{
+    width: 10px;
+    height: 10px;
+    background-color: {THEME_COLORS['ui_field']};
+    border-color: {THEME_COLORS['ui_border_strong']};
+}}
+QCheckBox[patternGroupToggle="true"]:hover,
+QCheckBox[patternGroupToggle="true"]:focus {{
+    color: {THEME_COLORS['ui_accent']};
+}}
+QCheckBox[patternGroupToggle="true"]::indicator:hover,
+QCheckBox[patternGroupToggle="true"]::indicator:focus {{
+    border-color: {THEME_COLORS['ui_accent']};
 }}
 QCheckBox:disabled {{
     color: {THEME_COLORS['ui_disabled_text']};

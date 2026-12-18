@@ -17,6 +17,7 @@ THEME_COLORS = {
     "ui_text": "#e6edf3",
     "ui_menu_text": "#c5cdd5",
     "ui_muted": "#9aa7b5",
+    "ui_pattern_heading": "#96b8da",
     "ui_accent": "#79c0ff",
     "ui_play_fill": "#365775",
     "ui_exclusive": "#7ee787",
@@ -74,10 +75,10 @@ def configure_action_button(button: QPushButton) -> None:
     button.clicked.connect(button.clearFocus)
 
 
-def paint_checkmark(painter, indicator, *, enabled=True, partial=False) -> None:
+def paint_checkmark(painter, indicator, *, enabled=True, partial=False, color="#ffffff") -> None:
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    color = QColor("#ffffff" if enabled else THEME_COLORS["ui_disabled_text"])
-    painter.setPen(QPen(color, 2.0, Qt.PenStyle.SolidLine,
+    ink = QColor(color if enabled else THEME_COLORS["ui_disabled_text"])
+    painter.setPen(QPen(ink, 2.0, Qt.PenStyle.SolidLine,
                         Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
     if partial:
         painter.drawLine(QPointF(indicator.left() + 4, indicator.center().y()),

@@ -508,9 +508,27 @@ class VisibleCheckBox(QCheckBox):
             return
 
         painter = QPainter(self)
+        self._paint_mark(painter, indicator)
+
+    def _paint_mark(self, painter, indicator) -> None:
+        paint_checkmark(painter, indicator, enabled=self.isEnabled(),
+                        partial=self.checkState() == Qt.CheckState.PartiallyChecked)
+
+
+class PatternGroupCheckBox(VisibleCheckBox):
+    def nextCheckState(self) -> None:  # noqa: N802
+        # Only the individual patterns can produce a partial selection.
+        full = self.checkState() == Qt.CheckState.Checked
+        self.setCheckState(Qt.CheckState.Unchecked if full else Qt.CheckState.Checked)
+
+    def _paint_mark(self, painter, indicator) -> None:
+        painter.translate(indicator.topLeft())
+        painter.scale(indicator.width() / 16, indicator.height() / 16)
+        active = self.underMouse() or self.hasFocus()
         paint_checkmark(
-            painter, indicator, enabled=self.isEnabled(),
+            painter, QRectF(0, 0, 16, 16), enabled=self.isEnabled(),
             partial=self.checkState() == Qt.CheckState.PartiallyChecked,
+            color=THEME_COLORS["ui_accent" if active else "ui_muted"],
         )
 
 
@@ -805,7 +823,7 @@ class FilterPanel(QGroupBox):
         self.setObjectName("filterGroup")
         self.setAccessibleName("Filters")
         self._pattern_checkboxes: dict[str, QCheckBox] = {}
-        self._bulk_buttons: list[tuple[QPushButton, tuple[str, ...]]] = []
+        self._group_toggles: list[tuple[PatternGroupCheckBox, tuple[str, ...]]] = []
         self._build_interface()
         for checkbox in self._pattern_checkboxes.values():
             checkbox.toggled.connect(self._update_summary)
@@ -960,7 +978,10 @@ class FilterPanel(QGroupBox):
             (PAIRED_PATTERN_KEYS + TEXT_PATTERN_KEYS, "toggleCommonButton", "common"),
             (ADVANCED_PATTERN_KEYS, "toggleAdvancedButton", "advanced"),
         )):
-            button = self._build_pattern_toggle(keys, name)
+            button = QPushButton("Select all")
+            configure_action_button(button)
+            button.setObjectName(name)
+            button.clicked.connect(lambda _checked=False, keys=keys: self.toggle_patterns(keys))
             button.setProperty("patternTabToggle", True)
             button.setToolTip(f"Select or clear all {scope} patterns.")
             button.setFixedWidth(max(72, button.fontMetrics().horizontalAdvance("Select all") + 16))
@@ -1132,6 +1153,15 @@ class FilterPanel(QGroupBox):
         for index, keys in enumerate((PAIRED_PATTERN_KEYS + TEXT_PATTERN_KEYS, ADVANCED_PATTERN_KEYS)):
             selected = sum(self._pattern_checkboxes[key].isChecked() for key in keys)
             self._set_tab_count(index, f"({selected}/{len(keys)})", f"{selected} of {len(keys)} selected")
+            self._tab_pattern_toggles[index].setText("Clear all" if selected == len(keys) else "Select all")
+        for heading, keys in self._group_toggles:
+            selected = sum(self._pattern_checkboxes[key].isChecked() for key in keys)
+            if selected == 0:
+                heading.setCheckState(Qt.CheckState.Unchecked)
+            elif selected == len(keys):
+                heading.setCheckState(Qt.CheckState.Checked)
+            else:
+                heading.setCheckState(Qt.CheckState.PartiallyChecked)
         custom_count = self._custom_pattern_list.count()
         regex_count = self._regex_pattern_list.count()
         search_count = custom_count + regex_count
@@ -1147,9 +1177,6 @@ class FilterPanel(QGroupBox):
         )
         self._exclusions_label.setText(f"{excluded} exclusion{'s' if excluded != 1 else ''}")
         self._exclusions_label.setVisible(excluded > 0)
-        for button, keys in self._bulk_buttons:
-            verb = "Clear" if all(self._pattern_checkboxes[key].isChecked() for key in keys) else "Select"
-            button.setText(verb + " all")
         self.filters_changed.emit()
 
     def _set_tab_count(self, index: int, text: str, description: str) -> None:
@@ -1296,18 +1323,6 @@ class FilterPanel(QGroupBox):
         pattern_list.setFixedHeight(SearchListResizeHandle.DEFAULT_LIST_HEIGHT)
         return pattern_list
 
-    def _build_pattern_toggle(
-        self, pattern_keys: tuple[str, ...], object_name: str,
-    ) -> QPushButton:
-        button = QPushButton("Select all")
-        configure_action_button(button)
-        button.setObjectName(object_name)
-        button.clicked.connect(
-            lambda _checked=False, keys=pattern_keys: self.toggle_patterns(keys)
-        )
-        self._bulk_buttons.append((button, pattern_keys))
-        return button
-
     def _build_pattern_group(
         self,
         title: str,
@@ -1315,7 +1330,7 @@ class FilterPanel(QGroupBox):
         *,
         object_name: str,
         columns: int,
-        toggle_object_name: str | None = None,
+        toggle_object_name: str,
         rows_per_column: int | None = None,
     ) -> QGroupBox:
         group = BorderTitleGroupBox()
@@ -1329,22 +1344,17 @@ class FilterPanel(QGroupBox):
         outer_layout.setContentsMargins(12, 2, 12, 13)
         outer_layout.setSpacing(9)
         outer_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
-        header = QHBoxLayout()
-        header.setSpacing(12)
-        heading = QLabel(title)
-        heading.setObjectName("filterSectionTitle")
+        heading = PatternGroupCheckBox(title)
+        heading.setObjectName(toggle_object_name)
+        heading.setProperty("patternGroupToggle", True)
+        heading.setTristate(True)
+        heading.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        heading.clicked.connect(lambda: self.toggle_patterns(pattern_keys))
+        self._group_toggles.append((heading, pattern_keys))
         group.set_border_widgets(heading)
-        header.addWidget(heading, 0, Qt.AlignmentFlag.AlignVCenter)
-        header.addStretch(1)
-        if toggle_object_name is not None:
-            toggle_button = self._build_pattern_toggle(pattern_keys, toggle_object_name)
-            toggle_button.setProperty("patternGroupToggle", True)
-            if pattern_keys == PAIRED_PATTERN_KEYS:
-                toggle_button.setMinimumWidth(toggle_button.fontMetrics().horizontalAdvance("Select all"))
-            header.addWidget(toggle_button, 0, Qt.AlignmentFlag.AlignVCenter)
-            group.set_border_widgets(heading, toggle_button)
-        outer_layout.addLayout(header)
+        outer_layout.addWidget(heading, 0, Qt.AlignmentFlag.AlignLeft)
         layout = QGridLayout()
+        layout.setContentsMargins(8, 0, 0, 0)
         layout.setHorizontalSpacing(10)
         layout.setVerticalSpacing(4)
         layout.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
@@ -1749,4 +1759,7 @@ class FilterPanel(QGroupBox):
             self._pattern_checkboxes[key].isChecked() for key in pattern_keys
         )
         for key in pattern_keys:
-            self._pattern_checkboxes[key].setChecked(enable_all)
+            checkbox = self._pattern_checkboxes[key]
+            with QSignalBlocker(checkbox):
+                checkbox.setChecked(enable_all)
+        self._update_summary()
