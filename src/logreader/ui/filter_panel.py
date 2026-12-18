@@ -501,9 +501,12 @@ class SearchPatternRow(QWidget):
 class VisibleCheckBox(QCheckBox):
     """Checkbox with a platform-independent painted checkmark."""
 
+    def _show_mark(self) -> bool:
+        return self.checkState() != Qt.CheckState.Unchecked
+
     def paintEvent(self, event) -> None:  # noqa: N802 - Qt API name
         super().paintEvent(event)
-        if self.checkState() == Qt.CheckState.Unchecked:
+        if not self._show_mark():
             return
 
         option = QStyleOptionButton()
@@ -546,16 +549,15 @@ class PatternGroupCheckBox(VisibleCheckBox):
         full = self.checkState() == Qt.CheckState.Checked
         self.setCheckState(Qt.CheckState.Unchecked if full else Qt.CheckState.Checked)
 
+    def _show_mark(self) -> bool:
+        return self.checkState() == Qt.CheckState.Checked
+
     def _paint_mark(self, painter, indicator) -> None:
         painter.translate(indicator.topLeft())
         painter.scale(indicator.width() / 16, indicator.height() / 16)
-        active = self.underMouse() or (self.hasFocus() and self.property("patternGroupToggle"))
-        partial = self.checkState() == Qt.CheckState.PartiallyChecked
-        if partial:
-            painter.setOpacity(0.8)
         paint_checkmark(
-            painter, QRectF(0, 0, 16, 16), enabled=self.isEnabled(), partial=partial,
-            color=THEME_COLORS["ui_accent" if active else "ui_muted"],
+            painter, QRectF(0, 0, 16, 16), enabled=self.isEnabled(),
+            color=THEME_COLORS["ui_muted"],
         )
 
 
