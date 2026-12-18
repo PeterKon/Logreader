@@ -8,10 +8,13 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFileDialog,
+    QHBoxLayout,
     QHeaderView,
     QLabel,
     QTreeWidget,
     QTreeWidgetItem,
+    QWidget,
+    QWidgetAction,
 )
 
 from ..recent_files import recent_files
@@ -184,6 +187,26 @@ class ReplaceTabsDialog(CompactDialog):
         self.accept()
 
 
+def _recent_files_heading(menu):
+    row = QWidget()
+    layout = QHBoxLayout(row)
+    layout.setContentsMargins(9, 5, 6, 5)
+    layout.setSpacing(8)
+    label = QLabel("Recent files")
+    label.setStyleSheet(f"color: {C['ui_menu_text']}; font-weight: 600;")
+    layout.addWidget(label)
+    line = QWidget()
+    line.setFixedHeight(1)
+    line.setStyleSheet(f"background: {C['ui_border_strong']};")
+    layout.addWidget(line, 1)
+
+    heading = QWidgetAction(menu)
+    heading.setText(label.text())
+    heading.setDefaultWidget(row)
+    heading.setEnabled(False)
+    return heading
+
+
 class SessionMenuController(QObject):
     def __init__(self, window, menu):
         super().__init__(window)
@@ -208,9 +231,8 @@ class SessionMenuController(QObject):
         paths = recent_files()
         if not paths:
             return
-        self._recent_actions.append(self.menu.addSeparator())
-        heading = self.menu.addAction("Recent files")
-        heading.setEnabled(False)
+        heading = _recent_files_heading(self.menu)
+        self.menu.addAction(heading)
         self._recent_actions.append(heading)
         for number, path in enumerate(paths, 1):
             label = file_label(path, paths).replace("&", "&&")

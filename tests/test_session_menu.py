@@ -213,9 +213,10 @@ class SessionMenuTests(unittest.TestCase):
             menu.popup(QPoint(100, 100))
             self.app.processEvents()
             actions = menu.actions()
-            self.assertEqual(actions[3].text(), "Recent files")
+            self.assertEqual(actions[2].text(), "Recent files")
+            self.assertFalse(actions[2].isEnabled())
             menu.close()
-            return actions[4:]
+            return actions[3:]
 
         actions = entries()
         self.assertEqual([action.toolTip() for action in actions], [str(p) for p in paths[:0:-1]])
