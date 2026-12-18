@@ -58,6 +58,7 @@ class OpenSessionDialog(CompactDialog):
         self.list.setRootIsDecorated(False)
         self.list.setUniformRowHeights(True)
         self.list.setHeaderLabels(["Session", "Saved", "Tabs"])
+        self.list.headerItem().setTextAlignment(2, Qt.AlignmentFlag.AlignCenter)
         self.list.header().setStretchLastSection(False)
         self.list.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.list.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
@@ -107,6 +108,7 @@ class OpenSessionDialog(CompactDialog):
             except (OSError, OverflowError, ValueError):
                 saved = session.saved_at.isoformat()
             item = QTreeWidgetItem(self.list, [session.name, saved, str(len(session.tabs))])
+            item.setTextAlignment(2, Qt.AlignmentFlag.AlignCenter)
             item.setData(0, Qt.ItemDataRole.UserRole, str(entry.path))
             item.setToolTip(0, str(entry.path))
         for error in result.errors:

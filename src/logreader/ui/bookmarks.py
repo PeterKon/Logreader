@@ -100,7 +100,7 @@ class BookmarkNameDialog(CompactDialog):
     def __init__(self, title, name, parent=None):
         super().__init__(title, parent)
         self.setFixedWidth(420)
-        label = QLabel("Name:", self)
+        label = QLabel("Name", self)
         self.body_layout.addWidget(label)
         self.editor = QLineEdit(name, self)
         self.editor.setAccessibleName("Name")
@@ -111,6 +111,7 @@ class BookmarkNameDialog(CompactDialog):
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,
             default=QDialogButtonBox.StandardButton.Ok,
         )
+        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText(title.removesuffix(" bookmark"))
         self.editor.selectAll()
         self.editor.setFocus()
 
@@ -158,38 +159,41 @@ class BookmarkDeletionDialog(CompactDialog):
         self.setFixedWidth(420)
         layout = self.body_layout
         layout.setContentsMargins(14, 12, 14, 12)
-        layout.setSpacing(6)
         self.buttons.setContentsMargins(14, 0, 14, 12)
-
-        self.heading = QLabel(f"{title}?", self)
-        font = self.heading.font()
-        font.setBold(True)
-        self.heading.setFont(font)
-        layout.addWidget(self.heading)
 
         line = f"Line {source.line:,}"
         target = line if bookmark.name == line else f"{bookmark.name} ({line})"
         self.target = QLabel(target, self)
-        self.target.setStyleSheet(f"color: {THEME_COLORS['ui_muted']};")
-        layout.addWidget(self.target)
+        if note_only:
+            layout.setSpacing(6)
+            heading = QLabel("Delete note?", self)
+            font = heading.font()
+            font.setBold(True)
+            heading.setFont(font)
+            layout.addWidget(heading)
+            self.target.setStyleSheet(f"color: {THEME_COLORS['ui_muted']};")
+        else:
+            self.target.setStyleSheet("font-weight: 600;")
 
         message = "This will delete the note." if note_only else (
             "This will remove the bookmark and delete its note." if bookmark.note
             else "This will remove the bookmark.")
         self.message = QLabel(message, self)
-        layout.addWidget(self.message)
-        for label in (self.heading, self.target, self.message):
+        for label in (self.target, self.message):
             label.setTextFormat(Qt.TextFormat.PlainText)
-            label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
             label.setWordWrap(True)
+            layout.addWidget(label)
 
         self.set_buttons(
             QDialogButtonBox.StandardButton.Yes | QDialogButtonBox.StandardButton.No,
             default=QDialogButtonBox.StandardButton.No,
             destructive=QDialogButtonBox.StandardButton.Yes,
         )
-        no = self.buttons.button(QDialogButtonBox.StandardButton.No)
-        no.setFocus()
+        cancel = self.buttons.button(QDialogButtonBox.StandardButton.No)
+        if not note_only:
+            self.buttons.button(QDialogButtonBox.StandardButton.Yes).setText("Delete")
+            cancel.setText("Cancel")
+        cancel.setFocus()
         self.fit_content()
 
 
@@ -364,9 +368,6 @@ class ResultsBookmarks(QObject):
             f" border-color: {THEME_COLORS['bookmark_text']}; }}"
             "QPushButton#reorderBookmarks:pressed {"
             f" background: {THEME_COLORS['bookmark_pressed']}; }}"
-            "QPushButton#reorderBookmarks:disabled {"
-            f" color: {THEME_COLORS['ui_disabled_text']}; background: {THEME_COLORS['background']};"
-            f" border-color: {THEME_COLORS['ui_border']}; }}"
         )
         self.reorder_button.clicked.connect(self.reorder)
         layout.addWidget(self.reorder_button)
@@ -660,7 +661,7 @@ class ResultsBookmarks(QObject):
         self._select(selected)
         self.strip.setVisible(bool(self.items))
         self.bar.setVisible(bool(self.items))
-        self.reorder_button.setEnabled(len(self.items) > 1)
+        self.reorder_button.setVisible(len(self.items) > 1)
         self.view.editor.set_bookmarked_blocks(blocks)
         self.view.editor.verticalScrollBar().set_bookmark_blocks(blocks, self.view.editor.document())
         self.view.source_view.set_bookmarks({

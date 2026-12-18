@@ -277,7 +277,7 @@ class BookmarkTests(unittest.TestCase):
         self.assertEqual([a.text() for a in reopened.actions()],
                          ["Add note", "", "Rename bookmark", "Delete bookmark"])
 
-    def test_deletion_confirmation_requires_yes_and_describes_what_will_be_deleted(self):
+    def test_deletion_requires_explicit_confirmation_and_describes_what_will_be_deleted(self):
         self.render(("ERROR: first",))
 
         def respond(dialog, response, note_only, warning):
@@ -285,6 +285,9 @@ class BookmarkTests(unittest.TestCase):
             self.assertEqual(dialog.message.text(), warning)
             self.assertEqual(dialog.target.text(), "A < B (Line 1,001)")
             self.assertTrue(dialog.buttons.button(QDialogButtonBox.StandardButton.No).isDefault())
+            if not note_only:
+                self.assertEqual(dialog.buttons.button(QDialogButtonBox.StandardButton.No).text(), "Cancel")
+                self.assertEqual(dialog.buttons.button(QDialogButtonBox.StandardButton.Yes).text(), "Delete")
             self.assertEqual(dialog.message.textFormat(), Qt.TextFormat.PlainText)
             if response == "close":
                 dialog.close()
@@ -547,7 +550,7 @@ class BookmarkTests(unittest.TestCase):
         self.render(tuple(f"ERROR: {i}" for i in range(40)))
         self.add(39, "Last bookmark")
         self.assertTrue(self.bookmarks.bar.isVisible())
-        self.assertFalse(self.bookmarks.reorder_button.isEnabled())
+        self.assertFalse(self.bookmarks.reorder_button.isVisible())
         for row in reversed(range(30)):
             self.add(row, f"Bookmark {row}: a long name")
         self.view.resize(700, 500)
@@ -925,6 +928,8 @@ class BookmarkTests(unittest.TestCase):
 
         def edit_dialog(dialog, title, initial, name, accept):
             self.assertEqual(dialog.windowTitle(), title)
+            self.assertEqual(dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).text(),
+                             "Add" if title == "Add bookmark" else "Rename")
             editor = dialog.findChild(QLineEdit)
             self.assertEqual(editor.selectedText(), initial)
             controller = editor.findChild(InputContextMenu)
