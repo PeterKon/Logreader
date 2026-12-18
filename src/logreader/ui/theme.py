@@ -119,8 +119,14 @@ def analyze_icon() -> QIcon:
     return icon
 
 
-def vertical_resize_icon(*, contract: bool = False) -> QIcon:
-    """Draw opposing vertical arrows, with crisp variants for high-DPI screens."""
+def diagonal_resize_icon(*, contract: bool = False) -> QIcon:
+    tip, tail = (1.5, 6.5) if contract else (6.5, 1.5)
+    arrow = QPainterPath()
+    arrow.moveTo(tail, -tip)
+    arrow.lineTo(tip, -tip)
+    arrow.lineTo(tip, -tail)
+    arrow.moveTo(tip, -tip)
+    arrow.lineTo(tail, -tail)
 
     icon = QIcon()
     for scale in (1, 2, 3):
@@ -129,17 +135,12 @@ def vertical_resize_icon(*, contract: bool = False) -> QIcon:
         pixmap.fill(Qt.GlobalColor.transparent)
         painter = QPainter(pixmap)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        pen = QPen(QColor(THEME_COLORS["ui_text"]), 1.5)
-        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-        painter.setPen(pen)
-        # Expansion arrows share a continuous shaft; contraction arrows retain
-        # a gap between their inward-facing heads so the direction stays clear.
-        arrows = ((7, 1.5), (11, 16.5)) if contract else ((1.5, 9), (16.5, 9))
-        for tip, tail in arrows:
-            wing = tip + (2.5 if tail > tip else -2.5)
-            painter.drawLine(QPointF(9, tail), QPointF(9, tip))
-            painter.drawLine(QPointF(6.5, wing), QPointF(9, tip))
-            painter.drawLine(QPointF(11.5, wing), QPointF(9, tip))
+        painter.setPen(QPen(QColor(THEME_COLORS["ui_text"]), 1.5, Qt.PenStyle.SolidLine,
+                            Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        painter.translate(9, 9)
+        painter.drawPath(arrow)
+        painter.rotate(180)
+        painter.drawPath(arrow)
         painter.end()
         icon.addPixmap(pixmap)
     return icon

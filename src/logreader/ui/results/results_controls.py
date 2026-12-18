@@ -31,7 +31,7 @@ from ..theme import (
     THEME_COLORS,
     configure_action_button,
     configure_clear_button,
-    vertical_resize_icon,
+    diagonal_resize_icon,
 )
 from ..view_menu import view_navigation_icons
 from ..widgets.input_menus import InputContextMenu, ScrollbarContextMenu
@@ -131,8 +131,8 @@ class ResultsControls(QWidget):
         return header
 
     def _add_view_buttons(self, header_layout: QHBoxLayout) -> None:
-        self._expand_icon = vertical_resize_icon()
-        self._contract_icon = vertical_resize_icon(contract=True)
+        self._expand_icon = diagonal_resize_icon()
+        self._contract_icon = diagonal_resize_icon(contract=True)
         self._maximize_button = QPushButton()
         configure_action_button(self._maximize_button)
         self._maximize_button.setIcon(self._expand_icon)
