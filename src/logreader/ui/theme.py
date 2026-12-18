@@ -13,6 +13,7 @@ THEME_COLORS = {
     "ui_island": "#2f3e50",
     "ui_field": "#202b38",
     "ui_border": "#344255",
+    "ui_field_border": "#405167",
     "ui_border_strong": "#53657a",
     "ui_text": "#e6edf3",
     "ui_menu_text": "#c5cdd5",

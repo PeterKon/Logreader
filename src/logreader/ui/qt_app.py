@@ -113,6 +113,10 @@ QTabBar#documentTabs::tab:hover {{
 QLineEdit#customPattern, QLineEdit#regexPattern {{
     placeholder-text-color: rgba({COLORS['ui_muted'].red()}, {COLORS['ui_muted'].green()}, {COLORS['ui_muted'].blue()}, 153);
 }}
+QWidget#customSearchesPage QLineEdit:enabled:!hover:!focus,
+QWidget#customSearchesPage QListWidget[empty="true"] {{
+    border-color: {THEME_COLORS['ui_field_border']};
+}}
 QWidget#filterHeader {{
     border-bottom: 1px solid {THEME_COLORS['ui_border']};
 }}

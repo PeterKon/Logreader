@@ -1175,9 +1175,16 @@ class FilterPanel(QGroupBox):
             self._set_tab_count(index, f"({selected}/{total})", f"{selected} of {total} selected")
         for heading in self._group_toggles:
             heading.update_selection(self._pattern_checkboxes)
-        custom_count = self._custom_pattern_list.count()
-        regex_count = self._regex_pattern_list.count()
-        search_count = custom_count + regex_count
+        search_count = 0
+        for pattern_list in (self._custom_pattern_list, self._regex_pattern_list):
+            count = pattern_list.count()
+            search_count += count
+            empty = count == 0
+            if pattern_list.property("empty") != empty:
+                pattern_list.setProperty("empty", empty)
+                pattern_list.style().unpolish(pattern_list)
+                pattern_list.style().polish(pattern_list)
+                pattern_list.update()
         enabled_items = (
             self._enabled_list_items(self._custom_pattern_list)
             + self._enabled_list_items(self._regex_pattern_list)
