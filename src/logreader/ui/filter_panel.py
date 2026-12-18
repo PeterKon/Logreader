@@ -852,7 +852,7 @@ class FilterPanel(QGroupBox):
         self.setObjectName("filterGroup")
         self.setAccessibleName("Filters")
         self._pattern_checkboxes: dict[str, QCheckBox] = {}
-        self._group_toggles: list[PatternGroupCheckBox] = []
+        self._group_toggles: list[tuple[QPushButton, tuple[str, ...]]] = []
         self._tab_pattern_toggles: list[PatternGroupCheckBox] = []
         self._build_interface()
         for checkbox in self._pattern_checkboxes.values():
@@ -1182,8 +1182,12 @@ class FilterPanel(QGroupBox):
             selected = toggle.update_selection(self._pattern_checkboxes)
             total = len(toggle.pattern_keys)
             self._set_tab_count(index, f"({selected}/{total})", f"{selected} of {total} selected")
-        for heading in self._group_toggles:
-            heading.update_selection(self._pattern_checkboxes)
+        for heading, keys in self._group_toggles:
+            action = "Clear" if all(self._pattern_checkboxes[key].isChecked() for key in keys) else "Select"
+            scope = heading.text().lower()
+            if not scope.endswith("matches"):
+                scope += " patterns"
+            heading.setToolTip(f"{action} all {scope}.")
         search_count = 0
         for pattern_list in (self._custom_pattern_list, self._regex_pattern_list):
             count = pattern_list.count()
@@ -1293,7 +1297,6 @@ class FilterPanel(QGroupBox):
         button = QPushButton("Add preset")
         configure_action_button(button)
         button.setObjectName("regexPresetButton")
-        button.setProperty("patternGroupToggle", True)
         menu = QMenu(button)
         menu.setObjectName("regexPresetMenu")
         for label, expression in presets:
@@ -1377,12 +1380,13 @@ class FilterPanel(QGroupBox):
         outer_layout.setContentsMargins(12, 2, 12, 13)
         outer_layout.setSpacing(9)
         outer_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
-        heading = PatternGroupCheckBox(title, pattern_keys)
-        heading.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        heading = QPushButton(title)
+        heading.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        heading.setCursor(Qt.CursorShape.PointingHandCursor)
         heading.setObjectName(toggle_object_name)
         heading.setProperty("patternGroupToggle", True)
         heading.clicked.connect(lambda: self.toggle_patterns(pattern_keys))
-        self._group_toggles.append(heading)
+        self._group_toggles.append((heading, pattern_keys))
         group.set_border_widgets(heading)
         outer_layout.addWidget(heading, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignAbsolute)
         layout = QGridLayout()

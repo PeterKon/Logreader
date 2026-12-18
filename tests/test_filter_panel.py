@@ -908,30 +908,30 @@ class FilterPanelTests(unittest.TestCase):
                 self.assertFalse(replacement._hovered)
                 self.assertTrue(replacement.remove_button.isHidden())
 
-    def test_group_checkboxes_follow_selection_and_toggle_only_their_group(self):
-        for name, keys in (
-            ("togglePairedButton", PAIRED_PATTERN_KEYS),
-            ("toggleTextButton", TEXT_PATTERN_KEYS),
-            ("toggleNetworkButton", NETWORK_PATTERN_KEYS),
-            ("toggleApplicationButton", APPLICATION_PATTERN_KEYS),
-            ("toggleDatabaseButton", DATABASE_PATTERN_KEYS),
-            ("toggleSystemButton", SYSTEM_RUNTIME_PATTERN_KEYS),
+    def test_pattern_headings_describe_and_toggle_only_their_group(self):
+        for name, keys, scope in (
+            ("togglePairedButton", PAIRED_PATTERN_KEYS, "colon / regular matches"),
+            ("toggleTextButton", TEXT_PATTERN_KEYS, "other matches"),
+            ("toggleNetworkButton", NETWORK_PATTERN_KEYS, "network patterns"),
+            ("toggleApplicationButton", APPLICATION_PATTERN_KEYS, "application patterns"),
+            ("toggleDatabaseButton", DATABASE_PATTERN_KEYS, "database patterns"),
+            ("toggleSystemButton", SYSTEM_RUNTIME_PATTERN_KEYS, "system patterns"),
         ):
             with self.subTest(group=name):
-                heading = self.panel.findChild(QCheckBox, name)
+                heading = self.panel.findChild(QPushButton, name)
                 outside = "http_4xx" if keys[0] in PAIRED_PATTERN_KEYS else "error"
                 self.panel.restore_snapshot(FilterSnapshot(enabled_patterns=(outside, keys[0])))
-                self.assertEqual(heading.checkState(), Qt.CheckState.PartiallyChecked)
+                self.assertEqual(heading.toolTip(), f"Select all {scope}.")
                 heading.click()
                 self.assertEqual(set(self.panel.build_config().enabled_patterns), {outside, *keys})
-                self.assertEqual(heading.checkState(), Qt.CheckState.Checked)
+                self.assertEqual(heading.toolTip(), f"Clear all {scope}.")
                 heading.click()
                 self.assertEqual(self.panel.build_config().enabled_patterns, (outside,))
-                self.assertEqual(heading.checkState(), Qt.CheckState.Unchecked)
+                self.assertEqual(heading.toolTip(), f"Select all {scope}.")
                 heading.click()
-                self.assertEqual(heading.checkState(), Qt.CheckState.Checked)
+                self.assertEqual(heading.toolTip(), f"Clear all {scope}.")
                 self.panel._pattern_checkboxes[keys[0]].setChecked(False)
-                self.assertEqual(heading.checkState(), Qt.CheckState.PartiallyChecked)
+                self.assertEqual(heading.toolTip(), f"Select all {scope}.")
 
     def test_tab_pattern_toggles_are_scoped_and_follow_selection(self):
         self.panel._custom_pattern.setText("keep")
@@ -974,7 +974,7 @@ class FilterPanelTests(unittest.TestCase):
         self.panel.show()
         self.app.processEvents()
         group = self.panel.findChild(QGroupBox, "pairedPatternGroup")
-        toggle = group.findChild(QCheckBox, "togglePairedButton")
+        toggle = group.findChild(QPushButton, "togglePairedButton")
         width = group.width()
         QTest.keyClick(toggle, Qt.Key.Key_Space)
         self.app.processEvents()
