@@ -518,6 +518,7 @@ QCheckBox[patternGroupToggle="true"] {{
     spacing: 5px;
 }}
 QCheckBox[patternGroupToggle="true"]::indicator {{
+    top: 1px;
     width: 10px;
     height: 10px;
     background-color: {THEME_COLORS['ui_field']};
