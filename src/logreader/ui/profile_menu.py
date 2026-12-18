@@ -127,6 +127,23 @@ def _paint_profile_symbol(painter: QPainter, symbol: str) -> None:
         stroke((8.5, 6), (8.5, 10))
 
 
+class _ProfileSubmenu(TitleMenu):
+    def event(self, event: QEvent) -> bool:
+        action = None
+        if event.type() == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
+            action = self.actionAt(event.position().toPoint())
+        elif event.type() == QEvent.Type.KeyPress and event.key() in (
+            Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space,
+        ):
+            action = self.activeAction()
+
+        if action is not None and action.isEnabled() and action.isCheckable():
+            action.trigger()
+            event.accept()
+            return True
+        return super().event(event)
+
+
 class _ProfileRowOptions(QObject):
     requested = Signal(object, QPoint)
 
@@ -295,14 +312,14 @@ class ProfileMenuController(QObject):
             QMenu::indicator {{ width: 0; height: 0; }}
         """)
         _ProfileMenuSymbols(menu)
-        self._saved_menu = TitleMenu(menu)
+        self._saved_menu = _ProfileSubmenu(menu)
         self._saved_menu.setObjectName("savedProfilesMenu")
         self._saved_menu.menuAction().setProperty("profileSymbol", "profile")
         self._saved_menu.menuAction().setCheckable(True)
         _ProfileMenuSymbols(self._saved_menu)
         self._row_options = _ProfileRowOptions(self._saved_menu)
         self._row_options.requested.connect(self._show_profile_options)
-        self._presets_menu = TitleMenu("Presets", menu)
+        self._presets_menu = _ProfileSubmenu("Presets", menu)
         self._presets_menu.setObjectName("profilePresetsMenu")
         self._presets_menu.menuAction().setProperty("profileSymbol", "presets")
         self._presets_menu.menuAction().setCheckable(True)
