@@ -380,6 +380,52 @@ class ProfileMenuTests(unittest.TestCase):
         self.assertIn("HTTP errors (modified)", self.menu_labels())
         self.assertNotIn("Save changes…", self.menu_labels())
 
+    def test_modified_presets_fit_in_full_without_resizing_the_open_menu(self):
+        page = self.open_log("active.log")
+        menu = self.show_menu()
+        self.addCleanup(menu.close)
+        width = menu.width()
+        presets = self.open_submenu("Presets")
+        for action in presets.actions():
+            name = action.property("profileName")
+            with self.subTest(preset=name):
+                action.trigger()
+                page.filter_panel._context_spin.setValue(17)
+                self.app.processEvents()
+                title = f"{name} (modified)"
+                heading = self.menu_action(title).defaultWidget()
+                self.assertEqual(heading.findChild(QLabel).text(), title)
+                self.assertEqual(menu.width(), width)
+
+    def test_saved_heading_reserves_width_and_truncates_only_the_end_of_the_name(self):
+        page = self.open_log("active.log")
+        menu = self.show_menu()
+        self.addCleanup(menu.close)
+        self.assertEqual(menu.width(), 270)
+        menu.close()
+
+        profile = Profile("Production database connection timeouts and retries across all regions", FilterSnapshot())
+        self.controller.store.create(profile)
+        self.show_menu()
+        self.assertEqual(menu.width(), 334)
+        self.assertEqual(menu.actionGeometry(self.menu_action("Presets")).right(), menu.width() - 2)
+        self.profile_action(profile).trigger()
+        for suffix in ("", " (modified)"):
+            if suffix:
+                page.filter_panel._context_spin.setValue(17)
+            self.app.processEvents()
+            heading = self.menu_action(profile.name + suffix).defaultWidget()
+            label = heading.findChild(QLabel).text()
+            self.assertTrue(label.startswith("Production database"))
+            self.assertTrue(label.endswith("…" + suffix))
+            self.assertTrue(profile.name.startswith(label.removesuffix("…" + suffix)))
+            self.assertEqual(menu.width(), 334)
+
+        menu.close()
+        self.controller.store.rename(profile, "API timeouts")
+        self.show_menu()
+        self.assertEqual(menu.width(), 270)
+
     def test_save_changes_confirms_and_updates_the_applied_profile(self):
         profile = Profile("API timeouts", FilterSnapshot(context=8))
         self.controller.store.create(profile)

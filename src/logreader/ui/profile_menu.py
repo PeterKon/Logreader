@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import replace
+from math import ceil
 
 from PySide6.QtCore import (
     QEvent,
@@ -22,6 +23,7 @@ from PySide6.QtGui import (
     QContextMenuEvent,
     QDesktopServices,
     QFont,
+    QFontMetricsF,
     QPainter,
     QPainterPath,
     QPen,
@@ -40,6 +42,10 @@ from .widgets.menu_style import CONTEXT_MENU_STYLE_SHEET, add_menu_heading
 from .widgets.row_menu_button import RowMenuButton
 
 _PRESET_IDS = frozenset(profile.profile_id for profile in BUILTIN_PROFILES)
+_MODIFIED_SUFFIX = " (modified)"
+_MIN_MENU_WIDTH = 270
+_MAX_SAVED_HEADING_WIDTH = 300
+_HEADING_PADDING = 34  # Margins, gap and a short divider.
 
 
 class _ProfileMenuSymbols(QWidget):
@@ -302,15 +308,6 @@ class ProfileMenuController(QObject):
         self._profiles: tuple[Profile, ...] = ()
         self._load_errors = ""
         self._folder_available = True
-        menu.setStyleSheet(f"""
-            QMenu#profilesMenu {{ min-width: 212px; }}
-            QMenu#profilesMenu::item {{ padding-left: 30px; padding-right: 40px; }}
-            QMenu#savedProfilesMenu::item {{ min-width: 98px; padding-left: 20px; padding-right: 62px; }}
-            QMenu#profilePresetsMenu::item {{ padding-left: 20px; padding-right: 30px; }}
-            QMenu#savedProfilesMenu::item:checked:!selected,
-            QMenu#profilePresetsMenu::item:checked:!selected {{ background: {THEME_COLORS['ui_island']}; }}
-            QMenu::indicator {{ width: 0; height: 0; }}
-        """)
         _ProfileMenuSymbols(menu)
         self._saved_menu = _ProfileSubmenu("Saved profiles", menu)
         self._saved_menu.setObjectName("savedProfilesMenu")
@@ -376,8 +373,9 @@ class ProfileMenuController(QObject):
             empty.setEnabled(False)
         self.menu.addMenu(self._presets_menu)
         self._save_separator = self.menu.addSeparator()
-        # Switching profiles keeps the submenu open. Keep its parent the same width.
-        self._profile_heading = add_menu_heading(self.menu, "", max_text_width=180)
+        self._profile_label = QLabel()
+        self._profile_heading = add_menu_heading(self.menu, self._profile_label)
+        self._size_for_profiles()
         self._save_changes_action = self.menu.addAction("Save changes…")
         self._save_changes_action.setProperty("profileSymbol", "overwrite")
         self._save_changes_action.triggered.connect(self._save_changes)
@@ -391,6 +389,43 @@ class ProfileMenuController(QObject):
         folder.setProperty("profileSymbol", "folder")
         folder.triggered.connect(self.open_folder)
         self.update_state()
+
+    def _size_for_profiles(self) -> None:
+        # Reserve room before opening a submenu so switching profiles cannot move it.
+        self._profile_label.ensurePolished()
+        self._heading_metrics = QFontMetricsF(self._profile_label.font(), self._profile_label)
+
+        def widest(profiles: tuple[Profile, ...]) -> int:
+            widths = (self._heading_metrics.horizontalAdvance(p.name + _MODIFIED_SUFFIX) for p in profiles)
+            return ceil(max(widths, default=0))
+
+        saved_width = min(widest(self._profiles), _MAX_SAVED_HEADING_WIDTH)
+        heading_width = max(_MIN_MENU_WIDTH - _HEADING_PADDING, widest(BUILTIN_PROFILES), saved_width)
+        self._saved_heading_width = min(_MAX_SAVED_HEADING_WIDTH, heading_width)
+
+        # QMenu sizes its action rows from the style, excluding the two border pixels.
+        style = f"""
+            QMenu#profilesMenu {{ min-width: {heading_width + _HEADING_PADDING - 2}px; }}
+            QMenu#profilesMenu::item {{ padding-left: 30px; padding-right: 40px; }}
+            QMenu#savedProfilesMenu::item {{ min-width: 98px; padding-left: 20px; padding-right: 62px; }}
+            QMenu#profilePresetsMenu::item {{ padding-left: 20px; padding-right: 30px; }}
+            QMenu#savedProfilesMenu::item:checked:!selected,
+            QMenu#profilePresetsMenu::item:checked:!selected {{ background: {THEME_COLORS['ui_island']}; }}
+            QMenu::indicator {{ width: 0; height: 0; }}
+        """
+        if self.menu.styleSheet() != style:
+            self.menu.setStyleSheet(style)
+
+    def _set_profile_heading(self, profile: Profile, modified: bool) -> None:
+        suffix = _MODIFIED_SUFFIX if modified else ""
+        name = profile.name
+        self._profile_heading.setText(name + suffix)
+        if profile.profile_id not in _PRESET_IDS:
+            available = self._saved_heading_width - self._heading_metrics.horizontalAdvance(suffix)
+            name = self._heading_metrics.elidedText(name, Qt.TextElideMode.ElideRight, available)
+            if name != profile.name and name.endswith("…"):
+                name = name[:-1].rstrip() + "…"
+        self._profile_label.setText(name + suffix)
 
     def _show_profile_options(self, action, position: QPoint) -> None:
         profile = next((profile for profile in self._profiles if profile.profile_id == action.data()), None)
@@ -441,7 +476,7 @@ class ProfileMenuController(QObject):
         self._save_separator.setVisible(profile is None)
         self._profile_heading.setVisible(profile is not None)
         if profile is not None:
-            self._profile_heading.setText(profile.name + (" (modified)" if modified else ""))
+            self._set_profile_heading(profile, modified)
         self._save_changes_action.setVisible(saved)
         self._save_changes_action.setEnabled(can_save and saved and modified)
         self._save_action.setEnabled(can_save)

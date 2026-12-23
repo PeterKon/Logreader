@@ -22,12 +22,12 @@ _TEXT_ACTIONS = {"edit-undo", "edit-redo", "edit-cut", "edit-copy", "edit-paste"
                  "edit-delete", "select-all"}
 
 
-def add_menu_heading(menu: QMenu, text: str, *, max_text_width: int | None = None) -> QWidgetAction:
+def add_menu_heading(menu: QMenu, text: str | QLabel) -> QWidgetAction:
     row = QWidget()
     layout = QHBoxLayout(row)
     layout.setContentsMargins(9, 5, 6, 5)
     layout.setSpacing(8)
-    label = QLabel()
+    label = text if isinstance(text, QLabel) else QLabel(text)
     label.setTextFormat(Qt.TextFormat.PlainText)
     label.setStyleSheet(f"color: {THEME_COLORS['ui_menu_text']}; font-weight: 600;")
     layout.addWidget(label)
@@ -37,16 +37,7 @@ def add_menu_heading(menu: QMenu, text: str, *, max_text_width: int | None = Non
     layout.addWidget(line, 1)
 
     heading = QWidgetAction(menu)
-
-    def update_label():
-        title = heading.text()
-        if max_text_width is not None:
-            label.ensurePolished()
-            title = label.fontMetrics().elidedText(title, Qt.TextElideMode.ElideMiddle, max_text_width)
-        label.setText(title)
-
-    heading.changed.connect(update_label)
-    heading.setText(text)
+    heading.setText(label.text())
     heading.setDefaultWidget(row)
     heading.setEnabled(False)
     menu.addAction(heading)
