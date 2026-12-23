@@ -56,9 +56,11 @@ from ..appearance import (
 from ..config import APP_VERSION, LogreaderConfig
 from ..document_session import AnalysisPhase, LoadPhase
 from ..filter_snapshot import FilterSnapshot
+from ..preferences import Preferences, load_preferences, save_preferences
 from ..profiles import default_profile_path, load_default_profile, save_default_profile
-from ..recent_files import record_recent_file
+from ..recent_files import clear_recent_files, recent_files, record_recent_file
 from ..session_snapshot import SavedSession, SessionTab
+from ..sessions import SessionStore, previous_session_path, save_previous_session
 from ..workers.work_queue import WorkScheduler
 from .about import ABOUT_TITLE, AboutDialog
 from .app_icon import (
@@ -77,7 +79,7 @@ from .shortcut_reference import SHORTCUTS_TITLE, ShortcutReference
 from .theme import THEME_COLORS, analyze_icon, configure_action_button
 from .title_bar import TitleBarWindow, TitleMenu
 from .view_menu import view_menu_icons
-from .widgets.menu_style import MenuTheme
+from .widgets.menu_style import MenuCheckbox, MenuTheme, add_menu_heading
 from .window_frame import TitleBarShadow, apply_title_bar_colors
 
 COLORS = {role: QColor(value) for role, value in THEME_COLORS.items()}
@@ -761,6 +763,8 @@ class LogreaderWindow(TitleBarWindow):
         self._close_tab_shortcut.activated.connect(
             lambda: self.close_tab(self._tabs.currentIndex())
         )
+        self._shutting_down = False
+        self._reopened_previous_session = False
         QApplication.instance().aboutToQuit.connect(self._shutdown_documents)
         self.statusBar().showMessage("Ready")
         self._loading_status = QLabel()
@@ -785,6 +789,11 @@ class LogreaderWindow(TitleBarWindow):
         self.install_title_bar()
         self._pending_file_opens: dict[DocumentPage, int | None] = {}
         self._last_open_time = 0
+        try:
+            self.preferences = load_preferences()
+        except (ValueError, OSError) as error:
+            self.preferences = Preferences(remember_recent_files=False)
+            show_warning(self, "Could not load settings", f"Recent file history is off.\n\n{error}")
         self._session_menu = SessionMenuController(self, self.title_menus.findChild(QMenu, "fileMenu"))
         self._build_view_menu()
         self._build_settings_menu()
@@ -801,6 +810,8 @@ class LogreaderWindow(TitleBarWindow):
             self._show_shortcut_reference
         )
         help_menu.addAction(about_menu_icon(), ABOUT_TITLE).triggered.connect(self._show_about)
+        if self.preferences.reopen_previous_session:
+            self._reopen_previous_session()
 
     @Slot()
     def _show_shortcut_reference(self) -> None:
@@ -815,32 +826,82 @@ class LogreaderWindow(TitleBarWindow):
         self._about_dialog.show_and_activate()
 
     def _build_settings_menu(self) -> None:
-        settings = self.title_menus.findChild(QMenu, "settingsMenu")
+        settings = self._settings_menu = self.title_menus.findChild(QMenu, "settingsMenu")
         settings.clear()
-        settings.setStyleSheet("QMenu::icon { left: 6px; }")
+        settings.setStyleSheet("""
+            QMenu::icon { left: 6px; }
+            QMenu#settingsMenu::indicator { width: 0; height: 0; }
+        """)
+        add_menu_heading(settings, "Defaults for new files")
         self._default_actions = []
         self._add_default_menu(
-            settings, "Default profile", menu_icon(PROFILE_PATH), path=default_profile_path,
+            settings, "Patterns and options", menu_icon(PROFILE_PATH), path=default_profile_path,
             capture=lambda page: page.filter_panel.capture_snapshot(), save=save_default_profile,
-            overwrite_question="Use this tab's settings as the default for new files?",
-            restore_question="Replace your custom default with the factory settings for new files?",
         )
         self._add_default_menu(
-            settings, "Default appearance", self._view_icons["zoom"], path=default_appearance_path,
+            settings, "Zoom and line wrapping", self._view_icons["zoom"], path=default_appearance_path,
             capture=lambda page: page.results_view.capture_appearance(), save=save_default_appearance,
-            overwrite_question="Use the current zoom and line wrapping for new files?",
-            restore_question="Restore the factory zoom and line wrapping settings for new files?",
         )
         self._update_default_actions()
+        add_menu_heading(settings, "General")
+        for key, label in (
+            ("analyze_on_open", "Analyze files when opened"),
+            ("reopen_previous_session", "Reopen previous session on startup"),
+            ("remember_recent_files", "Remember recent files"),
+        ):
+            action = settings.addAction(label)
+            action.setData(key)
+            action.setCheckable(True)
+            action.setChecked(getattr(self.preferences, key))
+            action.triggered.connect(self._change_preference)
+            MenuCheckbox(settings, action, leading=True)
+        settings.addSeparator()
+        clear = settings.addAction("Clear recent files")
+        clear.triggered.connect(self._clear_recent_files)
+        settings.aboutToShow.connect(lambda: clear.setEnabled(bool(recent_files())))
 
-    def _add_default_menu(self, settings, title, icon, *, path, capture, save, overwrite_question, restore_question):
+    @Slot(bool)
+    def _change_preference(self, checked: bool) -> None:
+        action = self.sender()
+        key = action.data()
+        updated = replace(self.preferences, **{key: checked})
+        try:
+            save_preferences(updated)
+        except (ValueError, OSError) as error:
+            action.setChecked(getattr(self.preferences, key))
+            self._settings_menu.close()
+            show_warning(self, "Could not save settings", str(error))
+            return
+        self.preferences = updated
+        if key == "remember_recent_files" and not checked:
+            self._pending_file_opens.clear()
+        if key == "reopen_previous_session" and not checked:
+            try:
+                previous_session_path().unlink(missing_ok=True)
+            except (ValueError, OSError) as error:
+                self._settings_menu.close()
+                show_warning(self, "Could not remove previous session", str(error))
+
+    @Slot()
+    def _clear_recent_files(self) -> None:
+        question = "Clear the list? Your files and saved sessions will be kept."
+        if not confirm_action(self, "Clear recent files", question, action="Clear"):
+            return
+        try:
+            clear_recent_files()
+        except (ValueError, OSError) as error:
+            show_warning(self, "Could not clear recent files", str(error))
+            return
+        self._pending_file_opens.clear()
+
+    def _add_default_menu(self, settings, title, icon, *, path, capture, save):
         submenu = TitleMenu(title, settings)
         submenu.setIcon(icon)
         settings.addMenu(submenu)
-        overwrite = submenu.addAction(menu_icon(SAVE_PATH), "Overwrite with current settings")
-        overwrite.triggered.connect(lambda: self._overwrite_defaults(title, overwrite_question, capture, save))
+        overwrite = submenu.addAction(menu_icon(SAVE_PATH), "Use settings from current tab")
+        overwrite.triggered.connect(lambda: self._save_defaults(title, capture, save))
         restore = submenu.addAction(self._view_icons["reset"], "Restore factory defaults")
-        restore.triggered.connect(lambda: self._restore_factory_defaults(path, restore_question))
+        restore.triggered.connect(lambda: self._restore_factory_defaults(title, path))
         self._default_actions.append((overwrite, restore, path))
         submenu.aboutToShow.connect(self._update_default_actions)
 
@@ -853,22 +914,24 @@ class LogreaderWindow(TitleBarWindow):
                 has_override = False
             restore.setEnabled(has_override)
 
-    def _overwrite_defaults(self, title, question, capture, save) -> None:
+    def _save_defaults(self, title, capture, save) -> None:
         page = self._document
         if page is None:
             return
         try:
             settings = capture(page)
-            if not confirm_action(self, f"Overwrite {title.lower()}", question):
+            question = f"Use this tab's {title.lower()} for new files?"
+            if not confirm_action(self, "Set defaults for new files", question):
                 return
             save(settings)
         except (ValueError, OSError) as error:
             show_warning(self, f"Could not save {title.lower()}", str(error))
             return
         self._update_default_actions()
-        self.statusBar().showMessage(f"{title.capitalize()} saved for new files")
+        self.statusBar().showMessage(f"{title} saved for new files")
 
-    def _restore_factory_defaults(self, path, question) -> None:
+    def _restore_factory_defaults(self, title, path) -> None:
+        question = f"Restore the factory {title.lower()} for new files?"
         if not confirm_action(self, "Restore factory defaults", question):
             return
         try:
@@ -967,8 +1030,9 @@ class LogreaderWindow(TitleBarWindow):
             and watched in (
                 getattr(self, "_view_menu", None),
                 getattr(self, "_zoom_menu", None),
+                getattr(self, "_settings_menu", None),
             )
-            and self._handle_view_menu_input(watched, event)
+            and self._handle_menu_input(watched, event)
         ):
             return True
 
@@ -1006,7 +1070,7 @@ class LogreaderWindow(TitleBarWindow):
         event.accept()
         return True
 
-    def _handle_view_menu_input(self, menu: QMenu, event: QEvent) -> bool:
+    def _handle_menu_input(self, menu: QMenu, event: QEvent) -> bool:
         if event.type() == QEvent.Type.MouseButtonRelease:
             if event.button() != Qt.MouseButton.LeftButton:
                 return False
@@ -1019,7 +1083,7 @@ class LogreaderWindow(TitleBarWindow):
         # Trigger these actions without closing the menu.
         if action is None or not action.isEnabled():
             return False
-        if action not in (
+        if not action.isCheckable() and action not in (
             self._toggle_source_action, self._expand_results_action,
             self._zoom_in_action, self._zoom_out_action, self._reset_zoom_action,
         ):
@@ -1269,18 +1333,43 @@ class LogreaderWindow(TitleBarWindow):
         self._current_document_changed(self._tabs.currentIndex())
         page.dispose()
 
+    def _save_session_on_exit(self) -> None:
+        if not self.preferences.reopen_previous_session:
+            return
+        if self._tabs.count():
+            save_previous_session(*self.capture_session())
+        elif self._reopened_previous_session:
+            # Only discard an empty workspace if we successfully reopened it.
+            previous_session_path().unlink(missing_ok=True)
+
     @Slot()
-    def _shutdown_documents(self) -> None:
+    def _shutdown_documents(self, *, can_cancel: bool = False) -> bool:
+        # Window close, aboutToQuit and the event-loop cleanup can all run.
+        if self._shutting_down:
+            return True
+        self._shutting_down = True
+        try:
+            self._save_session_on_exit()
+        except (ValueError, OSError) as error:
+            title = "Could not save previous session"
+            if not can_cancel:
+                show_warning(self, title, str(error))
+            elif not confirm_action(self, title, f"{error}\n\nClose without saving this session?", action="Close"):
+                self._shutting_down = False
+                return False
         self._scheduler.shutdown()
         while self._tabs.count():
             self.close_tab(self._tabs.count() - 1)
+        return True
 
     def closeEvent(self, event) -> None:  # noqa: N802
+        if not self._shutdown_documents(can_cancel=True):
+            event.ignore()
+            return
         if self._shortcut_reference is not None:
             self._shortcut_reference.close()
         if self._about_dialog is not None:
             self._about_dialog.close()
-        self._shutdown_documents()
         super().closeEvent(event)
 
     @Slot(int)
@@ -1387,18 +1476,25 @@ class LogreaderWindow(TitleBarWindow):
 
         return self._document.build_config() if self._document else LogreaderConfig()
 
+    def _open_file_directory(self) -> Path:
+        page = self._document
+        if page is not None and page.session.path is not None:
+            folder = page.session.path.parent
+            if os.path.isdir(folder):
+                return folder
+        if self.preferences.remember_recent_files:
+            paths = recent_files()
+            if paths and os.path.isdir(paths[0].parent):
+                return paths[0].parent
+        return Path.home()
+
     def open_file(self) -> None:
         """Prompt for a local log file and stage it for analysis."""
 
-        initial_directory = (
-            self._document.session.path.parent
-            if self._document is not None and self._document.session.path is not None
-            else Path.home()
-        )
         filenames, _ = QFileDialog.getOpenFileNames(
             self,
             "Open log files",
-            str(initial_directory),
+            str(self._open_file_directory()),
             "Log and text files (*.log *.txt);;All files (*)",
         )
         if filenames:
@@ -1438,7 +1534,8 @@ class LogreaderWindow(TitleBarWindow):
         if first is not None:
             self._select_document(first)
         if default_error is not None:
-            show_warning(self, "Could not load default profile", f"New files use the factory settings.\n\n{default_error}")
+            show_warning(self, "Could not load patterns and options",
+                         f"New files use the factory settings.\n\n{default_error}")
         return first is not None
 
     def capture_session(self) -> tuple[tuple[SessionTab, ...], int]:
@@ -1457,7 +1554,16 @@ class LogreaderWindow(TitleBarWindow):
             replace(tab, path=_document_path(tab.path)) for tab in session.tabs
         ))
 
-    def restore_session(self, session: SavedSession | dict) -> None:
+    def _reopen_previous_session(self) -> None:
+        try:
+            path = previous_session_path()
+            if path.is_file():
+                self.restore_session(SessionStore.load(path), record_recent=False)
+                self._reopened_previous_session = True
+        except (ValueError, OSError, RuntimeError) as error:
+            show_warning(self, "Could not reopen previous session", str(error))
+
+    def restore_session(self, session: SavedSession | dict, *, record_recent: bool = True) -> None:
         """Prepare the saved tabs before disposing the workspace they will replace."""
         session = self.validate_session(session)
         appearance = self._read_default_appearance()
@@ -1475,10 +1581,12 @@ class LogreaderWindow(TitleBarWindow):
         while self._tabs.count():
             self.close_tab(self._tabs.count() - 1)
         for page in pages:
-            self._add_document(page)
+            self._add_document(page, record_recent=record_recent)
         self._tabs.setCurrentIndex(session.selected_tab)
 
     def _note_file_open(self, page: DocumentPage) -> None:
+        if not self.preferences.remember_recent_files:
+            return
         # Rank by the open request, even if a later file finishes loading first.
         self._last_open_time = max(time_ns(), self._last_open_time + 1)
         if page.session.has_document:
@@ -1502,12 +1610,13 @@ class LogreaderWindow(TitleBarWindow):
         try:
             return load_default_appearance()
         except (ValueError, OSError) as error:
-            show_warning(self, "Could not load default appearance", f"New files use the factory appearance.\n\n{error}")
+            show_warning(self, "Could not load zoom and line wrapping", f"New files use the factory settings.\n\n{error}")
             return None
 
     def _new_document(self, appearance: AppearanceSettings | None) -> DocumentPage:
         page = DocumentPage(
             self._pages, scheduler=self._scheduler,
+            analyze_on_open=self.preferences.analyze_on_open,
             show_performance=self._show_performance, claim_replacement=self._claim_replacement,
         )
         page.set_render_active(False)
@@ -1521,10 +1630,11 @@ class LogreaderWindow(TitleBarWindow):
         page.layout().invalidate()
         return page
 
-    def _add_document(self, page: DocumentPage) -> None:
+    def _add_document(self, page: DocumentPage, *, record_recent: bool = True) -> None:
         path = page.session.path
         page.load_finished.connect(self._finish_file_open)
-        self._note_file_open(page)
+        if record_recent:
+            self._note_file_open(page)
         page.status_changed.connect(self._present_document_status)
         page.results_view.loading_status_changed.connect(self._present_loading_status)
         page.results_view.maximized_changed.connect(self._update_view_menu)

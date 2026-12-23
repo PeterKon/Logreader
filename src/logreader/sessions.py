@@ -45,6 +45,16 @@ def session_directory() -> Path:
         raise SessionError(str(error)) from error
 
 
+def previous_session_path() -> Path:
+    # Keep automatic saves out of the list of named sessions.
+    return session_directory() / "startup" / ("Previous session" + SESSION_EXTENSION)
+
+
+def save_previous_session(tabs: tuple[SessionTab, ...], selected_tab: int) -> None:
+    path = previous_session_path()
+    SessionStore(path.parent).save(tabs, selected_tab, name=path.stem, overwrite=True)
+
+
 class SessionStore:
     def __init__(self, directory: str | Path | None = None) -> None:
         self.directory = session_directory() if directory is None else Path(directory).expanduser().resolve()

@@ -1,0 +1,211 @@
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QMenu
+
+from logreader.filter_snapshot import FilterSnapshot
+from logreader.preferences import preferences_path
+from logreader.profiles import save_default_profile
+from logreader.recent_files import recent_files
+from logreader.sessions import SessionStore, previous_session_path
+from logreader.ui.qt_app import LogreaderWindow
+from logreader.ui.results.results_model import SourceLocation
+from qt_helpers import qt_application, retire_window, wait_for_load, wait_until
+
+
+class SettingsTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = qt_application()
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        environment = patch.dict(os.environ, {
+            f"LOGREADER_{key}_DIR": str(self.root / key) for key in ("SESSION", "SETTINGS", "HISTORY")
+        })
+        environment.start()
+        self.addCleanup(environment.stop)
+        self.first, self.second = self.root / "first.log", self.root / "second.log"
+        for path in (self.first, self.second):
+            path.write_text("ERROR: first\nINFO: middle\nERROR: last\n", encoding="utf-8")
+        self.new_window()
+
+    def new_window(self):
+        self.window = LogreaderWindow()
+        self.addCleanup(retire_window, self.window)
+        self.menu = self.window.title_menus.findChild(QMenu, "settingsMenu")
+        self.actions = {action.text(): action for action in self.menu.actions()}
+
+    def test_analyze_on_open_uses_defaults_once_per_new_tab(self):
+        save_default_profile(FilterSnapshot(max_lines_scanned=2, context=0))
+        self.menu.popup(QPoint(80, 80))
+        self.app.processEvents()
+        analyze = self.actions["Analyze files when opened"]
+        QTest.mouseClick(self.menu, Qt.MouseButton.LeftButton, pos=self.menu.actionGeometry(analyze).center())
+        self.assertTrue(self.menu.isVisible())
+        self.menu.close()
+        self.window.load_files([self.first, self.second])
+        first, second = (self.window._pages.widget(i) for i in range(2))
+        wait_until(lambda: first.results_view.results_ready and second.session.analysis is not None)
+        for page in (first, second):
+            self.assertEqual(page.session.analysis.line_count, 2)
+            self.assertEqual(page.session.analysis_config.context, 0)
+        self.window.load_file(self.second)
+        wait_until(lambda: not second.session.is_busy)
+        before = second.session.request_generation
+        self.window.load_file(self.second)
+        self.assertEqual(second.session.request_generation, before)
+
+        self.menu.popup(QPoint(80, 80))
+        self.menu.setActiveAction(analyze)
+        QTest.keyClick(self.menu, Qt.Key.Key_Space)
+        self.menu.close()
+        self.window.close_tab(0)
+        self.window.load_file(self.first)
+        wait_for_load(self.window._document)
+        self.assertIsNone(self.window._document.session.analysis)
+
+    def test_startup_restores_workspace_and_analyzes_with_saved_filters(self):
+        self.window.load_files([self.first, self.second])
+        self.window._tabs.setCurrentIndex(1)
+        page = self.window._document
+        wait_for_load(page)
+        store = SessionStore()
+        named = store.save(*self.window.capture_session(), name="Previous session")
+        original = named.read_bytes()
+        page.filter_panel.restore_snapshot(FilterSnapshot(context=11))
+        page.filter_panel.set_pattern_drafts("draft", "[")
+        location = SourceLocation(page.session.snapshot_id, 2)
+        page.results_view.bookmarks.add(location, "Follow up")
+        page.results_view.bookmarks.items[location].note = "Check this entry"
+        expected = self.window.capture_session()
+        self.actions["Reopen previous session on startup"].trigger()
+        self.actions["Analyze files when opened"].trigger()
+        with patch("logreader.ui.qt_app.confirm_action", return_value=True):
+            self.actions["Clear recent files"].trigger()
+        self.window.close()
+        self.window._shutdown_documents()
+        self.new_window()
+        page = self.window._document
+        wait_until(lambda: page.results_view.results_ready)
+        self.assertEqual(self.window.capture_session(), expected)
+        self.assertEqual(page.session.analysis_config.context, 11)
+        self.assertEqual(recent_files(), [])
+        self.assertEqual([entry.path for entry in store.load_all().sessions], [named])
+        self.actions["Reopen previous session on startup"].trigger()
+        self.window.close()
+        self.assertFalse(previous_session_path().exists())
+        self.assertEqual(named.read_bytes(), original)
+        self.new_window()
+        self.assertIsNone(self.window._document)
+
+    def test_closing_all_tabs_does_not_reopen_an_older_workspace(self):
+        self.actions["Reopen previous session on startup"].trigger()
+        self.window.load_file(self.first)
+        self.window.close()
+        self.new_window()
+        self.assertEqual(self.window._document.session.path, self.first)
+        self.window.close_tab(0)
+        self.window.close()
+        self.new_window()
+        self.assertIsNone(self.window._document)
+
+    def test_failed_session_save_can_cancel_closing_and_retry(self):
+        self.actions["Reopen previous session on startup"].trigger()
+        self.window.load_file(self.first)
+        page = self.window._document
+        with patch("logreader.ui.qt_app.save_previous_session", side_effect=OSError("Disk full")), \
+                patch("logreader.ui.qt_app.confirm_action", return_value=False):
+            self.assertFalse(self.window.close())
+        self.assertIs(self.window._document, page)
+        wait_for_load(page)
+        self.assertTrue(self.window.close())
+        self.assertEqual(SessionStore.load(previous_session_path()).tabs[0].path, self.first)
+
+    def test_unreadable_previous_session_survives_empty_launch(self):
+        self.actions["Reopen previous session on startup"].trigger()
+        self.window.close()
+        path = previous_session_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"broken")
+        with patch("logreader.ui.qt_app.show_warning") as warning:
+            self.new_window()
+            warning.assert_called_once()
+        self.assertIsNone(self.window._document)
+        self.window.close()
+        self.assertEqual(path.read_bytes(), b"broken")
+
+    def test_history_can_be_paused_during_load_and_cleared_independently(self):
+        self.window.load_file(self.first)
+        wait_for_load(self.window._document)
+        self.window.load_file(self.second)
+        self.actions["Remember recent files"].trigger()
+        wait_for_load(self.window._document)
+        self.window.close()
+        self.new_window()
+        self.window.load_file(self.second)
+        wait_for_load(self.window._document)
+        file_menu = self.window.title_menus.findChild(QMenu, "fileMenu")
+        file_menu.aboutToShow.emit()
+        self.assertNotIn("Recent files", [action.text() for action in file_menu.actions()])
+        self.assertEqual(recent_files(), [self.first])
+        self.actions["Remember recent files"].trigger()
+        file_menu.aboutToShow.emit()
+        self.assertEqual(file_menu.actions()[-1].toolTip(), str(self.first))
+        self.window.load_file(self.second)
+        self.assertEqual(recent_files(), [self.second, self.first])
+        with patch("logreader.ui.qt_app.confirm_action", side_effect=[False, True]):
+            self.actions["Clear recent files"].trigger()
+            self.assertEqual(recent_files(), [self.second, self.first])
+            self.actions["Clear recent files"].trigger()
+        self.assertEqual(recent_files(), [])
+        self.assertTrue(self.second.exists())
+        self.assertEqual(self.window._document.session.path, self.second)
+
+    def test_open_dialog_uses_the_latest_folder_after_restart_only_when_available_and_enabled(self):
+        def open_directory():
+            with patch("logreader.ui.qt_app.QFileDialog.getOpenFileNames", return_value=([], "")) as dialog:
+                self.window.open_file()
+            return Path(dialog.call_args.args[2])
+
+        self.assertEqual(open_directory(), Path.home())
+        folder = self.root / "logs"
+        folder.mkdir()
+        latest = self.second.rename(folder / self.second.name)
+        self.window.load_files([self.first, latest])
+        wait_for_load(self.window._pages.widget(1))
+        self.window.close()
+        self.new_window()
+        latest.unlink()  # A rotated log can disappear while its folder remains.
+        self.assertEqual(open_directory(), folder)
+        self.actions["Remember recent files"].trigger()
+        self.assertEqual(open_directory(), Path.home())
+        self.actions["Remember recent files"].trigger()
+        folder.rmdir()
+        self.assertEqual(open_directory(), Path.home())
+
+    def test_unreadable_settings_keep_history_off_and_failed_writes_revert_the_toggle(self):
+        self.window.close()
+        preferences_path().parent.mkdir(parents=True, exist_ok=True)
+        preferences_path().write_text("broken", encoding="utf-8")
+        with patch("logreader.ui.qt_app.show_warning") as warning:
+            self.new_window()
+            warning.assert_called_once()
+            history = self.actions["Remember recent files"]
+            self.assertFalse(history.isChecked())
+            with patch("logreader.ui.qt_app.save_preferences", side_effect=OSError("Disk full")):
+                history.trigger()
+            self.assertFalse(history.isChecked())
+            self.assertIn("Disk full", warning.call_args.args[-1])
+        self.window.load_file(self.first)
+        wait_for_load(self.window._document)
+        self.assertEqual(recent_files(), [])

@@ -93,12 +93,12 @@ class ProfileMenuTests(unittest.TestCase):
         default = next(action for action in settings.actions() if action.text() == title)
         overwrite, restore = default.menu().actions()
         self.assertEqual([overwrite.text(), restore.text()],
-                         ["Overwrite with current settings", "Restore factory defaults"])
+                         ["Use settings from current tab", "Restore factory defaults"])
         return overwrite, restore
 
     def test_default_profile_applies_a_copy_to_new_files_and_restores_factory_settings(self):
         button = QDialogButtonBox.StandardButton
-        overwrite, restore = self.default_actions("Default profile")
+        overwrite, restore = self.default_actions("Patterns and options")
         self.assertFalse(overwrite.isEnabled())
         self.assertFalse(restore.isEnabled())
 
@@ -147,7 +147,7 @@ class ProfileMenuTests(unittest.TestCase):
 
     @patch("logreader.ui.qt_app.confirm_action", return_value=True)
     def test_invalid_default_can_be_restored_and_invalid_filters_cannot_overwrite_it(self, _confirm):
-        overwrite, restore = self.default_actions("Default profile")
+        overwrite, restore = self.default_actions("Patterns and options")
         path = default_profile_path()
         path.write_text("broken", encoding="utf-8")
         with patch("logreader.ui.qt_app.show_warning") as warning:
@@ -168,7 +168,7 @@ class ProfileMenuTests(unittest.TestCase):
 
     def test_default_appearance_uses_tab_zoom_and_wrapping_for_new_tabs(self):
         button = QDialogButtonBox.StandardButton
-        overwrite, restore = self.default_actions("Default appearance")
+        overwrite, restore = self.default_actions("Zoom and line wrapping")
         self.assertFalse(overwrite.isEnabled())
         self.assertFalse(restore.isEnabled())
         page = self.open_log("original.log")
@@ -219,7 +219,7 @@ class ProfileMenuTests(unittest.TestCase):
     def test_damaged_appearance_uses_factory_appearance_and_preserves_default_profile(self):
         page = self.open_log("first.log")
         page.filter_panel._limit_spin.setValue(1)
-        self.answer(self.default_actions("Default profile")[0], QDialogButtonBox.StandardButton.Yes)
+        self.answer(self.default_actions("Patterns and options")[0], QDialogButtonBox.StandardButton.Yes)
         saved_profile = default_profile_path().read_bytes()
         path = default_appearance_path()
         path.write_text('{"version":1,"font_size_points":-3,"line_wrapping":true}', encoding="utf-8")
@@ -228,7 +228,7 @@ class ProfileMenuTests(unittest.TestCase):
         warning.assert_called_once()
         self.assertEqual(second.filter_panel.capture_snapshot().max_lines_scanned, 1)
         self.assertEqual(second.results_view.capture_appearance(), page.results_view.capture_appearance())
-        self.answer(self.default_actions("Default appearance")[1], QDialogButtonBox.StandardButton.Yes)
+        self.answer(self.default_actions("Zoom and line wrapping")[1], QDialogButtonBox.StandardButton.Yes)
         self.assertFalse(path.exists())
         self.assertEqual(default_profile_path().read_bytes(), saved_profile)
 

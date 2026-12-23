@@ -37,7 +37,7 @@ class DocumentPage(QWidget):
 
     def __init__(
         self, parent: QWidget | None = None, *, scheduler: WorkScheduler | None = None,
-        show_performance: bool = False,
+        show_performance: bool = False, analyze_on_open: bool = False,
         claim_replacement: Callable[[DocumentPage, Path], bool] | None = None,
     ) -> None:
         super().__init__(parent)
@@ -53,6 +53,7 @@ class DocumentPage(QWidget):
         self._analysis_worker: AnalysisWorker | None = None
         self._workers: dict[int, AnalysisWorker | LoadWorker] = {}
         self._load_worker: LoadWorker | None = None
+        self._analyze_on_open = analyze_on_open
         self._pending_analysis: LogreaderConfig | None = None
         self._pending_result_names: dict[str, str] = {}
         self._from_saved_session = False
@@ -349,9 +350,13 @@ class DocumentPage(QWidget):
         self.load_queued = False
         config = self._pending_analysis
         self._pending_analysis = None
+        analyze_on_open = self._analyze_on_open
+        self._analyze_on_open = False
         self._show_loaded_log(self.session.path, loaded)
         if config is not None:
             self._start_analysis(config)
+        elif analyze_on_open:
+            self.analyze()
         self.load_finished.emit()
 
     @Slot(int, str)

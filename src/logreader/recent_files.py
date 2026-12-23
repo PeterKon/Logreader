@@ -26,6 +26,16 @@ def recent_files() -> list[Path]:
     return []
 
 
+def clear_recent_files() -> None:
+    database = _history_path()
+    if database.is_file():
+        try:
+            with closing(sqlite3.connect(database)) as connection, connection:
+                connection.execute("DELETE FROM files")
+        except sqlite3.Error as error:
+            raise OSError(str(error)) from error
+
+
 def record_recent_file(path: Path, opened: int) -> None:
     try:
         database = _history_path()

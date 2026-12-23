@@ -208,6 +208,8 @@ class SessionMenuController(QObject):
             self.menu.removeAction(action)
             action.deleteLater()
         self._recent_actions.clear()
+        if not self.window.preferences.remember_recent_files:
+            return
         paths = recent_files()
         if not paths:
             return

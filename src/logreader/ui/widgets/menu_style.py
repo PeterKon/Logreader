@@ -107,15 +107,16 @@ def style_checkbox_menu(menu: QMenu, action) -> None:
         QMenu::item { padding: 5px 34px 5px 10px; }
         QMenu::indicator { width: 0; height: 0; }
     """)
-    _MenuCheckbox(menu, action)
+    MenuCheckbox(menu, action)
 
 
-class _MenuCheckbox(QWidget):
-    """Draw the trailing checkbox without reserving Qt's leading icon column."""
+class MenuCheckbox(QWidget):
+    """Draw a themed checkbox at either edge of a menu action."""
 
-    def __init__(self, menu, action):
+    def __init__(self, menu, action, *, leading=False):
         super().__init__(menu)
         self.action = action
+        self.leading = leading
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         action.changed.connect(self.update)
         menu.installEventFilter(self)
@@ -124,7 +125,8 @@ class _MenuCheckbox(QWidget):
         if event.type() in (QEvent.Type.Show, QEvent.Type.Resize, QEvent.Type.LayoutRequest,
                             QEvent.Type.ActionChanged):
             bounds = watched.actionGeometry(self.action)
-            self.setGeometry(bounds.right() - 25, bounds.center().y() - 7, 16, 16)
+            left = bounds.left() + 6 if self.leading else bounds.right() - 25
+            self.setGeometry(left, bounds.center().y() - 7, 16, 16)
             self.setVisible(self.action.isVisible() and not bounds.isEmpty())
         return False
 
