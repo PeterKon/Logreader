@@ -106,7 +106,7 @@ class DocumentPage(QWidget):
         self.results_view.results_prepared.connect(self._apply_pending_result_names)
 
     def _rename_result(self, key: str, name: str) -> None:
-        if self.results_view.results_ready:
+        if self.results_view.results_ready and self._pending_analysis is None:
             self.results_view.rename_category(key, name)
         elif self.session.is_busy:
             self._pending_result_names[key] = name
@@ -202,6 +202,8 @@ class DocumentPage(QWidget):
 
     @property
     def active_status_message(self) -> str:
+        if self.session.has_document and self.session.load_error:
+            return self.status_message
         if self.results_view.source_active:
             message = self.results_view.source_view.status_message
             if self.session.encoding:
@@ -279,6 +281,24 @@ class DocumentPage(QWidget):
             self._bookmark_reset_notice = False
         self._queue_load(request_id, path, max_lines_scanned)
 
+    def reload_file(self) -> None:
+        if self._disposed or self.session.path is None or self.session.is_busy:
+            return
+        if not self.session.has_document:
+            self.load_file(self.session.path)
+            return
+        if self.results_view.results_ready:
+            config = self._capture_analysis_config()
+            if config is None:
+                return
+            self._pending_analysis = config
+            limit = config.max_lines_scanned
+        else:
+            limit = self.filter_panel.capture_snapshot().max_lines_scanned
+        request_id = self.session.begin_reload()
+        self._queue_load(request_id, self.session.path, limit)
+        self.busy_changed.emit()
+
     @property
     def unavailable_session_file(self) -> bool:
         return not self._disposed and self._from_saved_session and self.session.load_phase is LoadPhase.FAILED
@@ -337,10 +357,11 @@ class DocumentPage(QWidget):
         if self.session.active_load_id != request_id:
             return
         candidate = self.session.loading_path
-        if candidate != self.session.path:
-            # Include any note edits made while the candidate was being read.
+        replacing = candidate != self.session.path
+        if self.session.snapshot_id is not None or replacing:
+            # Include any note edits made while the file was being read.
             records = self._capture_bookmarks()
-            if self._claim_replacement is not None and not self._claim_replacement(self, candidate):
+            if replacing and self._claim_replacement is not None and not self._claim_replacement(self, candidate):
                 self._fail_load(request_id, "This file is already open in another tab.")
                 return
             self._pending_bookmarks = records
@@ -367,14 +388,16 @@ class DocumentPage(QWidget):
         self._load_worker = None
         self.load_queued = False
         self._pending_analysis = None
-        if self.unavailable_session_file:
+        if self.session.has_document:
+            self._set_status(f"Could not reload {self.session.path.name}. Showing the previous contents. {message}")
+        elif self.unavailable_session_file:
             self.file_warning.show_failure(self.session.path, self.session.load_error)
             if attempted != self.session.path:
                 self.file_warning.set_detail(f"Could not use {attempted}\n{message}")
             self._set_status(f"File unavailable: {self.session.path.name}")
         else:
             self._set_status(f"Could not load {self.session.path.name}: {message}. Press Analyze to retry.")
-        if attempted == self.session.path:
+        if not self.session.has_document and attempted == self.session.path:
             self._bookmark_reset_notice = False
             placeholder = ("Source file unavailable." if self.unavailable_session_file else
                            f"Could not load the file: {message}. Press Analyze to retry.")
@@ -383,22 +406,27 @@ class DocumentPage(QWidget):
         self.busy_changed.emit()
         self.load_finished.emit()
 
-    def analyze(self) -> None:
-        """Analyze the loaded file using the current controls."""
-
-        if self._disposed or self.session.path is None or self.session.is_busy or self.unavailable_session_file:
-            return
-
+    def _capture_analysis_config(self) -> LogreaderConfig | None:
         try:
             config = self.build_config()
             config.search_patterns()  # Validate before discarding the loaded snapshot.
         except ValueError as error:
             self._set_status(f"Analysis failed: {error}")
             self.analysis_failed.emit(str(error))
-            return
+            return None
 
         self.filter_panel.bind_result_keys()
         self._pending_result_names.clear()
+        return config
+
+    def analyze(self) -> None:
+        """Analyze the loaded file using the current controls."""
+
+        if self._disposed or self.session.path is None or self.session.is_busy or self.unavailable_session_file:
+            return
+        config = self._capture_analysis_config()
+        if config is None:
+            return
         if (not self.session.has_document or
                 len(self.session.lines) < min(config.max_lines_scanned, self.session.total_line_count)):
             self.load_file(

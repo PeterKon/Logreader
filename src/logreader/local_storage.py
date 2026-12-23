@@ -1,7 +1,8 @@
-"""Local application data folders and atomic UTF-8 JSON writes."""
+"""Local application data folders and atomic file writes."""
 
 import json
 import os
+from collections.abc import Iterable
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -20,15 +21,16 @@ def data_directory(folder: str, override_variable: str) -> Path:
     return Path(location) / "Logreader" / folder
 
 
-def _write_bytes(path: Path, payload: bytes) -> None:
+def write_chunks(path: Path, chunks: Iterable[bytes]) -> None:
     output = QSaveFile(str(path))
     try:
         if not output.open(QIODevice.OpenModeFlag.WriteOnly):
             raise OSError(output.errorString())
-        if output.write(payload) != len(payload):
-            message = output.errorString()
-            output.cancelWriting()
-            raise OSError(message)
+        for chunk in chunks:
+            if output.write(chunk) != len(chunk):
+                message = output.errorString()
+                output.cancelWriting()
+                raise OSError(message)
         if not output.commit():
             raise OSError(output.errorString())
     finally:
@@ -41,13 +43,13 @@ def write_json(path: Path, data: dict, *, overwrite: bool = True) -> None:
     payload = (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     path.parent.mkdir(parents=True, exist_ok=True)
     if overwrite:
-        _write_bytes(path, payload)
+        write_chunks(path, (payload,))
         return
     # QSaveFile replaces its target. For a new name, publish the complete file
     # without replacing a file created by another writer in the meantime.
     with TemporaryDirectory(dir=path.parent) as staging:
         staged = Path(staging) / "new"
-        _write_bytes(staged, payload)
+        write_chunks(staged, (payload,))
         if os.name == "nt":
             staged.rename(path)  # On Windows rename fails if the target exists.
         else:

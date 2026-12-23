@@ -1,9 +1,11 @@
-"""File menu actions for saving and opening sessions."""
+"""File menu actions for logs, results and sessions."""
 
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Qt
+from PySide6.QtCore import QObject, Qt, QThreadPool, Slot
+from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -17,9 +19,17 @@ from PySide6.QtWidgets import (
 from ..recent_files import recent_files
 from ..session_snapshot import SESSION_EXTENSION
 from ..sessions import SessionExistsError, SessionStore
+from ..workers.export_worker import ExportWorker
 from .dialogs import CompactDialog, NameDialog, confirm_action, show_warning
 from .file_labels import file_label
-from .menu_icons import FOLDER_PATH, SAVE_PATH, menu_icon
+from .menu_icons import (
+    EXPORT_PATH,
+    FOLDER_PATH,
+    RELOAD_PATH,
+    SAVE_PATH,
+    SESSION_PATH,
+    menu_icon,
+)
 from .theme import THEME_COLORS as C
 from .widgets.menu_style import add_menu_heading
 
@@ -193,12 +203,25 @@ class SessionMenuController(QObject):
         self.window = window
         self.menu = menu
         self._recent_actions = []
+        self._export_worker = None
         menu.clear()
         menu.setToolTipsVisible(True)
         menu.setStyleSheet("QMenu::icon { left: 6px; }")
+        open_file = menu.addAction(menu_icon(FOLDER_PATH), "Open file…")
+        open_file.setShortcut(QKeySequence("Ctrl+O"))
+        open_file.setAutoRepeat(False)
+        open_file.triggered.connect(window.open_file)
+        menu.addSeparator()
+        self.reload_action = menu.addAction(menu_icon(RELOAD_PATH), "Reload file")
+        self.reload_action.setShortcut(QKeySequence("F5"))
+        self.reload_action.setAutoRepeat(False)
+        self.reload_action.triggered.connect(self.reload_file)
+        self.export_action = menu.addAction(menu_icon(EXPORT_PATH), "Export results…")
+        self.export_action.triggered.connect(self.export_results)
+        menu.addSeparator()
+        menu.addAction(menu_icon(SESSION_PATH), "Open session…").triggered.connect(self.open_session)
         self.save_action = menu.addAction(menu_icon(SAVE_PATH), "Save session…")
         self.save_action.triggered.connect(self.save_session)
-        menu.addAction(menu_icon(FOLDER_PATH), "Open session…").triggered.connect(self.open_session)
         menu.aboutToShow.connect(self.update_state)
         menu.aboutToShow.connect(self._refresh_recent_files)
         self.update_state()
@@ -222,7 +245,60 @@ class SessionMenuController(QObject):
             self._recent_actions.append(action)
 
     def update_state(self):
-        self.save_action.setEnabled(self.window._tabs.count() > 0)
+        page = self.window._document
+        self.reload_action.setEnabled(page is not None and not page.session.is_busy)
+        self.export_action.setEnabled(
+            page is not None and page.session.has_document and page.results_view.results_ready
+            and self._export_worker is None
+        )
+        self.save_action.setEnabled(page is not None)
+
+    def reload_file(self):
+        page = self.window._document
+        if page is not None:
+            page.reload_file()
+
+    def export_results(self):
+        page = self.window._document
+        if not self.export_action.isEnabled() or page is None:
+            return
+        source = page.session.path
+        report = page.results_view.editor.presentation
+        filename, _ = QFileDialog.getSaveFileName(
+            self.window, "Export results", str(source.with_name(f"{source.stem}-results.txt")), "Text files (*.txt)",
+        )
+        if (not filename or page is not self.window._document or not self.export_action.isEnabled()
+                or page.results_view.editor.presentation is not report):
+            return
+        try:
+            path = Path(filename).resolve()
+            if os.path.normcase(str(path)) in self.window._documents_by_path:
+                raise ValueError("Choose a different name. This file is open in Logreader.")
+        except (OSError, RuntimeError, ValueError) as error:
+            show_warning(self.window, "Could not export results", str(error))
+            return
+        self._export_worker = ExportWorker(path, report.export_lines())
+        self._export_worker.signals.finished.connect(self._export_finished)
+        self.update_state()
+        self._export_message = f"Exporting results to {path.name}…"
+        self.window.statusBar().showMessage(self._export_message)
+        QThreadPool.globalInstance().start(self._export_worker)
+
+    @Slot(str)
+    def _export_finished(self, error):
+        path = self._export_worker.path
+        self._export_worker = None
+        self.update_state()
+        if self.window._shutting_down:
+            return
+        status = self.window.statusBar()
+        # A tab change or new analysis may have replaced the progress message.
+        if status.currentMessage() == self._export_message:
+            page = self.window._document
+            previous = page.active_status_message if page else "Ready"
+            status.showMessage(previous if error else f"Results exported to {path}")
+        if error:
+            show_warning(self.window, "Could not export results", f"{path}\n{error}")
 
     def save_session(self) -> bool:
         try:

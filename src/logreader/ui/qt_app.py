@@ -1417,7 +1417,6 @@ class LogreaderWindow(TitleBarWindow):
         self._refresh_loading_status()
         self._present_analysis_busy()
 
-        self._session_menu.update_state()
         self._update_view_menu()
         self._update_default_actions()
 
@@ -1662,6 +1661,7 @@ class LogreaderWindow(TitleBarWindow):
         page.results_view.maximized_changed.connect(self._update_view_menu)
         page.results_view.view_options_changed.connect(self._update_view_menu)
         page.results_view.view_state_changed.connect(self._refresh_loading_status)
+        page.results_view.results_prepared.connect(self._session_menu.update_state)
         page.busy_changed.connect(self._present_analysis_busy)
         page.profile_state_changed.connect(self._profiles_menu.update_state)
         page.replace_file_requested.connect(self._choose_replacement)
@@ -1730,6 +1730,7 @@ class LogreaderWindow(TitleBarWindow):
             self.setCursor(Qt.CursorShape.WaitCursor)
         else:
             self.unsetCursor()
+        self._session_menu.update_state()
         if hasattr(self, "_profiles_menu"):
             self._profiles_menu.update_state()
 

@@ -1,4 +1,4 @@
-from PySide6.QtCore import QPointF, Qt
+from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 
 from .theme import THEME_COLORS
@@ -27,6 +27,22 @@ stroke(SAVE_PATH, (4, 12.5), (4, 8), (10, 8), (10, 12.5))
 FOLDER_PATH = QPainterPath()
 stroke(FOLDER_PATH, (1.5, 11.5), (1.5, 2.5), (5, 2.5), (6.5, 4), (12, 4), (12, 6))
 stroke(FOLDER_PATH, (1.5, 11.5), (3.5, 6), (13, 6), (11, 11.5), (1.5, 11.5))
+
+RELOAD_PATH = QPainterPath()
+_reload_circle = QRectF(1.45, 1.45, 11.1, 11.1)
+RELOAD_PATH.arcMoveTo(_reload_circle, 31)
+RELOAD_PATH.arcTo(_reload_circle, 31, 302)
+stroke(RELOAD_PATH, (12.5, 1.1), (12.5, 4.5), (9, 4.5))
+
+EXPORT_PATH = QPainterPath()
+stroke(EXPORT_PATH, (1.6, 8.6), (1.6, 12.3), (12.4, 12.3), (12.4, 8.6))
+stroke(EXPORT_PATH, (7, 1.4), (7, 9.1))
+stroke(EXPORT_PATH, (3.9, 4.6), (7, 1.4), (10.1, 4.6))
+
+SESSION_PATH = QPainterPath()
+SESSION_PATH.addRoundedRect(QRectF(1.5, 1.5, 11, 10.75), 1.2, 1.2)
+stroke(SESSION_PATH, (1.7, 5.2), (12.35, 5.2))
+stroke(SESSION_PATH, (6, 1.75), (6, 5.1))
 
 PROFILE_PATH = QPainterPath()
 for y, x in ((3, 9), (7, 4), (11, 8)):

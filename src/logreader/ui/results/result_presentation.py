@@ -1,5 +1,6 @@
 """Compact display index over logical result rows and structural rows."""
 from bisect import bisect_right
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 from logreader.core import COMBINED_CATEGORY_KEY, ResultLine
@@ -20,6 +21,10 @@ class Decoration:
     fragments: list
     kind: str = "structure"
     last: bool = False
+
+    @property
+    def text(self) -> str:
+        return "".join(fragment.text for fragment in self.fragments)
 
 
 class PresentationModel:
@@ -155,16 +160,35 @@ class PresentationModel:
         entry = self.entry(row)
         if isinstance(entry, int):
             return self.logical.line(entry)
-        return ResultLine(0, "".join(fragment.text for fragment in entry.fragments))
+        return ResultLine(0, entry.text)
 
-    def iter_texts(self):
+    def _iter_rows(self) -> Iterator[ResultLine | Decoration]:
         lines = self.logical.iter_lines()
         for i, run in enumerate(self.runs):
             if isinstance(run, int):
                 for _ in range(self.starts[i], self.starts[i + 1]):
-                    yield next(lines).text
+                    yield next(lines)
             else:
-                yield "".join(fragment.text for fragment in run.fragments)
+                yield run
+
+    def iter_texts(self):
+        return (entry.text for entry in self._iter_rows())
+
+    def export_lines(self) -> Iterator[str]:
+        # Only custom labels can change while the report is being written.
+        labels = {row: self.entry(row).text for entries in self._label_fragments.values() for row, _, _ in entries}
+        width = len(str(self.max_source_line))
+
+        def report():
+            for row, line in enumerate(self._iter_rows()):
+                if isinstance(line, ResultLine):
+                    marker = ">" if line.is_match else " "
+                    yield f"{marker} {line.number:>{width}} | {line.text}"
+                elif row < self.row_count - 1:
+                    text = labels[row] if row in labels else line.text
+                    yield text.replace("\u00a0", " ")
+
+        return report()
 
     def resolve(self, location):
         row = self.logical.resolve(location)

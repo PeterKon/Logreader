@@ -8,7 +8,8 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPoint
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QMenu
 
 from logreader.filter_snapshot import FilterSnapshot, PatternSnapshot
@@ -61,8 +62,10 @@ class SessionMenuTests(unittest.TestCase):
     def new_window(self):
         self.window = LogreaderWindow()
         self.addCleanup(retire_window, self.window)
-        menu = self.window.title_menus.findChild(QMenu, "fileMenu")
-        self.save, self.open = menu.actions()
+        self.menu = self.window.title_menus.findChild(QMenu, "fileMenu")
+        self.open_file, self.reload, self.export, self.open, self.save = (
+            action for action in self.menu.actions() if not action.isSeparator()
+        )
 
     def test_save_restart_recover_and_reopen_through_file_menu(self):
         def save_as(name):
@@ -188,13 +191,119 @@ class SessionMenuTests(unittest.TestCase):
 
     def test_file_menu_rows_reach_the_right_edge(self):
         self.open_original()
-        menu = self.window.title_menus.findChild(QMenu, "fileMenu")
+        menu = self.menu
         menu.popup(QPoint(100, 100))
         self.addCleanup(menu.close)
         self.app.processEvents()
-        for action in (self.save, self.open):
+        for action in (self.open_file, self.reload, self.export, self.open, self.save):
             point = QPoint(menu.width() - 2, menu.actionGeometry(action).center().y())
             self.assertIs(menu.actionAt(point), action)
+
+    def test_open_and_reload_shortcuts_refresh_only_the_selected_file(self):
+        self.window.show()
+        self.window.activateWindow()
+        self.app.processEvents()
+        other = self.root / "other.log"
+        other.write_text("old\n", encoding="utf-8")
+        with patch("logreader.ui.qt_app.QFileDialog.getOpenFileNames",
+                   return_value=([str(self.original), str(other)], "")):
+            QTest.keyClick(self.window.windowHandle(), Qt.Key.Key_O, Qt.KeyboardModifier.ControlModifier)
+        first, second = (self.window._pages.widget(i) for i in range(2))
+        for page in (first, second):
+            wait_for_load(page)
+        self.window._select_document(second)
+        self.original.write_text("not reloaded\n", encoding="utf-8")
+        other.write_text("new\n", encoding="utf-8")
+        second.results_view._search_input.setFocus()
+        QTest.keyClick(self.window.windowHandle(), Qt.Key.Key_F5)
+        wait_for_load(second)
+        self.assertIs(self.window._document, second)
+        self.assertEqual(self.window._tabs.count(), 2)
+        self.assertEqual(first.session.lines, ("original",))
+        self.assertEqual(second.session.lines, ("new",))
+        self.assertIsNone(second.session.analysis)
+
+    def test_reload_keeps_work_on_failure_and_refreshes_results_and_bookmarks_on_success(self):
+        self.original.write_text("header\nERROR: stable\ntrailer\n", encoding="utf-8")
+        page = self.open_original()
+        view = page.results_view
+        page.filter_panel.restore_snapshot(FilterSnapshot(context=0, enabled_patterns=("error_colon",),
+                                                          max_lines_scanned=3))
+        page.filter_panel.set_pattern_drafts("draft", "[")
+        page.analyze()
+        wait_until(lambda: not page.session.is_busy)
+        source = SourceLocation(page.session.snapshot_id, 2)
+        view.bookmarks.add(view.model.location(0), "Stable")
+        view.bookmarks.items[source].note = "Keep this note"
+        view.bookmarks.add(SourceLocation(page.session.snapshot_id, 3), "Trailer")
+        saved = page.capture_session_tab()
+        old_model = view.model
+        view.set_source_active(True)
+        self.original.unlink()
+        self.reload.trigger()
+        wait_for_load(page)
+        self.assertIn("Could not reload", page.active_status_message)
+        self.assertIs(view.model, old_model)
+        self.assertEqual(page.capture_session_tab(), saved)
+        self.assertTrue(self.export.isEnabled())
+
+        self.original.write_text("header\nERROR: stable\nchanged\nERROR: appended\n", encoding="utf-8")
+        self.reload.trigger()
+        self.assertFalse(self.reload.isEnabled())
+        self.assertFalse(self.export.isEnabled())
+        # A later edit must not trigger a second read and discard the restored bookmarks.
+        page.filter_panel._limit_spin.setValue(10)
+        wait_until(lambda: not page.session.is_busy)
+        self.assertTrue(view.source_active)
+        self.assertEqual(page.session.analysis.line_count, 3)
+        self.assertEqual([line.number for line in view.model.iter_lines()], [2, 4])
+        self.assertEqual(page.capture_session_tab(), replace(saved, filters=replace(saved.filters, max_lines_scanned=10)))
+        self.assertEqual(view.source_view.bookmarked_lines, {2})
+        self.assertEqual(view.bookmarks.strip.tabText(1), "Unresolved - Trailer")
+        self.assertTrue(self.export.isEnabled())
+
+    def test_export_includes_the_full_numbered_report_before_background_loading_finishes(self):
+        self.original.write_text("excluded\nbefore\nhit café\nafter\nignored\n" + "hit test\n" * 5000,
+                                 encoding="utf-8")
+        page = self.open_original()
+        page.filter_panel.restore_snapshot(FilterSnapshot(
+            enabled_patterns=(), custom_patterns=(PatternSnapshot("hit"),),
+            max_lines_scanned=5004, context=1, combined_view=False,
+        ))
+        view = page.results_view
+        view.results_prepared.connect(lambda: setattr(view.loader, "background", False))
+        page.analyze()
+        wait_until(lambda: view.results_ready)
+        self.assertFalse(view.loader.done)
+        view.rename_category("custom_1", "Service events")
+        view.set_source_active(True)
+        target = self.root / "report.txt"
+        with patch("logreader.ui.session_menu.QFileDialog.getSaveFileName", return_value=(str(target), "")) as save:
+            self.export.trigger()
+            self.assertEqual(Path(save.call_args.args[2]), self.root / "original-results.txt")
+        wait_until(self.export.isEnabled)
+        report = target.read_text(encoding="utf-8")
+        self.assertIn("Only 5,004 of", report)
+        self.assertIn("Service events - 5001 matches", report)
+        self.assertIn("     2 | before\n>    3 | hit café\n     4 | after", report)
+        self.assertNotIn("excluded", report)
+        self.assertTrue(report.endswith("> 5005 | hit test\n"))
+        self.warning.assert_not_called()
+
+    def test_export_cancel_open_log_and_write_failure_leave_the_source_untouched(self):
+        page = self.open_original()
+        page.analyze()
+        wait_until(lambda: not page.session.is_busy)
+        with patch("logreader.ui.session_menu.QFileDialog.getSaveFileName",
+                   side_effect=[("", ""), (str(self.original), ""), (str(self.root / "missing" / "report.txt"), "")]):
+            self.export.trigger()
+            self.warning.assert_not_called()
+            self.export.trigger()
+            self.assertIn("open in Logreader", self.warning.call_args.args[2])
+            self.export.trigger()
+            wait_until(self.export.isEnabled)
+        self.assertEqual(self.warning.call_count, 2)
+        self.assertEqual(self.original.read_text(encoding="utf-8"), "original\n")
 
     def test_recent_files_survive_restart_and_reopen_in_order(self):
         paths = [self.root / f"server-{i}.log" for i in range(9)]
@@ -207,16 +316,17 @@ class SessionMenuTests(unittest.TestCase):
             wait_for_load(self.window._pages.widget(index))
         self.window.close()
         self.new_window()
-        menu = self.window.title_menus.findChild(QMenu, "fileMenu")
+        menu = self.menu
 
         def entries():
             menu.popup(QPoint(100, 100))
             self.app.processEvents()
             actions = menu.actions()
-            self.assertEqual(actions[2].text(), "Recent files")
-            self.assertFalse(actions[2].isEnabled())
+            heading = actions.index(self.save) + 1
+            self.assertEqual(actions[heading].text(), "Recent files")
+            self.assertFalse(actions[heading].isEnabled())
             menu.close()
-            return actions[3:]
+            return actions[heading + 1:]
 
         actions = entries()
         self.assertEqual([action.toolTip() for action in actions], [str(p) for p in paths[:0:-1]])
@@ -238,10 +348,17 @@ class SessionMenuTests(unittest.TestCase):
                          [str(paths[1]), str(paths[2]), *(str(p) for p in paths[:2:-1])])
 
     def test_file_actions_create_unique_snapshots_and_require_tabs_to_save(self):
-        self.assertEqual((self.save.text(), self.open.text()), ("Save session…", "Open session…"))
+        self.assertEqual([action.text() for action in self.menu.actions()], [
+            "Open file…", "", "Reload file", "Export results…", "", "Open session…", "Save session…",
+        ])
+        self.assertTrue(self.open_file.isEnabled())
+        self.assertFalse(self.reload.isEnabled())
+        self.assertFalse(self.export.isEnabled())
         self.assertFalse(self.save.isEnabled())
         self.assertTrue(self.open.isEnabled())
         self.open_original()
+        self.assertTrue(self.reload.isEnabled())
+        self.assertFalse(self.export.isEnabled())
         self.assertTrue(self.save.isEnabled())
         instant = datetime(2026, 11, 2, 10, 11, 12, tzinfo=timezone.utc)
         base = instant.astimezone().strftime("%Y-%m-%d %H-%M-%S")

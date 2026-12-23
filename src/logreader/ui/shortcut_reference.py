@@ -8,7 +8,8 @@ SHORTCUTS_TITLE = "Keyboard and mouse shortcuts"
 
 SHORTCUT_GROUPS = (
     ("Files and tabs", (
-        ("Open new file", "Alt+O"),
+        ("Open file", "Ctrl+O or Alt+O"),
+        ("Reload file", "F5"),
         ("Analyze file", "Alt+A"),
         ("Next tab", "Ctrl+Tab"),
         ("Previous tab", "Ctrl+Shift+Tab"),

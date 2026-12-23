@@ -80,9 +80,18 @@ class DocumentSession:
         else:
             self.clear()
             self.path = Path(source_path)
+        return self._start_load(Path(source_path))
+
+    def begin_reload(self) -> int:
+        """Keep the readable snapshot until a new read of the same path succeeds."""
+        if not self.has_document or self.is_busy:
+            raise RuntimeError("A loaded, idle document is required to reload")
+        return self._start_load(self.path)
+
+    def _start_load(self, path: Path) -> int:
         self.request_generation += 1
         self.active_load_id = self.request_generation
-        self.loading_path = Path(source_path)
+        self.loading_path = path
         self.load_phase = LoadPhase.LOADING
         return self.active_load_id
 
@@ -96,11 +105,11 @@ class DocumentSession:
         return True
 
     def fail_loading(self, request_id: int, message: str) -> bool:
-        """Retain the path and failure details without marking it ready."""
+        """Fall back to the previous snapshot if a reload failed."""
         if self.active_load_id != request_id or self.load_phase is not LoadPhase.LOADING:
             return False
         self.active_load_id = None
-        self.load_phase = LoadPhase.FAILED
+        self.load_phase = LoadPhase.LOADED if self.snapshot_id is not None else LoadPhase.FAILED
         if self.loading_path == self.path:
             self.load_error = message
         self.loading_path = None
@@ -234,7 +243,7 @@ class DocumentSession:
         if self.load_phase is LoadPhase.LOADING:
             self.active_load_id = None
             self.loading_path = None
-            self.load_phase = LoadPhase.EMPTY
+            self.load_phase = LoadPhase.LOADED if self.snapshot_id is not None else LoadPhase.EMPTY
         self._finish_request()
         return True
 
