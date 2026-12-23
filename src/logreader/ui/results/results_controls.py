@@ -134,10 +134,9 @@ class ResultsControls(QWidget):
         self._contract_icon = diagonal_resize_icon(contract=True)
         self._maximize_button = QPushButton()
         configure_action_button(self._maximize_button)
-        self._maximize_button.setIcon(self._expand_icon)
+        self._update_maximize_button()
         self._maximize_button.setIconSize(QSize(18, 18))
         self._maximize_button.setObjectName("maximizeResultsButton")
-        self._maximize_button.setAccessibleName("Maximize results")
         self._maximize_button.setFixedSize(38, 28)
         self._maximize_button.setStyleSheet(
             "QPushButton#maximizeResultsButton {"
@@ -145,7 +144,6 @@ class ResultsControls(QWidget):
             "}"
             "QToolTip { font-weight: 400; }"
         )
-        self._maximize_button.setToolTip("Expand results window")
         self._maximize_button.clicked.connect(self.toggle_maximized)
         header_layout.addWidget(self._maximize_button)
         # Add four transparent pixels between the 16 px symbol and the label.
@@ -454,15 +452,14 @@ class ResultsControls(QWidget):
 
         self.source_view.clear_target()
         self._maximized = maximized
-        if maximized:
-            self._maximize_button.setIcon(self._contract_icon)
-            self._maximize_button.setAccessibleName("Restore layout")
-            self._maximize_button.setToolTip("Show menu and filters")
-        else:
-            self._maximize_button.setIcon(self._expand_icon)
-            self._maximize_button.setAccessibleName("Maximize results")
-            self._maximize_button.setToolTip("Expand results window")
+        self._update_maximize_button()
         self.maximized_changed.emit(maximized)
+
+    def _update_maximize_button(self) -> None:
+        label = "Show patterns and options" if self._maximized else "Hide patterns and options"
+        self._maximize_button.setIcon(self._contract_icon if self._maximized else self._expand_icon)
+        self._maximize_button.setAccessibleName(label)
+        self._maximize_button.setToolTip(label)
 
 
     @Slot()

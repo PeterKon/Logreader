@@ -37,6 +37,7 @@ class PresentationModel:
         self.source_starts, self.display_starts = [], []
         self._section_rows = []
         self.match_labels: dict[str, str] = {}
+        self.pinned_start = 0
         self._label_fragments = {}
         if not defer:
             for _ in self.prepare():
@@ -61,6 +62,14 @@ class PresentationModel:
         self._decorations(summary_operations(model.analysis, config), "summary")
         if len(self.runs) > summary_start:
             self.runs[-1].last = True
+        # A fixed summary replaces the leading counts and their blank separator.
+        # Always keep any scan-limit warning at the start of the report accessible.
+        if not self.header_operations and self.match_labels:
+            self.pinned_start = next(
+                (row for row, entry in enumerate(self.runs)
+                 if entry.fragments and entry.fragments[0].role == "summary_subheading"),
+                self.row_count + 1,
+            )
         for section in model.sections:
             presentation = section.presentation
             if presentation.key == COMBINED_CATEGORY_KEY:

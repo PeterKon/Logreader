@@ -689,6 +689,63 @@ class ResultsViewTests(unittest.TestCase):
         bar.set_marker_rows(matches=bar.match_rows, hits=self.view._search_matches)
         self.assertEqual(bar._marker_rows_for_groove(groove), markers)
 
+    def test_pinning_and_resizing_preserve_search_and_align_pips_with_destinations(self):
+        view = self.view
+        lines = ["ERROR: ordinary"] * 300
+        for row in (30, 110, 190, 255):
+            lines[row] = "ERROR: needle " + "long payload " * 160 + "needle"
+        editor = self.render(lines)
+        bar = view.global_scroll
+        view._search_input.setText("needle")
+        view.search_results()
+        wait_for_search(view)
+        hits = view._search_matches
+
+        def settle():
+            self.app.processEvents()
+            wait_for_search(view)
+            wait_until(lambda: editor.end_top() is not None and bar.maximum() == editor.end_scroll_maximum()
+                       and (editor.wrapped_lines is None or editor.wrapped_lines.settled))
+
+        for wrap in (False, True):
+            view.set_line_wrapping(wrap)
+            settle()
+            view._navigate_search(2)
+            settle()
+            for pinned in (True, False):
+                with self.subTest(wrap=wrap, pinned=pinned):
+                    size = view.size()
+                    height = editor.viewport().height()
+                    view.set_summary_pinned(pinned)
+                    settle()
+                    self.assertEqual(view.size(), size)
+                    delta = view._pinned_summary.height()
+                    self.assertEqual(editor.viewport().height(), height - delta if pinned else height + delta)
+                    self.assertIs(view._search_matches, hits)
+                    self.assertEqual(view._current_search_match, 2)
+                    self.assertIn(slider_rect(bar).center().y(), bar._marker_rows_for_groove(groove_rect(bar)))
+
+                    view.resize(720 if pinned else 900, 410 if pinned else 550)
+                    settle()
+                    pips = bar._marker_rows_for_groove(groove_rect(bar))
+                    self.assertEqual(len(pips), 8 if wrap else 4)
+                    for index in (0, 3, 7, 2):
+                        view._navigate_search(index)
+                        wait_for_search(view)
+                        self.assertEqual(slider_rect(bar).center().y(), pips[index if wrap else index // 2])
+
+        editor.scroll_visual_lines(12)
+        wait_for_navigation(view)
+        top = editor.top_point()
+        view.set_summary_pinned(True)
+        settle()
+        self.assertEqual(editor.top_point(), top)
+        view.zoom(2)
+        settle()
+        view._navigate_search(3)
+        wait_for_search(view)
+        self.assertEqual(slider_rect(bar).center().y(), bar._marker_rows_for_groove(groove_rect(bar))[3])
+
     def test_search_controls_center_matches_in_both_viewers_and_result_modes(self):
         prefix = "ERROR: 😀 " + "wrapped words " * 40
         lines = tuple((prefix + "needle tail" if i in (120, 220) else
@@ -942,6 +999,76 @@ class ResultsViewTests(unittest.TestCase):
                 self.assertEqual(view._current_search_match, len(hits) - 1)
                 self.assert_search_scroll_settles_once(view._search_input.returnPressed.emit)
                 self.assertEqual(view._current_search_match, 0)
+
+    def test_pinned_counts_follow_pattern_identity_renames_source_and_reanalysis(self):
+        view = self.view
+        config = LogreaderConfig(context=0, enabled_patterns=("fatal",), regex_patterns=("x+", "y+"),
+                                 regex_pattern_names=("Same", "Same"))
+        editor = self.render(("x xx yyy",) * 120, config)
+        view.set_summary_pinned(True)
+        wait_for_navigation(view)
+        summary = view._pinned_summary
+        self.assertEqual(summary.total.text(), "360 matches")
+        self.assertEqual(editor.firstVisibleBlock().text(), "No matches:")
+        first, second = summary.toolbar.actions()
+        self.assertEqual([first.text(), second.text()], ["Same (regex) 240", "Same (regex) 120"])
+        view.global_scroll.setValue(80)
+        wait_for_navigation(view)
+        self.assertTrue(summary.isVisible())
+        QTest.mouseClick(summary.toolbar.widgetForAction(second), Qt.MouseButton.LeftButton)
+        wait_for_search(view)
+        self.assertEqual(view._results_query.key, "regex_2")
+        self.assertEqual(editor.caret, TextPoint(editor.presentation.display_row(0), 5))
+        self.assertTrue(view._search_input.hasFocus())
+        view.rename_category("regex_2", "Updated (regex)")
+        self.assertEqual(second.text(), "Updated (regex) 120")
+        self.assertEqual(view._search_input.text(), "Updated (regex)")
+
+        view.set_source_active(True)
+        wait_source(view)
+        self.assertFalse(summary.isVisible())
+        view.set_source_active(False)
+        wait_for_navigation(view)
+        self.assertTrue(summary.isVisible())
+        self.assertTrue(second.isChecked())
+        view._search_input.clear()
+        self.assertFalse(second.isChecked())
+        view.begin_analysis()
+        self.assertFalse(summary.isVisible())
+        self.render(("FATAL",), config)
+        self.assertEqual(view._pinned_summary.total.text(), "1 match")
+        self.assertEqual([a.text() for a in view._pinned_summary.toolbar.actions()], ["FATAL 1"])
+        self.render(("nothing",), config)
+        self.assertFalse(view.can_pin_summary)
+        self.assertIsNone(view._pinned_summary)
+
+    def test_pinned_overflow_can_reach_the_last_pattern_without_widening_the_window(self):
+        view = self.view
+        patterns = tuple(f"event & {i:03}" for i in range(100))
+        config = LogreaderConfig(context=0, enabled_patterns=(), custom_patterns=patterns)
+        editor = self.render(patterns, config)
+        view.resize(700, 360)
+        size = view.size()
+        view.set_summary_pinned(True)
+        wait_for_navigation(view)
+        self.assertEqual(view.size(), size)
+        self.assertEqual(editor.firstVisibleBlock().text(), patterns[0])
+        more = view._pinned_summary.toolbar.findChild(QToolButton, "qt_toolbar_ext_button")
+        menu = more.menu()
+        self.addCleanup(menu.close)
+        menu.popup(more.mapToGlobal(more.rect().bottomLeft()))
+        QTest.keyClick(menu, Qt.Key.Key_End)
+        last = menu.actions()[-1]
+        self.assertTrue(menu.rect().contains(menu.actionGeometry(last).center()))
+        QTest.keyClick(menu, Qt.Key.Key_Return)
+        wait_for_search(view)
+        self.assertEqual(view._search_input.text(), patterns[-1])
+        self.assertEqual(editor.caret, TextPoint(editor.presentation.display_row(len(patterns) - 1)))
+        view.set_summary_pinned(False)
+        wait_for_navigation(view)
+        QTest.keyClick(editor, Qt.Key.Key_Home)
+        wait_for_navigation(view)
+        self.assertEqual(editor.firstVisibleBlock().text(), "100 matches:")
 
     def test_switching_pending_patterns_with_identical_names_and_editing_the_label(self):
         view = self.view

@@ -24,6 +24,7 @@ from logreader.ui.widgets.input_menus import ScrollbarContextMenu
 from logreader.ui.widgets.line_number_editor import LineNumberEditor
 from logreader.ui.widgets.search_widgets import search_count_text
 
+from .match_summary import PinnedMatchSummary
 from .range_loading import SparseLoader
 from .result_coordinates import TextPoint
 from .result_headers import scan_limit_operations
@@ -79,6 +80,7 @@ class DecoratedSparseEditor(SparseResultsEditor):
 class ResultsView(ResultsControls):
     loading_status_changed = Signal(str)
     view_state_changed = Signal()
+    view_options_changed = Signal()
     results_prepared = Signal()
     retired = Signal()
 
@@ -86,6 +88,8 @@ class ResultsView(ResultsControls):
         self.logical = None
         self._closed = False
         self._line_wrapping = False
+        self._summary_pinned = False
+        self._pinned_summary = None
         self._formats = {}
         self._overlays = {}
         self._bookmark_rows = {}
@@ -145,6 +149,10 @@ class ResultsView(ResultsControls):
             self.retired.emit()
 
     def _install_presentation(self, presentation):
+        if self._pinned_summary is not None:
+            self._pinned_summary.hide()
+            self._pinned_summary.deleteLater()
+            self._pinned_summary = None
         old = self._editor
         font = old.font()
         had_focus = old.hasFocus() or self._analysis_message.hasFocus()
@@ -177,6 +185,8 @@ class ResultsView(ResultsControls):
         self.logical = presentation.logical
         self._editor = DecoratedSparseEditor(presentation, self)
         editor = self._editor
+        if self.summary_pinned:
+            editor.first_scroll_row = presentation.pinned_start
         if presentation.match_labels:
             editor.structure_area.pattern_clicked.connect(
                 lambda key, identity: self.activate_pattern_search(key, result_set_id=identity))
@@ -225,10 +235,64 @@ class ResultsView(ResultsControls):
                   self._analysis_message if self._results_hidden else self.surface)
         self._view_stack.setCurrentWidget(target)
         self._editor.structure_area.setEnabled(not self._results_stale)
-        available = self.source_active or not self._results_stale
-        self._search_input.setEnabled(available)
-        self._line_wrap_check.setEnabled(available)
+        self._search_input.setEnabled(self.appearance_available)
+        self._line_wrap_check.setEnabled(self.appearance_available)
         self._update_search_buttons()
+        self._update_pinned_summary()
+        self.view_options_changed.emit()
+
+    @property
+    def can_pin_summary(self) -> bool:
+        return not self.source_active and self.results_ready and bool(self._editor.presentation.match_labels)
+
+    @property
+    def summary_pinned(self) -> bool:
+        return self._summary_pinned
+
+    def _search_hit_centered(self) -> bool:
+        editor = self._editor
+        index = self._current_search_match
+        if (index is None or self._search_from_viewport or editor.navigation.pending is not None
+                or editor.anchor != editor.caret):
+            return False
+        matches = self._pending_matches if self.is_searching else self._search_matches
+        if index >= len(matches):
+            return False
+        row, start, _ = matches[index]
+        if editor.caret != TextPoint(editor.presentation.display_row(row), start):
+            return False
+        offset = editor.cursorRect().center().y() - editor.viewport().height() / 2
+        return abs(offset) < editor.fontMetrics().height()
+
+    def set_summary_pinned(self, pinned: bool) -> None:
+        if pinned == self._summary_pinned or not self.can_pin_summary:
+            return
+        editor = self._editor
+        top = editor.top_point()
+        at_start = top == TextPoint(editor.first_scroll_row)
+        centered = self._search_hit_centered()
+        self._summary_pinned = pinned
+        editor.first_scroll_row = editor.presentation.pinned_start if pinned else 0
+        self._update_pinned_summary()
+        # Measure navigation against the new viewport, leaving manual scrolling alone.
+        self.layout().activate()
+        if centered:
+            editor.navigate_to(editor.caret, center=True)
+            self._search_request = editor.navigation.pending
+        elif editor.navigation.pending is None and (at_start or top.row < editor.first_scroll_row):
+            editor.navigate_to(TextPoint(editor.first_scroll_row))
+        self.view_options_changed.emit()
+
+    def _update_pinned_summary(self):
+        visible = self.summary_pinned and self.can_pin_summary
+        if visible and self._pinned_summary is None:
+            editor = self._editor
+            summary = self._pinned_summary = PinnedMatchSummary(editor.presentation, editor.result_set_id, self)
+            summary.pattern_clicked.connect(editor.structure_area.pattern_clicked)
+            self.layout().insertWidget(1, summary)
+            self._update_pattern_indicator()
+        if self._pinned_summary is not None:
+            self._pinned_summary.setVisible(visible)
 
     def begin_analysis(self):
         if self._ready_message is not None:
@@ -299,6 +363,8 @@ class ResultsView(ResultsControls):
             editor.insert_range(0, end)
             with editor.changing():
                 editor.set_top(TextPoint(0))
+            if editor.first_scroll_row >= end:
+                editor.navigate_to(TextPoint(editor.first_scroll_row))
         self.bookmarks.refresh()
         self._progress()
         self.results_prepared.emit()
@@ -432,6 +498,8 @@ class ResultsView(ResultsControls):
 
     def rename_category(self, key, name):
         self._editor.rename_category(key, name)
+        if self._pinned_summary is not None:
+            self._pinned_summary.rename_category(key, name)
         if self._line_wrapping:
             # A renamed heading can reflow without a resize or scroll.
             self._editor._visible_geometry = None
@@ -477,20 +545,28 @@ class ResultsView(ResultsControls):
     def capture_appearance(self) -> AppearanceSettings:
         return AppearanceSettings(self._editor.font().pointSizeF(), self._line_wrapping)
 
+    @property
+    def appearance_available(self) -> bool:
+        return self.source_active or not self._results_stale
+
+    @property
+    def line_wrapping(self) -> bool:
+        return self._line_wrapping
+
     def set_default_appearance(self, settings: AppearanceSettings) -> None:
         self._default_zoom_points = settings.font_size_points
         self.reset_zoom()
         self.set_line_wrapping(settings.line_wrapping)
 
     def zoom(self, steps: int) -> None:
-        if self._results_stale and not self.source_active:
+        if not self.appearance_available:
             return
         self.source_view.clear_target()
         editor = self.source_view.editor if self.source_active else self._editor
         editor.zoomIn(steps)
 
     def reset_zoom(self) -> None:
-        if self._results_stale and not self.source_active:
+        if not self.appearance_available:
             return
         self.source_view.clear_target()
         editor = self.source_view.editor if self.source_active else self._editor
@@ -505,6 +581,7 @@ class ResultsView(ResultsControls):
             self._schedule_decorations()
         with QSignalBlocker(self._line_wrap_check):
             self._line_wrap_check.setChecked(enabled)
+        self.view_options_changed.emit()
 
     def _navigation_complete(self, measurement):
         # A wheel or key move across a gap finishes on a queued turn. Apply
@@ -587,6 +664,8 @@ class ResultsView(ResultsControls):
         key = (self._results_query.key if active
                and self._results_query.result_set_id is self._editor.result_set_id else None)
         self._editor.structure_area.set_active_pattern(key)
+        if self._pinned_summary is not None:
+            self._pinned_summary.set_active_pattern(key)
         if self._pattern_indicator.isVisibleTo(self._search_input) == active:
             return
         self._pattern_indicator.setVisible(active)

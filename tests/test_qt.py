@@ -734,8 +734,8 @@ class LogreaderQtTests(unittest.TestCase):
         self.assertEqual(button.text(), "")
         self.assertFalse(button.icon().isNull())
         expand_icon_key = button.icon().cacheKey()
-        self.assertEqual(button.accessibleName(), "Maximize results")
-        self.assertEqual(button.toolTip(), "Expand results window")
+        self.assertEqual(button.accessibleName(), "Hide patterns and options")
+        self.assertEqual(button.toolTip(), "Hide patterns and options")
         self.assertIn("QToolTip { font-weight: 400; }", button.styleSheet())
         self.assertEqual(button.width(), 38)
         self.assertEqual(button.height(), 28)
@@ -782,8 +782,8 @@ class LogreaderQtTests(unittest.TestCase):
         self.assertEqual(button.text(), "")
         self.assertFalse(button.icon().isNull())
         self.assertNotEqual(button.icon().cacheKey(), expand_icon_key)
-        self.assertEqual(button.accessibleName(), "Restore layout")
-        self.assertEqual(button.toolTip(), "Show menu and filters")
+        self.assertEqual(button.accessibleName(), "Show patterns and options")
+        self.assertEqual(button.toolTip(), "Show patterns and options")
 
         button.click()
 
@@ -792,8 +792,8 @@ class LogreaderQtTests(unittest.TestCase):
         self.assertFalse(controls_container.isHidden())
         self.assertEqual(button.text(), "")
         self.assertEqual(button.icon().cacheKey(), expand_icon_key)
-        self.assertEqual(button.accessibleName(), "Maximize results")
-        self.assertEqual(button.toolTip(), "Expand results window")
+        self.assertEqual(button.accessibleName(), "Hide patterns and options")
+        self.assertEqual(button.toolTip(), "Hide patterns and options")
 
     def test_line_wrapping_can_be_toggled_from_results_header(self):
         self.window.show()

@@ -21,14 +21,15 @@ from .results_style import _results_editor_style_sheet
 class _MarkerScale:
     """Map centered text destinations to the available travel of the thumb."""
 
-    def __init__(self, editor, groove, slider, maximum, wrap):
+    def __init__(self, editor, groove, slider, minimum, maximum, wrap):
         self.first = groove.top() + (slider.height() - 1) // 2
         self.travel = max(0, groove.height() - slider.height())
-        self.maximum = max(1, maximum)
+        self.minimum = minimum
+        self.span = max(1, maximum - minimum)
         # Qt truncates instead of rounding on very large ranges. Probe the
         # penultimate value on a one-pixel track once for both directions.
-        rounds = QStyle.sliderPositionFromValue(0, self.maximum, self.maximum - 1, 1)
-        self.bias = self.maximum // 2 if rounds else 0
+        rounds = QStyle.sliderPositionFromValue(0, self.span, self.span - 1, 1)
+        self.bias = self.span // 2 if rounds else 0
         self.wrap = wrap
         self.height = editor.text_line_height or editor.fontMetrics().height()
         # Centering the target line rounds the top down to a line boundary.
@@ -57,14 +58,15 @@ class _MarkerScale:
 
     def pixel(self, position):
         top = self._center(position, -1) if self.gap else position - self.above
-        top = min(self.maximum, max(0, top))
-        return self.first + (top * self.travel + self.bias) // self.maximum
+        top = min(self.span, max(0, top - self.minimum))
+        return self.first + (top * self.travel + self.bias) // self.span
 
     def following(self, pixel):
         # Invert the same rounding to skip all hits sharing this pixel.
         if pixel >= self.first + self.travel:
             return None
-        top = ((pixel - self.first + 1) * self.maximum - self.bias + self.travel - 1) // self.travel
+        top = ((pixel - self.first + 1) * self.span - self.bias + self.travel - 1) // self.travel
+        top += self.minimum
         return self._center(top, 1) if self.gap else top + self.above
 
 
@@ -134,13 +136,13 @@ class GlobalMarkerScrollBar(QScrollBar):
         wrap = self._wrap
         # Keep the first projection while estimates are being refined. Visits
         # can correct the live scroll range during the same batch.
-        key = (*groove.getRect(), self.editor.viewport().height(), self.editor.text_line_height)
+        key = (*groove.getRect(), self.editor.viewport().height(), self.editor.text_line_height, self.minimum())
         if not wrap or wrap.settled:
             key += (slider.height(), self.maximum(), self.editor.gap_height)
         cached = self._marker_cache.get(bookmarks)
         if cached is not None and cached[0] == key:
             return cached[1]
-        scale = _MarkerScale(self.editor, groove, slider, self.maximum(), wrap)
+        scale = _MarkerScale(self.editor, groove, slider, self.minimum(), self.maximum(), wrap)
         if cached is not None and self._resize_wrap is not None:
             # Scale the original pixels to the new thumb travel on diagonal
             # drags. Never round an already scaled projection a second time.
@@ -449,8 +451,9 @@ class SparsePositionScrollBar(ProgressivePositionScrollBar):
                 self._marker_cache.pop(False, None)
                 self.update()
         maximum = editor.end_scroll_maximum()
+        minimum = editor.start_scroll_minimum()
         with QSignalBlocker(self):
-            self.setRange(0, maximum if maximum is not None else self._marker_extent())
+            self.setRange(minimum, maximum if maximum is not None else self._marker_extent())
             point = request.point if request else editor.top_point()
             value = wrap.start(point.row) if wrap else point.row
             if wrap and point.column:
@@ -464,7 +467,7 @@ class SparsePositionScrollBar(ProgressivePositionScrollBar):
                     else editor.viewport().height() // editor.fontMetrics().height())
             self.setPageStep(max(1, page))
         if maximum is not None:
-            self.setVisible(maximum > 0)
+            self.setVisible(maximum > minimum)
 
     def _seek(self, value) -> None:
         if not self._wrap:

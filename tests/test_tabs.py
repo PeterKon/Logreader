@@ -161,8 +161,10 @@ class TabTests(unittest.TestCase):
 
     def test_line_wrapping_is_shared_between_views_but_independent_between_tabs(self):
         self.window.show()
+        wrap = self.window._line_wrapping_action
         first = self.open_log("first.log").results_view
-        first.set_line_wrapping(True)
+        first._line_wrap_check.click()
+        self.assertTrue(wrap.isChecked())
         second = self.open_log("second.log").results_view
         for index, view, enabled in ((0, first, True), (1, second, False), (0, first, True)):
             self.window._tabs.setCurrentIndex(index)
@@ -170,65 +172,75 @@ class TabTests(unittest.TestCase):
                 view.set_source_active(source_active)
                 wait_source(view)
                 editor = view.source_view.editor if source_active else view.editor
+                self.assertEqual(wrap.isChecked(), enabled)
                 self.assertEqual(view._line_wrap_check.isChecked(), enabled)
                 self.assertEqual(editor.lineWrapMode() != editor.LineWrapMode.NoWrap, enabled)
 
     def test_view_menu_actions_follow_header_controls_and_empty_state(self):
         self.window.show()
         menu = self.window._view_menu
-        navigate, expand, separator, zoom = menu.actions()
+        navigate, first, patterns, pin, second, wrap, zoom = menu.actions()
         self.assertEqual([item.text() for item in menu.actions()],
-                         ["Go to source", "Expand results", "", "Zoom"])
-        self.assertTrue(separator.isSeparator())
-        self.assertTrue(all(not item.isEnabled() for item in (navigate, expand, zoom)))
-        self.assertTrue(all(not item.icon().isNull() for item in (navigate, expand, zoom)))
-        source_icon, expand_icon = navigate.icon().cacheKey(), expand.icon().cacheKey()
+                         ["Go to source\tMouse Forward", "", "Show patterns and options",
+                          "Pin match summary", "", "Line wrapping", "Zoom"])
+        self.assertTrue(first.isSeparator() and second.isSeparator())
+        actions = (navigate, patterns, pin, wrap, zoom)
+        self.assertTrue(all(not item.isEnabled() for item in actions))
+        self.assertTrue(all(not item.icon().isNull() for item in (navigate, zoom)))
+        source_icon = navigate.icon().cacheKey()
         page = self.open_log("view.log")
         view = page.results_view
-        self.assertTrue(navigate.isEnabled())
-        self.assertTrue(zoom.isEnabled())
+        self.assertTrue(all(item.isEnabled() for item in (navigate, patterns, wrap, zoom)))
+        self.assertTrue(patterns.isChecked())
+        self.assertFalse(pin.isEnabled())
         button_width = view._source_button.width()
         navigate.trigger()
         self.assertTrue(view.source_active)
         wait_source(view)
         self.assertEqual(view._source_button.width(), button_width)
         self.assertIn("ERROR: example", view.source_view.editor.toPlainText())
-        self.assertEqual(navigate.text(), "Go to results")
+        self.assertEqual(navigate.text(), "Go to results\tMouse Back")
         self.assertNotEqual(navigate.icon().cacheKey(), source_icon)
         navigate.trigger()
         self.assertFalse(view.source_active)
-        self.assertEqual(navigate.text(), "Go to source")
+        self.assertEqual(navigate.text(), "Go to source\tMouse Forward")
         self.assertEqual(navigate.icon().cacheKey(), source_icon)
         view._source_button.click()
-        self.assertEqual(navigate.text(), "Go to results")
+        self.assertEqual(navigate.text(), "Go to results\tMouse Back")
 
-        expand.trigger()
+        patterns.trigger()
         self.assertTrue(view.is_maximized)
         self.assertTrue(page.controls_container.isHidden())
         self.assertTrue(self.window.title_menus.isVisible())
         self.assertTrue(view._line_wrap_check.isVisible())
-        self.assertEqual(expand.text(), "Restore results")
-        self.assertNotEqual(expand.icon().cacheKey(), expand_icon)
-        expand.trigger()
-        self.assertEqual(expand.icon().cacheKey(), expand_icon)
+        self.assertFalse(patterns.isChecked())
+        patterns.trigger()
         self.assertFalse(view.is_maximized)
         self.assertFalse(page.controls_container.isHidden())
         view._maximize_button.click()
-        self.assertEqual(expand.text(), "Restore results")
+        self.assertFalse(patterns.isChecked())
 
         self.window.close_tab(0)
-        self.assertTrue(all(not item.isEnabled() for item in (navigate, expand, zoom)))
-        self.assertEqual(navigate.text(), "Go to source")
-        self.assertEqual(expand.text(), "Expand results")
+        self.assertTrue(all(not item.isEnabled() for item in actions))
+        self.assertEqual(navigate.text(), "Go to source\tMouse Forward")
 
     def test_view_menu_follows_active_tab_and_ignores_background_changes(self):
         self.window.show()
         first = self.open_log("first.log")
         view = first.results_view
-        navigate, expand = self.window._view_menu.actions()[:2]
+        navigate = self.window._toggle_source_action
+        patterns = self.window._show_patterns_action
+        pin = self.window._pin_summary_action
+        first.analyze()
+        wait_until(lambda: view.results_ready)
+        self.assertTrue(pin.isEnabled())
+        self.assertFalse(pin.isChecked())
+        pin.trigger()
+        self.assertTrue(view.summary_pinned)
 
         second = self.open_log("second.log")
-        self.assertEqual(expand.text(), "Expand results")
+        self.assertTrue(patterns.isChecked())
+        self.assertFalse(pin.isChecked())
         navigate.trigger()
         self.assertTrue(second.results_view.source_active)
         self.assertFalse(view.source_active)
@@ -239,16 +251,19 @@ class TabTests(unittest.TestCase):
         view.set_source_active(False)
         wait_source(self.window._document.results_view)
         view.set_maximized(True)
-        self.assertEqual(navigate.text(), "Go to results")
-        self.assertEqual(expand.text(), "Expand results")
+        self.assertEqual(navigate.text(), "Go to results\tMouse Back")
+        self.assertTrue(patterns.isChecked())
+        self.assertFalse(pin.isEnabled())
         self.window._select_document(first)
-        self.assertEqual(navigate.text(), "Go to source")
-        self.assertEqual(expand.text(), "Restore results")
+        self.assertEqual(navigate.text(), "Go to source\tMouse Forward")
+        self.assertFalse(patterns.isChecked())
+        self.assertTrue(pin.isEnabled() and pin.isChecked())
         self.assertEqual(self.window.statusBar().currentMessage(), first.status_message)
         self.window.close_tab(0)
         self.assertIs(self.window._document, second)
-        self.assertEqual(navigate.text(), "Go to results")
-        self.assertEqual(expand.text(), "Expand results")
+        self.assertEqual(navigate.text(), "Go to results\tMouse Back")
+        self.assertTrue(patterns.isChecked())
+        self.assertFalse(pin.isChecked())
         wait_source(second.results_view)
         self.assertEqual(self.window.statusBar().currentMessage(), "1 line shown - UTF-8")
         navigate.trigger()
@@ -405,34 +420,46 @@ class TabTests(unittest.TestCase):
                 self.assertEqual(dialog.size(), about_size)
 
     def test_view_toggles_keep_menu_open_and_update_labels(self):
-        view = self.open_log("view.log").results_view
+        page = self.open_log("view.log")
+        view = page.results_view
         self.window.show()
+        page.analyze()
+        wait_until(lambda: view.results_ready)
         menu = self.window._view_menu
         self.addCleanup(menu.close)
         menu.popup(QPoint(80, 80))
         self.app.processEvents()
+
+        def activate(action, key):
+            menu.setActiveAction(action)
+            if key is None:
+                QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=menu.actionGeometry(action).center())
+            else:
+                QTest.keyClick(menu, key)
+            self.assertTrue(menu.isVisible())
+
+        pin = self.window._pin_summary_action
         for key in (None, Qt.Key.Key_Return):
+            activate(pin, key)
+            self.assertTrue(pin.isChecked())
             for source_active in (True, False):
                 action = self.window._toggle_source_action
-                menu.setActiveAction(action)
-                if key is None:
-                    QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=menu.actionGeometry(action).center())
-                else:
-                    QTest.keyClick(menu, key)
+                activate(action, key)
                 wait_source(view)
                 self.assertEqual(view.source_active, source_active)
-                self.assertEqual(action.text(), "Go to results" if source_active else "Go to source")
-                self.assertTrue(menu.isVisible())
+                destination = "Go to results\tMouse Back" if source_active else "Go to source\tMouse Forward"
+                self.assertEqual(action.text(), destination)
+                self.assertEqual(pin.isEnabled(), not source_active)
+                self.assertTrue(pin.isChecked())
+                activate(self.window._line_wrapping_action, key)
+                self.assertEqual(view._line_wrap_check.isChecked(), source_active)
                 for expanded in (True, False):
-                    action = self.window._expand_results_action
-                    menu.setActiveAction(action)
-                    if key is None:
-                        QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=menu.actionGeometry(action).center())
-                    else:
-                        QTest.keyClick(menu, key)
+                    action = self.window._show_patterns_action
+                    activate(action, key)
                     self.assertEqual(view.is_maximized, expanded)
-                    self.assertEqual(action.text(), "Restore results" if expanded else "Expand results")
-                    self.assertTrue(menu.isVisible())
+                    self.assertEqual(action.isChecked(), not expanded)
+            activate(pin, key)
+            self.assertFalse(view.summary_pinned)
         QTest.keyClick(menu, Qt.Key.Key_Escape)
         self.assertFalse(menu.isVisible())
 

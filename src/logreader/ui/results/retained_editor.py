@@ -321,6 +321,7 @@ class SparseResultsEditor(ProgressiveResultsEditor):
     insertion_history_limit = 256
 
     def __init__(self, presentation, parent=None):
+        self.first_scroll_row = 0
         self.requested_wrapping = False
         self.ranges = RangeIndex(presentation.row_count)
         self.insertions = []
@@ -373,9 +374,13 @@ class SparseResultsEditor(ProgressiveResultsEditor):
         if event.type() == QEvent.Type.FontChange:
             # The base handler has now resized the excerpt separators.
             self.text_line_height = self.gap_height = None
+            # Zoom can change the number of visible lines without a resize event.
+            if self.isVisible() and self.window_end:
+                self.window_changed.emit()
 
     def set_results(self, presentation):
         self.navigation.reset()
+        self.first_scroll_row = 0
         self._cancel_wheel()
         self._drag_timer.stop()
         self._dragging = self._extending = False
@@ -745,10 +750,15 @@ class SparseResultsEditor(ProgressiveResultsEditor):
                        if point.column else 0)
         self._end_screen = self._end_geometry(), point, visual_line
 
+    def start_scroll_minimum(self):
+        return self.wrapped_lines.start(self.first_scroll_row) if self.wrapped_lines else self.first_scroll_row
+
     def end_scroll_maximum(self):
         point = self.end_top()
         if point is None:
             return None
+        if point.row < self.first_scroll_row:
+            return self.start_scroll_minimum()
         start = self.wrapped_lines.start(point.row) if self.wrapped_lines else point.row
         return start + self._end_screen[2]
 
@@ -761,6 +771,8 @@ class SparseResultsEditor(ProgressiveResultsEditor):
             self.navigate_to(point)
         elif self.ranges.contains(point.row):
             point = min(point, self.end_top() or point)
+            if point.row < self.first_scroll_row and self.ranges.contains(self.first_scroll_row):
+                point = TextPoint(self.first_scroll_row)
             self._set_loaded_top(point, cancel_wheel=cancel_wheel)
 
     @contextmanager

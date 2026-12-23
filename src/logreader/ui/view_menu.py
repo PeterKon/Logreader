@@ -33,17 +33,6 @@ def toolbar_navigation_icons(*, width: int) -> dict[str, QIcon]:
 
 def view_menu_icons() -> dict[str, QIcon]:
     paths = _navigation_paths()
-    for name, top_tip, top_tail, bottom_tip, bottom_tail in (
-        ("expand", 0.5, 4.5, 13.5, 9.5),
-        ("restore", 4.5, 0.5, 9.5, 13.5),
-    ):
-        path = paths[name] = QPainterPath()
-        stroke(path, (1, 7), (13, 7))
-        for tip, tail in ((top_tip, top_tail), (bottom_tip, bottom_tail)):
-            wing = tip + (2 if tail > tip else -2)
-            stroke(path, (7, tail), (7, tip))
-            stroke(path, (5, wing), (7, tip), (9, wing))
-
     for name in ("zoom", "zoom_in", "zoom_out"):
         path = paths[name] = QPainterPath()
         path.addEllipse(QRectF(1, 1, 8.5, 8.5))

@@ -944,18 +944,31 @@ class LogreaderWindow(TitleBarWindow):
 
     def _build_view_menu(self) -> None:
         self._view_icons = view_menu_icons()
-        self._view_menu = self.title_menus.findChild(QMenu, "viewMenu")
-        self._view_menu.clear()
-        self._view_menu.setStyleSheet("QMenu::icon { left: 6px; }")
-        self._toggle_source_action = self._view_menu.addAction("Go to source")
+        menu = self._view_menu = self.title_menus.findChild(QMenu, "viewMenu")
+        menu.clear()
+        menu.setStyleSheet("""
+            QMenu::icon { left: 6px; }
+            QMenu#viewMenu::indicator { width: 0; height: 0; }
+        """)
+
+        def add_toggle(label, callback):
+            action = menu.addAction(label)
+            action.setCheckable(True)
+            action.triggered.connect(callback)
+            MenuCheckbox(menu, action, leading=True)
+            return action
+
+        self._toggle_source_action = menu.addAction("Go to source")
         self._toggle_source_action.triggered.connect(self._toggle_source)
-        self._expand_results_action = self._view_menu.addAction("Expand results")
-        self._expand_results_action.triggered.connect(self._toggle_results_expansion)
-        self._view_menu.addSeparator()
-        self._zoom_menu = TitleMenu("Zoom", self._view_menu)
+        menu.addSeparator()
+        self._show_patterns_action = add_toggle("Show patterns and options", self._show_patterns)
+        self._pin_summary_action = add_toggle("Pin match summary", self._pin_summary)
+        menu.addSeparator()
+        self._line_wrapping_action = add_toggle("Line wrapping", self._set_line_wrapping)
+        self._zoom_menu = TitleMenu("Zoom", menu)
         self._zoom_menu.setObjectName("zoomMenu")
         self._zoom_menu.setIcon(self._view_icons["zoom"])
-        self._view_menu.addMenu(self._zoom_menu)
+        menu.addMenu(self._zoom_menu)
         self._zoom_in_action = self._zoom_menu.addAction("Zoom in\tCtrl + Wheel ↑")
         self._zoom_in_action.setIcon(self._view_icons["zoom_in"])
         self._zoom_in_action.triggered.connect(lambda: self._zoom_active_view(1))
@@ -966,40 +979,49 @@ class LogreaderWindow(TitleBarWindow):
         self._reset_zoom_action = self._zoom_menu.addAction("Reset zoom")
         self._reset_zoom_action.setIcon(self._view_icons["reset"])
         self._reset_zoom_action.triggered.connect(self._reset_zoom)
-        self._view_menu.aboutToShow.connect(self._update_view_menu)
+        menu.aboutToShow.connect(self._update_view_menu)
         self._update_view_menu()
 
     @Slot()
     def _update_view_menu(self) -> None:
         page = self._document
         view = page.results_view if page is not None else None
+        source = view is not None and view.source_active
         self._toggle_source_action.setEnabled(view is not None)
         self._toggle_source_action.setText(
-            "Go to results" if view is not None and view.source_active else "Go to source"
+            "Go to results\tMouse Back" if source else "Go to source\tMouse Forward"
         )
-        self._toggle_source_action.setIcon(
-            self._view_icons["results" if view is not None and view.source_active else "source"]
-        )
-        self._expand_results_action.setEnabled(view is not None)
-        self._expand_results_action.setText(
-            "Restore results" if view is not None and view.is_maximized else "Expand results"
-        )
-        self._expand_results_action.setIcon(
-            self._view_icons["restore" if view is not None and view.is_maximized else "expand"]
-        )
-        self._zoom_menu.setEnabled(view is not None)
+        self._toggle_source_action.setIcon(self._view_icons["results" if source else "source"])
+        self._show_patterns_action.setEnabled(view is not None)
+        self._show_patterns_action.setChecked(view is not None and not view.is_maximized)
+        self._pin_summary_action.setEnabled(view is not None and view.can_pin_summary)
+        self._pin_summary_action.setChecked(view is not None and view.summary_pinned)
+        available = view is not None and view.appearance_available
+        self._line_wrapping_action.setEnabled(available)
+        self._line_wrapping_action.setChecked(view is not None and view.line_wrapping)
+        self._zoom_menu.setEnabled(available)
         for action in (self._zoom_in_action, self._zoom_out_action, self._reset_zoom_action):
-            action.setEnabled(view is not None)
+            action.setEnabled(available)
 
     @Slot()
     def _toggle_source(self) -> None:
         if self._document is not None:
             self._document.results_view.toggle_source()
 
-    @Slot()
-    def _toggle_results_expansion(self) -> None:
+    @Slot(bool)
+    def _show_patterns(self, checked: bool) -> None:
         if self._document is not None:
-            self._document.results_view.toggle_maximized()
+            self._document.results_view.set_maximized(not checked)
+
+    @Slot(bool)
+    def _pin_summary(self, checked: bool) -> None:
+        if self._document is not None:
+            self._document.results_view.set_summary_pinned(checked)
+
+    @Slot(bool)
+    def _set_line_wrapping(self, checked: bool) -> None:
+        if self._document is not None:
+            self._document.results_view.set_line_wrapping(checked)
 
     def _zoom_active_view(self, steps: int) -> None:
         if self._document is not None:
@@ -1084,7 +1106,7 @@ class LogreaderWindow(TitleBarWindow):
         if action is None or not action.isEnabled():
             return False
         if not action.isCheckable() and action not in (
-            self._toggle_source_action, self._expand_results_action,
+            self._toggle_source_action,
             self._zoom_in_action, self._zoom_out_action, self._reset_zoom_action,
         ):
             return False
@@ -1638,7 +1660,7 @@ class LogreaderWindow(TitleBarWindow):
         page.status_changed.connect(self._present_document_status)
         page.results_view.loading_status_changed.connect(self._present_loading_status)
         page.results_view.maximized_changed.connect(self._update_view_menu)
-        page.results_view.view_state_changed.connect(self._update_view_menu)
+        page.results_view.view_options_changed.connect(self._update_view_menu)
         page.results_view.view_state_changed.connect(self._refresh_loading_status)
         page.busy_changed.connect(self._present_analysis_busy)
         page.profile_state_changed.connect(self._profiles_menu.update_state)
