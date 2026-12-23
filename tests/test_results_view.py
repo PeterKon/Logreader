@@ -1014,23 +1014,41 @@ class ResultsViewTests(unittest.TestCase):
                 self.assert_search_scroll_settles_once(view._search_input.returnPressed.emit)
                 self.assertEqual(view._current_search_match, 0)
 
+    def open_pinned_overflow(self):
+        more = self.view._pinned_summary.toolbar.findChild(QToolButton, "qt_toolbar_ext_button")
+        menu = more.menu()
+        self.addCleanup(menu.close)
+        menu.popup(more.mapToGlobal(more.rect().bottomLeft()))
+        return menu
+
     def test_pinned_entries_match_inline_spacing_and_separate_label_and_count_colors(self):
         view = self.view
         view.editor.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
-        config = LogreaderConfig(context=0, enabled_patterns=(), custom_patterns=("HTTP 5xx", "HTTP 4xx"))
-        self.render(("HTTP 5xx HTTP 4xx",) * 12, config)
+        patterns = ("HTTP 5xx", "HTTP 4xx", "Connection refused", "Authentication failed",
+                    "Retry exhausted", "Invalid response", "Read & write 42", "Timeout")
+        config = LogreaderConfig(context=0, enabled_patterns=(), custom_patterns=patterns)
+        self.render((" ".join(patterns),) * 12, config)
         spacing = self.painted_character("HTTP 4xx 12").x() - self.painted_character("HTTP 5xx 12").x()
+        view.resize(700, 360)
         view.set_summary_pinned(True)
         wait_for_navigation(view)
         toolbar = view._pinned_summary.toolbar
-        first, second = map(toolbar.widgetForAction, toolbar.actions())
+        first, second = map(toolbar.widgetForAction, toolbar.actions()[:2])
         self.assertAlmostEqual(second.x() - first.x(), spacing, delta=2)
 
-        image = first.grab().toImage()
-        split = image.width() - round(first.fontMetrics().horizontalAdvance("12 ") * image.devicePixelRatio())
-        for left, right, role in ((0, split, "hit_count"), (split, image.width(), "ui_text")):
-            colors = {image.pixelColor(x, y).name() for x in range(left, right) for y in range(image.height())}
-            self.assertIn(THEME_COLORS[role], colors)
+        menu = self.open_pinned_overflow()
+        rows = [menu.actionGeometry(action) for action in menu.actions()[-2:]]
+        for entry in (first.grab(), menu.grab(rows[0]), menu.grab(rows[1])):
+            image = entry.toImage()
+            split = image.width() - round(first.fontMetrics().horizontalAdvance("12 ") * image.devicePixelRatio())
+            for left, right, role in ((0, split, "hit_count"), (split, image.width(), "ui_text")):
+                colors = {image.pixelColor(x, y).name() for x in range(left, right) for y in range(image.height())}
+                self.assertIn(THEME_COLORS[role], colors)
+
+        QTest.mouseClick(menu.windowHandle(), Qt.MouseButton.LeftButton, pos=rows[0].center())
+        wait_for_search(view)
+        self.assertFalse(menu.isVisible())
+        self.assertEqual(view._search_input.text(), "Read & write 42")
 
     def test_pinned_counts_follow_pattern_identity_renames_source_and_reanalysis(self):
         view = self.view
@@ -1135,10 +1153,7 @@ class ResultsViewTests(unittest.TestCase):
         wait_for_navigation(view)
         self.assertEqual(view.size(), size)
         self.assertEqual(editor.firstVisibleBlock().text(), patterns[0])
-        more = view._pinned_summary.toolbar.findChild(QToolButton, "qt_toolbar_ext_button")
-        menu = more.menu()
-        self.addCleanup(menu.close)
-        menu.popup(more.mapToGlobal(more.rect().bottomLeft()))
+        menu = self.open_pinned_overflow()
         QTest.keyClick(menu, Qt.Key.Key_End)
         last = menu.actions()[-1]
         self.assertTrue(menu.rect().contains(menu.actionGeometry(last).center()))
