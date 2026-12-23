@@ -46,6 +46,13 @@ def _pin_icon(pinned: bool) -> QIcon:
     return menu_icon(pin, enabled_color=color, stroke_width=1.35)
 
 
+def _overflow_icon() -> QIcon:
+    dots = QPainterPath()
+    for x in (2, 7, 12):
+        dots.addEllipse(QPointF(x, 7), 0.75, 0.75)
+    return menu_icon(dots, enabled_color=COLORS["ui_text"], stroke_width=1.5)
+
+
 class SummaryPinButton(QToolButton):
     def __init__(self, editor, parent, *, pinned: bool):
         super().__init__(parent)
@@ -213,13 +220,12 @@ class PinnedMatchSummary(QFrame):
         self.toolbar = QToolBar(self)
         self.toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
         self.toolbar.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        self.toolbar.setIconSize(QSize(24, 12))
+        self.toolbar.setIconSize(QSize(24, 16))
         layout.addWidget(self.toolbar, 1)
         more = self.toolbar.findChild(QToolButton, "qt_toolbar_ext_button")
         if more is not None:
-            more.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
-            more.setIcon(QIcon())
-            more.setText("•••")
+            more.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+            more.setIcon(_overflow_icon())
             more.setAccessibleName("More patterns")
             more.setToolTip("Show more patterns")
             more.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
