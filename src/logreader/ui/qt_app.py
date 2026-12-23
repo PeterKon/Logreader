@@ -1316,6 +1316,8 @@ class LogreaderWindow(TitleBarWindow):
         right = menu.addAction("Close all tabs to the right")
         others.setEnabled(self._tabs.count() > 1)
         right.setEnabled(index < self._tabs.count() - 1)
+        menu.addSeparator()
+        copy_path = menu.addAction("Copy file path")
         try:
             selected = menu.exec(self._tabs.mapToGlobal(position))
             # Resolve the document again in case tabs changed while the menu was open.
@@ -1332,6 +1334,8 @@ class LogreaderWindow(TitleBarWindow):
             elif selected is right:
                 for other in range(self._tabs.count() - 1, index, -1):
                     self.close_tab(other)
+            elif selected is copy_path:
+                QApplication.clipboard().setText(str(page.session.path))
         finally:
             menu.deleteLater()
 

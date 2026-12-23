@@ -66,10 +66,11 @@ class TabClosingTests(unittest.TestCase):
         def execute(menu, position):
             self.assertIs(self.window._document, active)
             self.assertEqual(position, tabs.mapToGlobal(point))
-            seen.extend((action.text(), action.isEnabled()) for action in menu.actions())
+            actions = [action for action in menu.actions() if not action.isSeparator()]
+            seen.extend((action.text(), action.isEnabled()) for action in actions)
             if before_choice:
                 before_choice()
-            return menu.actions()[choose] if choose is not None else None
+            return actions[choose] if choose is not None else None
 
         with patch.object(DocumentTabMenu, "exec", new=execute):
             QTest.mouseClick(tabs, Qt.MouseButton.RightButton, pos=point)
@@ -80,12 +81,15 @@ class TabClosingTests(unittest.TestCase):
         return seen
 
     def test_tab_menu_targets_inactive_tab_and_preserves_selection_on_dismissal(self):
-        first = self.open_log("first.log")
-        second = self.open_log("second.log")
+        first = self.open_log("one folder/input&output.log")
+        second = self.open_log("two/input&output.log")
         self.assertEqual(self.tab_menu(0), [
             ("Close tab", True), ("Close all other tabs", True),
-            ("Close all tabs to the right", True),
+            ("Close all tabs to the right", True), ("Copy file path", True),
         ])
+        self.assertIs(self.window._document, second)
+        self.tab_menu(0, choose=3)
+        self.assertEqual(self.app.clipboard().text(), str(first.session.path))
         self.assertIs(self.window._document, second)
         self.tab_menu(0, choose=0)
         self.assertEqual(self.window._tabs.count(), 1)
@@ -100,11 +104,11 @@ class TabClosingTests(unittest.TestCase):
         self.open_log("first.log")
         self.assertEqual(self.tab_menu(0), [
             ("Close tab", True), ("Close all other tabs", False),
-            ("Close all tabs to the right", False),
+            ("Close all tabs to the right", False), ("Copy file path", True),
         ])
         self.open_log("second.log")
         self.assertEqual(self.tab_menu(1)[1:], [
-            ("Close all other tabs", True), ("Close all tabs to the right", False),
+            ("Close all other tabs", True), ("Close all tabs to the right", False), ("Copy file path", True),
         ])
         self.assertEqual(self.tab_menu(-1), [])
         self.assertEqual(self.window._tabs.count(), 2)
