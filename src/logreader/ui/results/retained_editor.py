@@ -4,13 +4,23 @@ from contextlib import contextmanager
 from math import ceil, floor
 from time import perf_counter
 
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QSignalBlocker, Qt, Signal
+from PySide6.QtCore import (
+    QEvent,
+    QPoint,
+    QPointF,
+    QRect,
+    QSignalBlocker,
+    QSize,
+    Qt,
+    Signal,
+)
 from PySide6.QtGui import (
     QColor,
     QFont,
     QFontMetricsF,
     QPainter,
     QPixmap,
+    QResizeEvent,
     QTextBlock,
     QTextBlockFormat,
     QTextCharFormat,
@@ -1121,6 +1131,15 @@ class SparseResultsEditor(ProgressiveResultsEditor):
     def resizeEvent(self, event):  # noqa: N802
         was_bottom = (self._end_screen is not None and self._end_screen[1] != TextPoint(0)
                       and self._end_screen[1] == self.top_point())
+        old, size = event.oldSize(), event.size()
+        if (old.isValid() and old.width() != size.width() and self.lineWrapMode() == self.LineWrapMode.NoWrap
+                and self._visible_geometry is not None and self._visible_geometry[1:] == self.layout_geometry()[1:]
+                and self.document().documentLayout().documentSize().width() != old.width()):
+            # QPlainTextEdit resets the measured width to the viewport width on
+            # every width change, losing the scroll position until a wide row
+            # is laid out again. For unwrapped text, let Qt adjust both bars
+            # as on a height-only resize. Never retain a viewport placeholder.
+            event = QResizeEvent(size, QSize(size.width(), old.height()))
         super().resizeEvent(event)
         self._refresh_end_screen(was_bottom)
         if self.viewport().height() > self._gap_pixels:

@@ -223,6 +223,28 @@ class ProgressiveResultsTests(unittest.TestCase):
         self.assertEqual(editor.top_point(), TextPoint(0))
         self.assertEqual(bar.maximum(), 0)
 
+    def test_resize_keeps_horizontal_position_when_only_the_last_row_overflows(self):
+        view = self.window(fraction=1, lines=["ERROR: short"] * 120 + ["ERROR: " + "w" * 180])
+        editor = view.editor
+        bar = editor.horizontalScrollBar()
+        self.wait(lambda: editor.end_top() is not None and bar.isVisible())
+        text_width = editor.viewport().width() + bar.maximum()
+        bar.setValue(40)
+        maxima = []
+        bar.rangeChanged.connect(lambda _, maximum: maxima.append(maximum))
+        for width in (730, 780, 710):
+            view.resize(width, view.height())
+            self.wait(lambda: editor.end_top() is not None)
+            self.assertEqual(bar.value(), 40)
+            self.assertEqual(bar.maximum(), text_width - editor.viewport().width())
+        self.assertNotIn(0, maxima)
+
+        view.resize(view.width() + bar.maximum() + 10, view.height())
+        self.wait(lambda: not bar.isVisible() and editor.end_top() is not None)
+        view.resize(780, view.height())
+        self.wait(lambda: bar.isVisible() and editor.end_top() is not None)
+        self.assertEqual(bar.maximum(), text_width - editor.viewport().width())
+
     def test_thumb_follows_wheel_and_seeks_inside_a_wrapped_middle_row(self):
         lines = ["ERROR: short"] * 100
         lines[40] = "ERROR: " + "long payload " * 3000
