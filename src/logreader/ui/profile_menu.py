@@ -35,7 +35,14 @@ from ..filter_snapshot import FilterSnapshot
 from ..profiles import Profile, ProfileError, ProfileStore
 from .dialogs import CompactDialog, NameDialog, show_warning
 from .document_page import DocumentPage
-from .menu_icons import FOLDER_PATH, PROFILE_PATH, SAVE_PATH
+from .menu_icons import (
+    FOLDER_PATH,
+    MENU_ICON_COLOR,
+    MENU_ICON_STROKE,
+    PROFILE_PATH,
+    SAVE_PATH,
+    menu_icon,
+)
 from .theme import THEME_COLORS
 from .title_bar import TitleMenu
 from .widgets.menu_style import CONTEXT_MENU_STYLE_SHEET, add_menu_heading
@@ -82,10 +89,10 @@ class _ProfileMenuSymbols(QWidget):
             if action.isChecked():
                 color = THEME_COLORS["ui_accent"]
             else:
-                color = THEME_COLORS["ui_muted" if action.isEnabled() else "ui_disabled_text"]
-            painter.setPen(QPen(QColor(color), 1.2, Qt.PenStyle.SolidLine,
+                color = MENU_ICON_COLOR if action.isEnabled() else THEME_COLORS["ui_disabled_text"]
+            painter.setPen(QPen(QColor(color), MENU_ICON_STROKE, Qt.PenStyle.SolidLine,
                                 Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-            painter.translate(bounds.left() + 8, bounds.center().y() - 6.5)
+            painter.translate(bounds.left() + 7, bounds.center().y() - 6)
             _paint_profile_symbol(painter, symbol)
             painter.restore()
 
@@ -102,9 +109,9 @@ def _paint_profile_symbol(painter: QPainter, symbol: str) -> None:
     elif symbol == "profile":
         painter.drawPath(PROFILE_PATH)
     elif symbol == "presets":
-        stroke((1, 2.3), (7.15, 2.3))
-        stroke((10.05, 2.3), (13, 2.3))
-        painter.drawEllipse(QPointF(8.6, 2.3), 1.45, 1.45)
+        stroke((1, 2.5), (7, 2.5))
+        stroke((10, 2.5), (13, 2.5))
+        painter.drawEllipse(QPointF(8.5, 2.5), 1.5, 1.5)
         stroke((1, 6), (7, 9), (13, 6))
         stroke((1, 9.5), (7, 12.5), (13, 9.5))
     elif symbol == "folder":
@@ -112,25 +119,25 @@ def _paint_profile_symbol(painter: QPainter, symbol: str) -> None:
     elif symbol == "overwrite":
         painter.drawArc(QRectF(1.5, 1.5, 11, 11), 30 * 16, 150 * 16)
         painter.drawArc(QRectF(1.5, 1.5, 11, 11), 210 * 16, 150 * 16)
-        stroke((9, 4.3), (12, 4.3), (12, 1.3))
-        stroke((5, 9.7), (2, 9.7), (2, 12.7))
+        stroke((9, 4.5), (12.5, 4.5), (12.5, 1))
+        stroke((5, 9.5), (1.5, 9.5), (1.5, 13))
     elif symbol == "rename":
-        path = QPainterPath(QPointF(2, 9.4))
-        path.lineTo(1.4, 12.6)
-        path.lineTo(4.6, 12)
-        path.lineTo(12.1, 4.5)
-        path.quadTo(13, 3.6, 12.1, 2.7)
+        path = QPainterPath(QPointF(2, 9.5))
+        path.lineTo(1.5, 12.5)
+        path.lineTo(4.5, 12)
+        path.lineTo(12.2, 4.3)
+        path.quadTo(13, 3.5, 12.2, 2.7)
         path.lineTo(11.3, 1.9)
         path.quadTo(10.4, 1, 9.5, 1.9)
         path.closeSubpath()
         painter.drawPath(path)
-        stroke((8.3, 3.1), (10.9, 5.7))
+        stroke((8.5, 3), (11, 5.5))
     elif symbol == "delete":
         stroke((1.5, 3.5), (12.5, 3.5))
-        stroke((5, 3.5), (5, 1.5), (9, 1.5), (9, 3.5))
-        stroke((3, 3.5), (3.5, 12.5), (10.5, 12.5), (11, 3.5))
-        stroke((5.5, 6), (5.5, 10))
-        stroke((8.5, 6), (8.5, 10))
+        stroke((4.5, 3.5), (4.5, 1.5), (8.5, 1.5), (8.5, 3.5))
+        stroke((2.5, 3.5), (3.5, 12.5), (10.5, 12.5), (11.5, 3.5))
+        stroke((5.5, 6.5), (5.5, 9.5))
+        stroke((8.5, 6.5), (8.5, 9.5))
 
 
 class _ProfileSubmenu(TitleMenu):
@@ -160,6 +167,11 @@ class _ProfileRowOptions(QObject):
         self._action = None
         self._context_target = False
         self.button = RowMenuButton(menu, hover_color=THEME_COLORS['ui_button_hover_on_selected'])
+        dots = QPainterPath()
+        for x in (2, 7, 12):
+            dots.addEllipse(QPointF(x, 7), 0.6, 0.6)
+        self.button.setText("")
+        self.button.setIcon(menu_icon(dots, stroke_width=1.2))
         self.button.setFixedWidth(38)
         self.button.setObjectName("profileMenuButton")
         self.button.clicked.connect(self._request_from_button)

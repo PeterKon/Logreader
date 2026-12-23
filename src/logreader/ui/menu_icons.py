@@ -3,6 +3,9 @@ from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 
 from .theme import THEME_COLORS
 
+MENU_ICON_COLOR = "#ffffff"
+MENU_ICON_STROKE = 1.5
+
 
 def stroke(path, *points):
     path.moveTo(QPointF(*points[0]))
@@ -20,32 +23,34 @@ NAME_TAG_PATH.closeSubpath()
 NAME_TAG_PATH.addEllipse(QPointF(4.4, 4.4), 1.1, 1.1)
 
 SAVE_PATH = QPainterPath()
-stroke(SAVE_PATH, (11, 1.5), (12.5, 3), (12.5, 12.5), (1.5, 12.5), (1.5, 1.5), (11, 1.5))
-stroke(SAVE_PATH, (4, 1.5), (4, 5), (9.5, 5), (9.5, 1.5))
-stroke(SAVE_PATH, (4, 12.5), (4, 8), (10, 8), (10, 12.5))
+stroke(SAVE_PATH, (10.5, 1.5), (12.5, 3.5), (12.5, 12.5), (1.5, 12.5), (1.5, 1.5))
+SAVE_PATH.closeSubpath()
+stroke(SAVE_PATH, (4.5, 1.5), (4.5, 4.5), (9.5, 4.5), (9.5, 1.5))
+stroke(SAVE_PATH, (4.5, 12.5), (4.5, 8.5), (9.5, 8.5), (9.5, 12.5))
 
 FOLDER_PATH = QPainterPath()
-stroke(FOLDER_PATH, (1.5, 11.5), (1.5, 2.5), (5, 2.5), (6.5, 4), (12, 4), (12, 6))
-stroke(FOLDER_PATH, (1.5, 11.5), (3.5, 6), (13, 6), (11, 11.5), (1.5, 11.5))
+stroke(FOLDER_PATH, (0.5, 11.5), (0.5, 2.5), (5, 2.5), (6.8, 4.5), (12.5, 4.5), (12.5, 6.5))
+stroke(FOLDER_PATH, (0.5, 11.5), (2.5, 6.5), (13.5, 6.5), (11.5, 11.5))
+FOLDER_PATH.closeSubpath()
 
 RELOAD_PATH = QPainterPath()
 _reload_circle = QRectF(1.45, 1.45, 11.1, 11.1)
-RELOAD_PATH.arcMoveTo(_reload_circle, 31)
-RELOAD_PATH.arcTo(_reload_circle, 31, 302)
-stroke(RELOAD_PATH, (12.5, 1.1), (12.5, 4.5), (9, 4.5))
+RELOAD_PATH.arcMoveTo(_reload_circle, 30)
+RELOAD_PATH.arcTo(_reload_circle, 30, 304)
+stroke(RELOAD_PATH, (12.5, 1), (12.5, 4.5), (9, 4.5))
 
 EXPORT_PATH = QPainterPath()
-stroke(EXPORT_PATH, (1.6, 8.6), (1.6, 12.3), (12.4, 12.3), (12.4, 8.6))
-stroke(EXPORT_PATH, (7, 1.4), (7, 9.1))
-stroke(EXPORT_PATH, (3.9, 4.6), (7, 1.4), (10.1, 4.6))
+stroke(EXPORT_PATH, (1.5, 8.5), (1.5, 12.5), (13.5, 12.5), (13.5, 8.5))
+stroke(EXPORT_PATH, (7.5, 1.5), (7.5, 9))
+stroke(EXPORT_PATH, (4, 5), (7.5, 1.5), (11, 5))
 
 SESSION_PATH = QPainterPath()
-SESSION_PATH.addRoundedRect(QRectF(1.5, 1.5, 11, 10.75), 1.2, 1.2)
-stroke(SESSION_PATH, (1.7, 5.2), (12.35, 5.2))
-stroke(SESSION_PATH, (6, 1.75), (6, 5.1))
+SESSION_PATH.addRoundedRect(QRectF(1.5, 1.5, 11, 11), 1.2, 1.2)
+stroke(SESSION_PATH, (1.5, 5.5), (12.5, 5.5))
+stroke(SESSION_PATH, (6.5, 1.5), (6.5, 5.5))
 
 PROFILE_PATH = QPainterPath()
-for y, x in ((3, 9), (7, 4), (11, 8)):
+for y, x in ((3.5, 9), (7.5, 4), (11.5, 8)):
     stroke(PROFILE_PATH, (1, y), (x - 1.5, y))
     stroke(PROFILE_PATH, (x + 1.5, y), (13, y))
     PROFILE_PATH.addEllipse(QPointF(x, y), 1.5, 1.5)
@@ -58,7 +63,7 @@ stroke(KEYBOARD_PATH, (4.5, 8.5), (9.5, 8.5))
 
 
 def menu_icon(
-    path: QPainterPath, *, width: int = 16, enabled_color: str = THEME_COLORS["ui_muted"], stroke_width: float = 1.2,
+    path: QPainterPath, *, width: int = 16, enabled_color: str = MENU_ICON_COLOR, stroke_width: float = MENU_ICON_STROKE,
 ) -> QIcon:
     icon = QIcon()
     for enabled in (True, False):

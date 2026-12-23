@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .app_icon import ICON_PATH
 from .theme import THEME_COLORS as COLORS
 from .window_frame import apply_menu_corners
 
@@ -113,7 +114,12 @@ def _title_menu_style(padding: int = 6) -> str:
             background: {COLORS['ui_button_hover']}; color: {COLORS['ui_menu_text']};
         }}
         QMenuBar::item:pressed {{
-            background: {COLORS['ui_button_hover']}; color: {COLORS['ui_text']};
+            background: {COLORS['ui_button_hover']}; color: #ffffff;
+            border-bottom: 2px solid #ffffff; padding-bottom: {max(0, bottom - 2)}px;
+        }}
+        QMenu::right-arrow:enabled {{
+            image: url("{ICON_PATH.with_name('menu-chevron.svg').as_posix()}");
+            width: 16px; height: 16px; right: 6px;
         }}
     """ + TITLE_MENU_STYLE_SHEET
 

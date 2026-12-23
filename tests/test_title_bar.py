@@ -48,31 +48,34 @@ class TitleMenuTests(unittest.TestCase):
             self.assertEqual([item.text() for item in items], ["Coming soon..."])
             self.assertFalse(items[0].isEnabled())
 
-    def test_label_brightens_only_while_dropdown_is_open(self):
+    def test_label_brightens_and_has_an_underline_only_while_dropdown_is_open(self):
         self.window.statusBar().showMessage("Ready")
         action = self.menus.actions()[0]
         rect = self.menus.actionGeometry(action)
 
-        def brightest_text():
+        def assert_label(opened):
             self.app.processEvents()
             image = self.menus.grab(rect).toImage()
-            return max(
-                image.pixelColor(x, y).red()
-                for y in range(image.height()) for x in range(image.width())
-            )
+            scale = image.devicePixelRatio()
+            text = (image.pixelColor(x, y) for y in range(image.height() - round(2 * scale))
+                    for x in range(image.width()))
+            self.assertEqual(any(c.alpha() >= 128 and c.red() > 220 for c in text), opened)
+            # Sample in the left padding, away from the mnemonic.
+            underline = image.pixelColor(round(4 * scale), image.height() - round(1.5 * scale))
+            self.assertEqual(underline.name() == "#ffffff", opened)
 
         QTest.mouseMove(self.window, QPoint(500, 100))
-        self.assertLess(brightest_text(), 210)
+        assert_label(False)
         self.assertEqual(self.window.statusBar().currentMessage(), "Ready")
         QTest.mouseMove(self.menus, rect.center())
         self.assertFalse(action.menu().isVisible())
-        self.assertLess(brightest_text(), 210)
+        assert_label(False)
         QTest.mouseClick(self.menus, Qt.MouseButton.LeftButton, pos=rect.center())
         self.assertTrue(action.menu().isVisible())
-        self.assertGreater(brightest_text(), 210)
+        assert_label(True)
         QTest.keyClick(action.menu(), Qt.Key.Key_Escape)
         self.assertFalse(action.menu().isVisible())
-        self.assertLess(brightest_text(), 210)
+        assert_label(False)
         self.assertEqual(self.window.statusBar().currentMessage(), "Ready")
 
     def test_native_menu_edges_and_restored_resize_strip(self):

@@ -407,7 +407,7 @@ class SearchPatternRow(QWidget):
             self._tag = QLabel()
             self._tag.setObjectName("renamedPatternLabel")
             self._tag.setAccessibleName("(renamed)")
-            icon = menu_icon(NAME_TAG_PATH, stroke_width=1.5)
+            icon = menu_icon(NAME_TAG_PATH, enabled_color=THEME_COLORS["ui_muted"])
             self._tag.setPixmap(icon.pixmap(QSize(12, 12), self.devicePixelRatioF()))
         if self._tag is not None:
             self._tag.setToolTip(self.pattern)
@@ -1333,7 +1333,7 @@ class FilterPanel(QGroupBox):
         input_box.returnPressed.connect(add_handler)
         entry_row.addWidget(input_box)
 
-        icon = menu_icon(PLUS_PATH, enabled_color=THEME_COLORS["ui_text"], stroke_width=1.5)
+        icon = menu_icon(PLUS_PATH, enabled_color=THEME_COLORS["ui_text"])
         add_button = QPushButton(icon, "Add")
         configure_action_button(add_button)
         add_button.setObjectName(f"{name}AddButton")

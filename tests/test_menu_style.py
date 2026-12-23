@@ -16,6 +16,7 @@ from logreader.ui.results.results_model import SourceLocation
 from logreader.ui.theme import THEME_COLORS
 from logreader.ui.widgets.menu_style import (
     CONTEXT_MENU_STYLE_SHEET,
+    MenuCheckbox,
     style_checkbox_menu,
     style_menu,
 )
@@ -127,6 +128,25 @@ class MenuStyleTests(unittest.TestCase):
                          THEME_COLORS["ui_button_hover"])
         QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=point)
         self.assertEqual(triggered.count(), 1)
+
+    def test_title_menu_checkbox_has_a_white_fill_and_dark_tick_only_when_enabled_and_checked(self):
+        window = LogreaderWindow()
+        self.addCleanup(retire_window, window)
+        menu = window._view_menu
+        self.addCleanup(menu.close)
+        menu.popup(QPoint(100, 100))
+        action = window._show_patterns_action
+        box = next(box for box in menu.findChildren(MenuCheckbox) if box.action is action)
+        for enabled, checked in ((True, False), (True, True), (False, True)):
+            with self.subTest(enabled=enabled, checked=checked):
+                action.setEnabled(enabled)
+                action.setChecked(checked)
+                self.app.processEvents()
+                interior = menu.grab(box.geometry().adjusted(4, 4, -4, -4)).toImage()
+                pixels = {interior.pixelColor(x, y).name() for y in range(interior.height())
+                          for x in range(interior.width())}
+                self.assertEqual("#ffffff" in pixels, enabled and checked)
+                self.assertIn(THEME_COLORS["ui_caption"].lower(), pixels)
 
     def test_checkbox_menu_labels_align_with_plain_menu_labels(self):
         rows = []

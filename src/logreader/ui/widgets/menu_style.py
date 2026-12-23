@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QWidgetAction,
 )
 
+from ..menu_icons import MENU_ICON_COLOR, MENU_ICON_STROKE
 from ..theme import THEME_COLORS, paint_checkmark
 from ..title_bar import TITLE_MENU_STYLE_SHEET, TitleMenu
 from ..window_frame import apply_menu_corners
@@ -133,14 +134,25 @@ class MenuCheckbox(QWidget):
 
     def paintEvent(self, event) -> None:  # noqa: N802
         enabled = self.action.isEnabled()
-        color = THEME_COLORS["ui_disabled_text" if not enabled else
-                             "ui_accent" if self.action.isChecked() else "ui_muted"]
+        checked = self.action.isChecked()
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.translate(1, 1)
-        painter.setPen(QPen(QColor(color), 1.2, Qt.PenStyle.SolidLine,
-                            Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawRoundedRect(QRectF(1, 1, 12, 12), 2, 2)
-        if self.action.isChecked():
+        if self.leading:
+            if enabled and checked:
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor(MENU_ICON_COLOR))
+                painter.drawRoundedRect(QRectF(0.5, 0.5, 13, 13), 2.6, 2.6)
+                paint_checkmark(painter, QRectF(0, 1, 13.5, 12), color=THEME_COLORS["ui_caption"])
+                return
+            color = QColor(MENU_ICON_COLOR if enabled else THEME_COLORS["ui_disabled_text"])
+            if enabled:
+                color.setAlphaF(0.84)
+            painter.setPen(QPen(color, MENU_ICON_STROKE))
+            painter.drawRoundedRect(QRectF(1.5, 1.5, 11, 11), 2.2, 2.2)
+        else:
+            role = "ui_disabled_text" if not enabled else "ui_accent" if checked else "ui_muted"
+            painter.setPen(QPen(QColor(THEME_COLORS[role]), 1.2))
+            painter.drawRoundedRect(QRectF(1, 1, 12, 12), 2, 2)
+        if checked:
             paint_checkmark(painter, QRectF(0, 0, 14, 14), enabled=enabled)
