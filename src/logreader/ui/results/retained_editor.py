@@ -84,7 +84,8 @@ class StyledWindowEditor(WindowedResultsEditor):
         super().set_bookmarked_blocks({block: preferred for block, preferred in blocks.items() if block >= 0})
 
     def _write_decoration(self, cursor, entry):
-        heading = bool(entry.fragments and entry.fragments[0].role in ("summary_heading", "summary_subheading"))
+        role = entry.fragments[0].role if entry.fragments else None
+        heading = role if role in ("summary_heading", "summary_subheading") else None
         for fragment in entry.fragments:
             fmt = QTextCharFormat()
             fmt.setForeground(QColor(THEME_COLORS[fragment.role]))

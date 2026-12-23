@@ -235,6 +235,10 @@ class TabTests(unittest.TestCase):
         wait_until(lambda: view.results_ready)
         self.assertTrue(pin.isEnabled())
         self.assertFalse(pin.isChecked())
+        QTest.mouseClick(view._inline_pin, Qt.MouseButton.LeftButton)
+        self.assertTrue(pin.isChecked())
+        QTest.mouseClick(view._pinned_summary.pin_button, Qt.MouseButton.LeftButton)
+        self.assertFalse(pin.isChecked())
         pin.trigger()
         self.assertTrue(view.summary_pinned)
 

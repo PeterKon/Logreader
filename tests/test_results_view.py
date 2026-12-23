@@ -710,6 +710,14 @@ class ResultsViewTests(unittest.TestCase):
         for wrap in (False, True):
             view.set_line_wrapping(wrap)
             settle()
+            if wrap:
+                # With an extra pixel beyond an odd number of rows, centering
+                # rounds by nearly a full line, which can exceed the font metrics.
+                view.zoom(5)
+                settle()
+                extra = view.height() - editor.viewport().height()
+                view.resize(view.width(), extra + 17 * editor.text_line_height + 1)
+                settle()
             view._navigate_search(2)
             settle()
             for pinned in (True, False):
@@ -864,7 +872,7 @@ class ResultsViewTests(unittest.TestCase):
                     QTest.keyClick(field, Qt.Key.Key_Return)
                 wait_for_search(view)
                 if not pattern:
-                    self.wheel_over(editor.viewport(), -120)
+                    self.wheel_over(view._inline_pin, -120)
                     wait_for_navigation(view)
                 first = editor.caret
                 self.assertEqual(view._current_search_match, 0)
@@ -1040,7 +1048,57 @@ class ResultsViewTests(unittest.TestCase):
         self.assertEqual([a.text() for a in view._pinned_summary.toolbar.actions()], ["FATAL 1"])
         self.render(("nothing",), config)
         self.assertFalse(view.can_pin_summary)
+        self.assertIsNone(view._inline_pin)
         self.assertIsNone(view._pinned_summary)
+
+    def test_inline_pin_follows_the_total_and_leaves_with_the_heading(self):
+        view = self.view
+        editor = self.render(("ERROR: " + "long message " * 20,) * 80,
+                             LogreaderConfig(enabled_patterns=("error_colon", "fatal")))
+        pin = view._inline_pin
+        editor.horizontalScrollBar().setValue(editor.horizontalScrollBar().maximum())
+        self.app.processEvents()
+        self.assertFalse(pin.isVisible())
+        editor.horizontalScrollBar().setValue(0)
+        view.set_line_wrapping(True)
+        for steps in (4, -9):
+            view.zoom(steps)
+            wait_for_navigation(view)
+            end = editor.mapTo(view, self.painted_character("80 matches:", -1))
+            center = pin.mapTo(view, pin.rect().center())
+            self.assertTrue(end.x() < center.x() < end.x() + pin.width())
+            self.assertLessEqual(abs(center.y() - end.y()), 1)
+            QTest.mouseClick(view.windowHandle(), Qt.MouseButton.LeftButton, pos=center)
+            wait_for_navigation(view)
+            self.assertTrue(view.summary_pinned)
+            self.assertFalse(pin.isVisible())
+            fixed = view._pinned_summary.pin_button
+            QTest.mouseClick(view.windowHandle(), Qt.MouseButton.LeftButton,
+                             pos=fixed.mapTo(view, fixed.rect().center()))
+            wait_for_navigation(view)
+            self.assertFalse(view.summary_pinned)
+            self.assertTrue(pin.isVisible())
+
+        view.global_scroll.setValue(editor.presentation.pinned_start)
+        wait_for_navigation(view)
+        self.assertEqual(editor.firstVisibleBlock().text(), "No matches:")
+        self.assertFalse(pin.isVisible())
+
+    def test_unpinning_a_short_report_restores_the_heading(self):
+        view = self.view
+        editor = self.render(("ERROR: event",) * 10,
+                             LogreaderConfig(context=0, enabled_patterns=("error_colon", "fatal")))
+        # Leave the last row just outside the viewport until the summary is pinned.
+        last = editor._block(editor.presentation.row_count - 1)
+        extra = view.height() - editor.viewport().height()
+        view.resize(view.width(), extra + round(editor.blockBoundingGeometry(last).top()))
+        wait_until(lambda: editor.end_top() is not None)
+        view._inline_pin.click()
+        wait_until(lambda: editor.navigation.pending is None and editor.end_top() is not None)
+        view._pinned_summary.pin_button.click()
+        wait_for_navigation(view)
+        self.assertEqual(editor.top_point(), TextPoint(0))
+        self.assertTrue(view._inline_pin.isVisible())
 
     def test_pinned_overflow_can_reach_the_last_pattern_without_widening_the_window(self):
         view = self.view

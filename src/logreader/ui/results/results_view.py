@@ -24,7 +24,7 @@ from logreader.ui.widgets.input_menus import ScrollbarContextMenu
 from logreader.ui.widgets.line_number_editor import LineNumberEditor
 from logreader.ui.widgets.search_widgets import search_count_text
 
-from .match_summary import PinnedMatchSummary
+from .match_summary import PinnedMatchSummary, SummaryPinButton
 from .range_loading import SparseLoader
 from .result_coordinates import TextPoint
 from .result_headers import scan_limit_operations
@@ -187,13 +187,18 @@ class ResultsView(ResultsControls):
         editor = self._editor
         if self.summary_pinned:
             editor.first_scroll_row = presentation.pinned_start
+        editor.request_wrapping(self._line_wrapping)
+        editor.setFont(font)
+        self.surface = ScrollSurface(editor, self)
+        self._inline_pin = None
         if presentation.match_labels:
             editor.structure_area.pattern_clicked.connect(
                 lambda key, identity: self.activate_pattern_search(key, result_set_id=identity))
             editor.structure_area.enable_pattern_links()
-        editor.request_wrapping(self._line_wrapping)
-        editor.setFont(font)
-        self.surface = ScrollSurface(editor, self)
+            self._inline_pin = SummaryPinButton(editor, self.surface, pinned=False)
+            self._inline_pin.clicked.connect(lambda: self.set_summary_pinned(True))
+            editor.window_changed.connect(self._position_summary_pin)
+            editor.updateRequest.connect(self._position_summary_pin)
         self._ready_message = None
         self.global_scroll = self.surface.global_scroll
         self._install_view_event_filters(self.surface)
@@ -261,33 +266,48 @@ class ResultsView(ResultsControls):
         row, start, _ = matches[index]
         if editor.caret != TextPoint(editor.presentation.display_row(row), start):
             return False
-        offset = editor.cursorRect().center().y() - editor.viewport().height() / 2
-        return abs(offset) < editor.fontMetrics().height()
+        # The rendered line can be a pixel taller than the rounded font metrics.
+        cursor = editor.cursorRect()
+        return abs(cursor.center().y() - editor.viewport().height() / 2) < cursor.height()
 
     def set_summary_pinned(self, pinned: bool) -> None:
         if pinned == self._summary_pinned or not self.can_pin_summary:
             return
         editor = self._editor
+        first_row = editor.presentation.pinned_start if pinned else 0
         top = editor.top_point()
-        at_start = top == TextPoint(editor.first_scroll_row)
+        # Resizing a short report can queue a scroll to its last screen. Only
+        # navigation already in progress should override restoring the heading.
+        keep_start = (editor.navigation.pending is None
+                      and (top == TextPoint(editor.first_scroll_row) or top.row < first_row))
         centered = self._search_hit_centered()
         self._summary_pinned = pinned
-        editor.first_scroll_row = editor.presentation.pinned_start if pinned else 0
+        editor.first_scroll_row = first_row
         self._update_pinned_summary()
         # Measure navigation against the new viewport, leaving manual scrolling alone.
         self.layout().activate()
         if centered:
             editor.navigate_to(editor.caret, center=True)
             self._search_request = editor.navigation.pending
-        elif editor.navigation.pending is None and (at_start or top.row < editor.first_scroll_row):
-            editor.navigate_to(TextPoint(editor.first_scroll_row))
+        elif keep_start:
+            editor.navigate_to(TextPoint(first_row))
         self.view_options_changed.emit()
 
+    def _position_summary_pin(self):
+        if self._inline_pin is None:
+            return
+        if self.can_pin_summary and not self.summary_pinned:
+            self._inline_pin.position_inline()
+        else:
+            self._inline_pin.hide()
+
     def _update_pinned_summary(self):
+        self._position_summary_pin()
         visible = self.summary_pinned and self.can_pin_summary
         if visible and self._pinned_summary is None:
             editor = self._editor
-            summary = self._pinned_summary = PinnedMatchSummary(editor.presentation, editor.result_set_id, self)
+            summary = self._pinned_summary = PinnedMatchSummary(editor, self)
+            summary.pin_button.clicked.connect(lambda: self.set_summary_pinned(False))
             summary.pattern_clicked.connect(editor.structure_area.pattern_clicked)
             self.layout().insertWidget(1, summary)
             self._update_pattern_indicator()

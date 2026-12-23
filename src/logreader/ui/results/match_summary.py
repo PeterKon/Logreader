@@ -1,6 +1,14 @@
-from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QActionGroup, QFontDatabase, QFontMetrics, QIcon
+from PySide6.QtCore import QPointF, QRect, QSize, Qt, Signal
+from PySide6.QtGui import (
+    QActionGroup,
+    QFontDatabase,
+    QFontMetrics,
+    QIcon,
+    QPainterPath,
+    QTransform,
+)
 from PySide6.QtWidgets import (
+    QApplication,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -9,15 +17,74 @@ from PySide6.QtWidgets import (
     QToolButton,
 )
 
+from ..menu_icons import menu_icon, stroke
 from ..theme import THEME_COLORS as COLORS
 from .presentation import display_counts
+from .results_editor import SUMMARY_HEADING_GAP, SUMMARY_PADDING
+
+
+def _pin_icon(pinned: bool) -> QIcon:
+    pin = QPainterPath()
+    stroke(pin, (3.5, 0.5), (10.5, 0.5), (9.25, 2), (9.75, 6),
+           (11.5, 7.75), (11.5, 8.5), (2.5, 8.5), (2.5, 7.75), (4.25, 6), (4.75, 2))
+    pin.closeSubpath()
+    stroke(pin, (7, 8.5), (7, 13.5))
+    if not pinned:
+        pin = QTransform().rotate(45).map(pin)
+        pin.translate(QPointF(7, 7) - pin.boundingRect().center())
+
+    color = COLORS["ui_accent" if pinned else "ui_menu_text"]
+    return menu_icon(pin, enabled_color=color, stroke_width=1.35)
+
+
+class SummaryPinButton(QToolButton):
+    def __init__(self, editor, parent, *, pinned: bool):
+        super().__init__(parent)
+        self._editor = editor
+        label = "Unpin match summary" if pinned else "Pin match summary"
+        self.setAccessibleName(label)
+        self.setToolTip(label)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setIcon(_pin_icon(pinned))
+        self.setIconSize(QSize(16, 16))
+        self.setFixedSize(22, 20)
+        self.setStyleSheet(f"""
+            QToolButton {{ background: transparent; border: none; border-radius: 3px; padding: 0; }}
+            QToolButton:hover, QToolButton:focus {{ background: {COLORS['summary_hover']}; }}
+            QToolButton:pressed {{ background: {COLORS['summary_pressed']}; }}
+        """)
+
+    def wheelEvent(self, event):  # noqa: N802
+        QApplication.sendEvent(self._editor.viewport(), event)
+
+    def position_inline(self):
+        # Keep the button above the mouse-transparent heading and clear of the pattern links.
+        area = self._editor.structure_area
+        text = area.match_heading_rect()
+        if text.isEmpty():
+            self.hide()
+            return
+        height = min(20, round(text.height()) + SUMMARY_HEADING_GAP)
+        rect = QRect(round(text.right()) + 4, round(text.center().y() - height / 2), self.width(), height)
+        if not area.rect().contains(rect):
+            self.hide()
+            return
+        if height != self.height():
+            self.setFixedHeight(height)
+            side = min(16, height - 2)
+            self.setIconSize(QSize(side, side))
+        self.move(area.mapTo(self.parentWidget(), rect.topLeft()))
+        self.show()
 
 
 class PinnedMatchSummary(QFrame):
     pattern_clicked = Signal(str, object)
 
-    def __init__(self, presentation, result_set_id, parent):
+    def __init__(self, editor, parent):
         super().__init__(parent)
+        presentation = editor.presentation
+        result_set_id = editor.result_set_id
         self.setObjectName("pinnedMatchSummary")
         self.setAccessibleName("Match summary")
         self.setStyleSheet(f"""
@@ -25,10 +92,7 @@ class PinnedMatchSummary(QFrame):
                 background: {COLORS['summary_background']};
                 border: none; border-bottom: 1px solid {COLORS['ui_border_strong']};
             }}
-            QLabel {{
-                color: {COLORS['summary_heading']}; font-weight: 600;
-                padding-right: 15px; border-right: 1px solid {COLORS['ui_border_strong']};
-            }}
+            QLabel {{ color: {COLORS['summary_heading']}; font-weight: 600; }}
             QToolBar {{ background: transparent; border: none; spacing: 8px; padding: 0; }}
             QToolButton {{
                 color: {COLORS['hit_count']}; background: transparent;
@@ -42,12 +106,19 @@ class PinnedMatchSummary(QFrame):
             QMenu {{ menu-scrollable: 1; }}
         """)
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(10, 4, 10, 4)
-        layout.setSpacing(8)
+        layout.setContentsMargins(SUMMARY_PADDING, 4, 10, 4)
+        layout.setSpacing(4)
         counts = display_counts(presentation.logical.analysis)
         total = sum(counts.values())
         self.total = QLabel(f"{total:,} {'match' if total == 1 else 'matches'}")
         layout.addWidget(self.total, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.pin_button = SummaryPinButton(editor, self, pinned=True)
+        layout.addWidget(self.pin_button)
+        divider = QFrame(self)
+        divider.setFixedSize(1, self.total.sizeHint().height())
+        divider.setStyleSheet(f"background: {COLORS['ui_border_strong']};")
+        layout.addWidget(divider)
+        layout.addSpacing(4)
 
         # Keep one row at any window width. Qt moves excess actions into its popup.
         self.toolbar = QToolBar(self)

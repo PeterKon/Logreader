@@ -52,7 +52,7 @@ def excerpt_gap_format(font: QFont) -> QTextCharFormat:
 
 
 class SummaryBlock(StructuralBlock):
-    def __init__(self, *, heading=False, last=False) -> None:
+    def __init__(self, *, heading=None, last=False) -> None:
         super().__init__()
         self.heading = heading
         self.last = last
@@ -124,6 +124,16 @@ class ResultsStructureArea(QWidget):
                 inset = SUMMARY_PADDING if summary else editor.gutter.x() + GUTTER_LEFT_PADDING
                 yield block, summary, rect, QPointF(x + inset, text_top)
             block = block.next()
+
+    def match_heading_rect(self) -> QRectF:
+        for block, summary, _, origin in self._structural_rows(self.height(), stop_at_source=True):
+            if not summary:
+                continue  # A scan-limit warning may precede the summary.
+            layout = block.layout()
+            if summary.heading == "summary_heading" and layout.lineCount():
+                return layout.lineAt(layout.lineCount() - 1).naturalTextRect().translated(origin)
+            break
+        return QRectF()
 
     def _pattern_at(self, point):
         if not self.isEnabled() or not QRectF(self.rect()).contains(point):
