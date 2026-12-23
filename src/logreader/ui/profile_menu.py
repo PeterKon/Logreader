@@ -36,7 +36,7 @@ from .document_page import DocumentPage
 from .menu_icons import FOLDER_PATH, PROFILE_PATH, SAVE_PATH
 from .theme import THEME_COLORS
 from .title_bar import TitleMenu
-from .widgets.menu_style import CONTEXT_MENU_STYLE_SHEET
+from .widgets.menu_style import CONTEXT_MENU_STYLE_SHEET, add_menu_heading
 from .widgets.row_menu_button import RowMenuButton
 
 _PRESET_IDS = frozenset(profile.profile_id for profile in BUILTIN_PROFILES)
@@ -303,16 +303,16 @@ class ProfileMenuController(QObject):
         self._load_errors = ""
         self._folder_available = True
         menu.setStyleSheet(f"""
+            QMenu#profilesMenu {{ min-width: 212px; }}
             QMenu#profilesMenu::item {{ padding-left: 30px; padding-right: 40px; }}
-            QMenu#savedProfilesMenu::item {{ min-width: 160px; }}
-            QMenu#savedProfilesMenu::item:non-exclusive {{ min-width: 98px; padding-left: 20px; padding-right: 62px; }}
+            QMenu#savedProfilesMenu::item {{ min-width: 98px; padding-left: 20px; padding-right: 62px; }}
             QMenu#profilePresetsMenu::item {{ padding-left: 20px; padding-right: 30px; }}
             QMenu#savedProfilesMenu::item:checked:!selected,
             QMenu#profilePresetsMenu::item:checked:!selected {{ background: {THEME_COLORS['ui_island']}; }}
             QMenu::indicator {{ width: 0; height: 0; }}
         """)
         _ProfileMenuSymbols(menu)
-        self._saved_menu = _ProfileSubmenu(menu)
+        self._saved_menu = _ProfileSubmenu("Saved profiles", menu)
         self._saved_menu.setObjectName("savedProfilesMenu")
         self._saved_menu.menuAction().setProperty("profileSymbol", "profile")
         self._saved_menu.menuAction().setCheckable(True)
@@ -366,17 +366,24 @@ class ProfileMenuController(QObject):
     def _rebuild_menu(self) -> None:
         self._row_options.set_actions([])
         self.menu.clear()
+        self._saved_menu.clear()
+        self._profile_actions = [self._add_profile_action(self._saved_menu, profile) for profile in self._profiles]
+        if self._profile_actions:
+            self.menu.addMenu(self._saved_menu)
+        else:
+            empty = self.menu.addAction("No saved profiles" if self._folder_available else "Saved profiles unavailable")
+            empty.setProperty("profileSymbol", "profile")
+            empty.setEnabled(False)
+        self.menu.addMenu(self._presets_menu)
+        self._save_separator = self.menu.addSeparator()
+        # Switching profiles keeps the submenu open. Keep its parent the same width.
+        self._profile_heading = add_menu_heading(self.menu, "", max_text_width=180)
+        self._save_changes_action = self.menu.addAction("Save changes…")
+        self._save_changes_action.setProperty("profileSymbol", "overwrite")
+        self._save_changes_action.triggered.connect(self._save_changes)
         self._save_action = self.menu.addAction("Save as new profile…")
         self._save_action.setProperty("profileSymbol", "save")
         self._save_action.triggered.connect(self.save_new)
-        self.menu.addSeparator()
-        self._saved_menu.clear()
-        self._saved_menu.setTitle("Saved profiles" if self._folder_available else "Saved profiles unavailable")
-        self._profile_actions = [self._add_profile_action(self._saved_menu, profile) for profile in self._profiles]
-        if self._folder_available and not self._profile_actions:
-            self._saved_menu.addAction("No saved profiles").setEnabled(False)
-        self.menu.addMenu(self._saved_menu)
-        self.menu.addMenu(self._presets_menu)
         self.menu.addSeparator()
         if self._load_errors:
             self.menu.addAction("Show load errors…").triggered.connect(self.show_load_errors)
@@ -424,10 +431,22 @@ class ProfileMenuController(QObject):
         has_page = page is not None and not page._disposed
         self._row_options.set_actions(self._profile_actions if has_page else [])
         available = has_page and not page.session.is_busy
-        self._save_action.setEnabled(available and self._folder_available)
         self._saved_menu.setEnabled(has_page and self._folder_available)
         self._presets_menu.setEnabled(available)
-        applied = page.applied_profile if has_page and not page.profile_modified else None
+
+        profile = page.applied_profile if has_page and page.profile_available else None
+        modified = profile is not None and page.profile_modified
+        saved = profile is not None and profile.profile_id not in _PRESET_IDS
+        can_save = available and self._folder_available
+        self._save_separator.setVisible(profile is None)
+        self._profile_heading.setVisible(profile is not None)
+        if profile is not None:
+            self._profile_heading.setText(profile.name + (" (modified)" if modified else ""))
+        self._save_changes_action.setVisible(saved)
+        self._save_changes_action.setEnabled(can_save and saved and modified)
+        self._save_action.setEnabled(can_save)
+
+        applied = None if modified else profile
         for submenu, actions in (
             (self._saved_menu, self._profile_actions),
             (self._presets_menu, self._presets_menu.actions()),
@@ -447,6 +466,11 @@ class ProfileMenuController(QObject):
             self.update_state()
             return None
         return page
+
+    def _save_changes(self) -> None:
+        page = self.current_page()
+        if page is not None and page.applied_profile is not None and self._save_changes_action.isEnabled():
+            self.update_profile(page.applied_profile)
 
     def save_new(self) -> None:
         page = self._editable_page()
