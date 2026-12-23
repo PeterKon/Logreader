@@ -6,7 +6,7 @@ Logreader is a Windows desktop application for finding errors and other text pat
 
 ## Download
 
-[Download the latest release](https://github.com/PeterKon/logreader/releases/latest) for Windows x64.
+[Download the latest release](https://github.com/PeterKon/Logreader/releases/latest) for Windows x64.
 
 Extract the ZIP and run **Logreader.exe**. No installation or Python environment is required.
 
@@ -27,8 +27,8 @@ Supports UTF-8, UTF-16 and UTF-32 with BOM, and Windows-1252 as fallback.
 Requires Python 3.10 or newer.
 
 ```powershell
-git clone https://github.com/PeterKon/logreader.git
-cd logreader
+git clone https://github.com/PeterKon/Logreader.git
+cd Logreader
 python -B tools/setup_environment.py
 .\.local\venv\Scripts\Activate.ps1
 logreader

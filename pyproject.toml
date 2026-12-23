@@ -26,7 +26,7 @@ classifiers = [
 ]
 
 [project.urls]
-Repository = "https://github.com/PeterKon/logreader"
+Repository = "https://github.com/PeterKon/Logreader"
 
 [project.gui-scripts]
 logreader = "logreader.ui.qt_app:main"
