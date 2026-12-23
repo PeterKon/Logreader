@@ -115,6 +115,9 @@ def _title_menu_style(padding: int = 6) -> str:
         QMenuBar::item:pressed {{
             background: {COLORS['ui_button_hover']}; color: {COLORS['ui_text']};
         }}
+        QMenu[titleDropdown="true"], QMenu[titleDropdown="true"] QMenu {{
+            background: {COLORS['ui_caption']};
+        }}
     """ + TITLE_MENU_STYLE_SHEET
 
 
@@ -125,6 +128,7 @@ def create_title_menus(parent: QWidget) -> QMenuBar:
     menus.setStyleSheet(_title_menu_style())
     for title in ("&File", "&View", "&Settings", "&Profiles", "&Help"):
         menu = TitleMenu(title, menus)
+        menu.setProperty("titleDropdown", True)
         menus.addMenu(menu)
         menu.setObjectName(f"{title[1:].lower()}Menu")
         menu.addAction("Coming soon...").setEnabled(False)
