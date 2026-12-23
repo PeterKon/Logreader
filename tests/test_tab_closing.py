@@ -86,6 +86,7 @@ class TabClosingTests(unittest.TestCase):
         self.assertEqual(self.tab_menu(0), [
             ("Close tab", True), ("Close all other tabs", True),
             ("Close all tabs to the right", True), ("Copy file path", True),
+            ("Show in File Explorer", True),
         ])
         self.assertIs(self.window._document, second)
         self.tab_menu(0, choose=3)
@@ -105,13 +106,30 @@ class TabClosingTests(unittest.TestCase):
         self.assertEqual(self.tab_menu(0), [
             ("Close tab", True), ("Close all other tabs", False),
             ("Close all tabs to the right", False), ("Copy file path", True),
+            ("Show in File Explorer", True),
         ])
         self.open_log("second.log")
         self.assertEqual(self.tab_menu(1)[1:], [
-            ("Close all other tabs", True), ("Close all tabs to the right", False), ("Copy file path", True),
+            ("Close all other tabs", True), ("Close all tabs to the right", False),
+            ("Copy file path", True), ("Show in File Explorer", True),
         ])
         self.assertEqual(self.tab_menu(-1), [])
         self.assertEqual(self.window._tabs.count(), 2)
+
+    def test_show_in_file_explorer_targets_the_clicked_file_and_handles_moved_logs(self):
+        path = self.open_log("one/server,ø.log").session.path
+        active = self.open_log("two/server,ø.log")
+        with (patch("logreader.ui.qt_app.QProcess") as process,
+              patch("logreader.ui.qt_app.QDesktopServices.openUrl", return_value=True) as open_folder):
+            if os.name == "nt":
+                self.tab_menu(0, choose=4)
+                process.return_value.setNativeArguments.assert_called_once_with(f'/select,"{path}"')
+                process.return_value.startDetached.assert_called_once_with()
+                open_folder.assert_not_called()
+            path.unlink()
+            self.tab_menu(0, choose=4)
+            self.assertEqual(Path(open_folder.call_args.args[0].toLocalFile()), path.parent)
+        self.assertIs(self.window._document, active)
 
     def test_tab_menu_bulk_closing_keeps_correct_tabs_and_cancels_work(self):
         for action in (1, 2):

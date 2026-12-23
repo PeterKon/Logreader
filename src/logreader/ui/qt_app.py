@@ -13,16 +13,19 @@ from time import time_ns
 from PySide6.QtCore import (
     QEvent,
     QObject,
+    QProcess,
     QSignalBlocker,
     QSize,
     Qt,
     QThreadPool,
     QTimer,
+    QUrl,
     Signal,
     Slot,
 )
 from PySide6.QtGui import (
     QColor,
+    QDesktopServices,
     QKeySequence,
     QPainter,
     QPalette,
@@ -1318,6 +1321,7 @@ class LogreaderWindow(TitleBarWindow):
         right.setEnabled(index < self._tabs.count() - 1)
         menu.addSeparator()
         copy_path = menu.addAction("Copy file path")
+        show_in_explorer = menu.addAction("Show in File Explorer")
         try:
             selected = menu.exec(self._tabs.mapToGlobal(position))
             # Resolve the document again in case tabs changed while the menu was open.
@@ -1336,8 +1340,21 @@ class LogreaderWindow(TitleBarWindow):
                     self.close_tab(other)
             elif selected is copy_path:
                 QApplication.clipboard().setText(str(page.session.path))
+            elif selected is show_in_explorer:
+                self._show_in_file_explorer(page.session.path)
         finally:
             menu.deleteLater()
+
+    def _show_in_file_explorer(self, path: Path) -> None:
+        if sys.platform == "win32" and os.path.isfile(path):
+            explorer = QProcess()
+            explorer.setProgram(str(Path(os.environ["SystemRoot"]) / "explorer.exe"))
+            # Explorer treats unquoted commas as separators even in paths without spaces.
+            explorer.setNativeArguments(f'/select,"{path}"')
+            if not explorer.startDetached():
+                show_warning(self, "Could not open File Explorer", explorer.errorString())
+        elif not os.path.isdir(path.parent) or not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.parent))):
+            show_warning(self, "Could not open folder", str(path.parent))
 
     def close_tab(self, index: int) -> None:
         """Remove a tab atomically, then dispose its document's pending work."""
