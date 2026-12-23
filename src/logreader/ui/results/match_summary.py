@@ -1,6 +1,8 @@
 from PySide6.QtCore import QPointF, QRect, QSize, Qt, Signal
 from PySide6.QtGui import (
     QActionGroup,
+    QColor,
+    QFont,
     QFontDatabase,
     QFontMetrics,
     QIcon,
@@ -13,13 +15,18 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QSizePolicy,
+    QStyle,
+    QStyleOptionToolButton,
+    QStylePainter,
     QToolBar,
     QToolButton,
+    QWidgetAction,
 )
 
 from ..menu_icons import menu_icon, stroke
 from ..theme import THEME_COLORS as COLORS
 from .presentation import display_counts
+from .result_formatting import SUMMARY_ENTRY_GAP
 from .results_editor import SUMMARY_HEADING_GAP, SUMMARY_PADDING
 
 
@@ -78,6 +85,49 @@ class SummaryPinButton(QToolButton):
         self.show()
 
 
+class _PatternButton(QToolButton):
+    def set_entry(self, label, count):
+        self._label = label + " "
+        self._count = count
+        self._label_width = self.fontMetrics().horizontalAdvance(self._label)
+        bold = QFont(self.font())
+        bold.setBold(True)
+        self._count_width = QFontMetrics(bold).horizontalAdvance(count)
+        gap = self.fontMetrics().horizontalAdvance(SUMMARY_ENTRY_GAP)
+        self.setFixedWidth(self._label_width + self._count_width + gap)
+        self.update()
+
+    def paintEvent(self, event):  # noqa: N802
+        option = QStyleOptionToolButton()
+        self.initStyleOption(option)
+        option.text = ""
+        painter = QStylePainter(self)
+        painter.drawComplexControl(QStyle.ComplexControl.CC_ToolButton, option)
+        x = (self.width() - self._label_width - self._count_width) // 2
+        y = (self.height() - self.fontMetrics().height()) // 2 + self.fontMetrics().ascent()
+        font = self.font()
+        font.setUnderline(self.isChecked())
+        painter.setFont(font)
+        painter.setPen(QColor(COLORS["hit_count"]))
+        painter.drawText(x, y, self._label)
+        font.setBold(True)
+        painter.setFont(font)
+        painter.setPen(QColor(COLORS["ui_text"]))
+        painter.drawText(x + self._label_width, y, self._count)
+
+
+class _PatternAction(QWidgetAction):
+    def createWidget(self, parent):  # noqa: N802
+        if not isinstance(parent, QToolBar):
+            return None  # Use the plain action text in the overflow menu.
+        button = _PatternButton(parent)
+        button.setDefaultAction(self)
+        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        return button
+
+
 class PinnedMatchSummary(QFrame):
     pattern_clicked = Signal(str, object)
 
@@ -93,12 +143,12 @@ class PinnedMatchSummary(QFrame):
                 border: none; border-bottom: 1px solid {COLORS['ui_border_strong']};
             }}
             QLabel {{ color: {COLORS['summary_heading']}; font-weight: 600; }}
-            QToolBar {{ background: transparent; border: none; spacing: 8px; padding: 0; }}
+            QToolBar {{ background: transparent; border: none; spacing: 0; padding: 0; }}
             QToolButton {{
                 color: {COLORS['hit_count']}; background: transparent;
-                border: none; padding: 2px 4px;
+                border: none; padding: 2px 0;
             }}
-            QToolButton:checked {{ background: {COLORS['summary_active']}; text-decoration: underline; }}
+            QToolButton:checked {{ background: {COLORS['summary_active']}; }}
             QToolButton:hover, QToolButton:focus {{ background: {COLORS['summary_hover']}; }}
             QToolButton:pressed {{ background: {COLORS['summary_pressed']}; }}
             QToolButton#qt_toolbar_ext_button {{ padding: 0; }}
@@ -143,15 +193,14 @@ class PinnedMatchSummary(QFrame):
         self._counts = counts
         self._actions = {}
         for key, name in presentation.match_labels.items():
-            action = self.toolbar.addAction("")
+            action = _PatternAction(self.toolbar)
             action.setData(key)
             action.setCheckable(True)
             self._group.addAction(action)
             self._actions[key] = action
+            self.toolbar.addAction(action)
             button = self.toolbar.widgetForAction(action)
             button.setFont(font)
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
             self.rename_category(key, name)
 
     def rename_category(self, key, name):
@@ -159,10 +208,12 @@ class PinnedMatchSummary(QFrame):
         if action is None:
             return
         label = self._metrics.elidedText(name, Qt.TextElideMode.ElideMiddle, 260)
-        text = f"{label.replace('&', '&&')} {self._counts[key]:,}"
+        count = f"{self._counts[key]:,}"
+        text = f"{label.replace('&', '&&')} {count}"
         action.setText(text)
         action.setIconText(text)
         action.setToolTip(f"Find matches for {name}")
+        self.toolbar.widgetForAction(action).set_entry(label, count)
 
     def set_active_pattern(self, key):
         if key in self._actions:

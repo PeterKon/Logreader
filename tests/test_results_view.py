@@ -7,7 +7,13 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, QRect, Qt
-from PySide6.QtGui import QContextMenuEvent, QFont, QTextCursor, QWheelEvent
+from PySide6.QtGui import (
+    QContextMenuEvent,
+    QFont,
+    QFontDatabase,
+    QTextCursor,
+    QWheelEvent,
+)
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QToolButton
 
@@ -1007,6 +1013,24 @@ class ResultsViewTests(unittest.TestCase):
                 self.assertEqual(view._current_search_match, len(hits) - 1)
                 self.assert_search_scroll_settles_once(view._search_input.returnPressed.emit)
                 self.assertEqual(view._current_search_match, 0)
+
+    def test_pinned_entries_match_inline_spacing_and_separate_label_and_count_colors(self):
+        view = self.view
+        view.editor.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        config = LogreaderConfig(context=0, enabled_patterns=(), custom_patterns=("HTTP 5xx", "HTTP 4xx"))
+        self.render(("HTTP 5xx HTTP 4xx",) * 12, config)
+        spacing = self.painted_character("HTTP 4xx 12").x() - self.painted_character("HTTP 5xx 12").x()
+        view.set_summary_pinned(True)
+        wait_for_navigation(view)
+        toolbar = view._pinned_summary.toolbar
+        first, second = map(toolbar.widgetForAction, toolbar.actions())
+        self.assertAlmostEqual(second.x() - first.x(), spacing, delta=2)
+
+        image = first.grab().toImage()
+        split = image.width() - round(first.fontMetrics().horizontalAdvance("12 ") * image.devicePixelRatio())
+        for left, right, role in ((0, split, "hit_count"), (split, image.width(), "ui_text")):
+            colors = {image.pixelColor(x, y).name() for x in range(left, right) for y in range(image.height())}
+            self.assertIn(THEME_COLORS[role], colors)
 
     def test_pinned_counts_follow_pattern_identity_renames_source_and_reanalysis(self):
         view = self.view
