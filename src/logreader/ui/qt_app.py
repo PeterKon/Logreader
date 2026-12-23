@@ -1320,8 +1320,15 @@ class LogreaderWindow(TitleBarWindow):
         others.setEnabled(self._tabs.count() > 1)
         right.setEnabled(index < self._tabs.count() - 1)
         menu.addSeparator()
+        reload_file = menu.addAction("Reload file")
         copy_path = menu.addAction("Copy file path")
         show_in_explorer = menu.addAction("Show in File Explorer")
+
+        def update_reload_action() -> None:
+            reload_file.setEnabled(not page.session.is_busy)
+
+        update_reload_action()
+        busy_connection = page.busy_changed.connect(update_reload_action)
         try:
             selected = menu.exec(self._tabs.mapToGlobal(position))
             # Resolve the document again in case tabs changed while the menu was open.
@@ -1338,11 +1345,14 @@ class LogreaderWindow(TitleBarWindow):
             elif selected is right:
                 for other in range(self._tabs.count() - 1, index, -1):
                     self.close_tab(other)
+            elif selected is reload_file:
+                page.reload_file()
             elif selected is copy_path:
                 QApplication.clipboard().setText(str(page.session.path))
             elif selected is show_in_explorer:
                 self._show_in_file_explorer(page.session.path)
         finally:
+            QObject.disconnect(busy_connection)
             menu.deleteLater()
 
     def _show_in_file_explorer(self, path: Path) -> None:

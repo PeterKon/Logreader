@@ -85,11 +85,11 @@ class TabClosingTests(unittest.TestCase):
         second = self.open_log("two/input&output.log")
         self.assertEqual(self.tab_menu(0), [
             ("Close tab", True), ("Close all other tabs", True),
-            ("Close all tabs to the right", True), ("Copy file path", True),
-            ("Show in File Explorer", True),
+            ("Close all tabs to the right", True), ("Reload file", True),
+            ("Copy file path", True), ("Show in File Explorer", True),
         ])
         self.assertIs(self.window._document, second)
-        self.tab_menu(0, choose=3)
+        self.tab_menu(0, choose=4)
         self.assertEqual(self.app.clipboard().text(), str(first.session.path))
         self.assertIs(self.window._document, second)
         self.tab_menu(0, choose=0)
@@ -105,16 +105,32 @@ class TabClosingTests(unittest.TestCase):
         self.open_log("first.log")
         self.assertEqual(self.tab_menu(0), [
             ("Close tab", True), ("Close all other tabs", False),
-            ("Close all tabs to the right", False), ("Copy file path", True),
-            ("Show in File Explorer", True),
+            ("Close all tabs to the right", False), ("Reload file", True),
+            ("Copy file path", True), ("Show in File Explorer", True),
         ])
         self.open_log("second.log")
         self.assertEqual(self.tab_menu(1)[1:], [
             ("Close all other tabs", True), ("Close all tabs to the right", False),
-            ("Copy file path", True), ("Show in File Explorer", True),
+            ("Reload file", True), ("Copy file path", True), ("Show in File Explorer", True),
         ])
         self.assertEqual(self.tab_menu(-1), [])
         self.assertEqual(self.window._tabs.count(), 2)
+
+    def test_tab_menu_reload_uses_clicked_file_and_its_busy_state(self):
+        target = self.open_log("one/server.log")
+        active = self.open_log("two/server.log")
+        target.session.path.write_text("updated\n", encoding="utf-8")
+        workers = []
+        with capture_analysis(workers):
+            active.analyze()
+        try:
+            self.assertIn(("Reload file", False), self.tab_menu(1))
+            self.assertIn(("Reload file", True), self.tab_menu(0, choose=3))
+            wait_for_load(target)
+            self.assertEqual(target.session.lines, ("updated",))
+            self.assertIs(self.window._document, active)
+        finally:
+            workers[0].run()
 
     def test_show_in_file_explorer_targets_the_clicked_file_and_handles_moved_logs(self):
         path = self.open_log("one/server,ø.log").session.path
@@ -122,12 +138,12 @@ class TabClosingTests(unittest.TestCase):
         with (patch("logreader.ui.qt_app.QProcess") as process,
               patch("logreader.ui.qt_app.QDesktopServices.openUrl", return_value=True) as open_folder):
             if os.name == "nt":
-                self.tab_menu(0, choose=4)
+                self.tab_menu(0, choose=5)
                 process.return_value.setNativeArguments.assert_called_once_with(f'/select,"{path}"')
                 process.return_value.startDetached.assert_called_once_with()
                 open_folder.assert_not_called()
             path.unlink()
-            self.tab_menu(0, choose=4)
+            self.tab_menu(0, choose=5)
             self.assertEqual(Path(open_folder.call_args.args[0].toLocalFile()), path.parent)
         self.assertIs(self.window._document, active)
 
