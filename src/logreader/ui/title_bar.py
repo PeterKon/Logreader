@@ -28,7 +28,7 @@ SM_CYFRAME, SM_CYCAPTION, SM_CXPADDEDBORDER = 33, 4, 92
 
 TITLE_MENU_STYLE_SHEET = f"""
     QMenu {{
-        background: {COLORS['ui_button']}; color: {COLORS['ui_text']};
+        background: {COLORS['ui_caption']}; color: {COLORS['ui_text']};
         border: 1px solid {COLORS['ui_border']};
         padding: 0;
         min-width: 180px;
@@ -115,9 +115,6 @@ def _title_menu_style(padding: int = 6) -> str:
         QMenuBar::item:pressed {{
             background: {COLORS['ui_button_hover']}; color: {COLORS['ui_text']};
         }}
-        QMenu[titleDropdown="true"], QMenu[titleDropdown="true"] QMenu {{
-            background: {COLORS['ui_caption']};
-        }}
     """ + TITLE_MENU_STYLE_SHEET
 
 
@@ -128,7 +125,6 @@ def create_title_menus(parent: QWidget) -> QMenuBar:
     menus.setStyleSheet(_title_menu_style())
     for title in ("&File", "&View", "&Settings", "&Profiles", "&Help"):
         menu = TitleMenu(title, menus)
-        menu.setProperty("titleDropdown", True)
         menus.addMenu(menu)
         menu.setObjectName(f"{title[1:].lower()}Menu")
         menu.addAction("Coming soon...").setEnabled(False)
