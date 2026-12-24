@@ -631,6 +631,7 @@ class LogreaderQtTests(unittest.TestCase):
         self._wait_for_controls_layout()
         filters = self.window._document.filter_panel
         analyze = self.window._analyze_button
+        dropdown = self.window._analyze_menu_button
         options = filters._options_tab
         header = filters._filter_header
         cell = filters._analyze_cell
@@ -652,7 +653,8 @@ class LogreaderQtTests(unittest.TestCase):
             self.assertEqual(header.mapTo(self.window, header.rect().topRight()).x(),
                              self.window._document.mapTo(self.window, self.window._document.rect().topRight()).x())
             self.assertEqual(header.mapTo(self.window._document, QPoint()).y(), 12)
-            self.assertEqual(analyze.geometry(), cell.rect())
+            self.assertEqual(analyze.geometry().united(dropdown.geometry()), cell.rect())
+            self.assertEqual(analyze.geometry().right() + 1, dropdown.x())
 
         results = filters.findChild(QWidget, "resultsOptionsGroup")
         scan = filters.findChild(QWidget, "scanOptionsGroup")

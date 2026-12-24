@@ -26,6 +26,8 @@ try:
     from logreader.config import APP_VERSION, LogreaderConfig
     from logreader.document_session import AnalysisPhase
     from logreader.file_loader import load_log
+    from logreader.filter_snapshot import FilterSnapshot, PatternSnapshot
+    from logreader.profiles import Profile
     from logreader.ui.about import AboutDialog
     from logreader.ui.qt_app import LogreaderWindow
     from logreader.ui.shortcut_reference import ShortcutReference
@@ -33,6 +35,7 @@ try:
         capture_analysis,
         click_summary_count,
         qt_application,
+        rename_pattern,
         retire_window,
         trigger_pattern_action,
         wait_for_load,
@@ -76,6 +79,123 @@ class TabTests(unittest.TestCase):
         self.assertTrue(self.window.load_file(path))
         wait_for_load(self.window._document)
         return self.window._document
+
+    def test_shared_analysis_keeps_local_filters_options_and_live_pattern_names_independent(self):
+        window = self.window
+        window.show()
+        db = self.open_log("Database.log", "Worker Token id=10\nWorker Token Token id=11\n"
+                           "Worker Token skip id=12\nworker denied id=13\n")
+        dropdown = window._analyze_menu_button
+        self.assertFalse(dropdown.isEnabled())
+        profile = Profile("Database", FilterSnapshot(
+            enabled_patterns=(), context=1, max_lines_scanned=3, combined_view=False, separate_entries=False,
+            custom_patterns=(PatternSnapshot("denied"), PatternSnapshot("offline", enabled=False)),
+        ))
+        db.apply_profile(profile)
+        db.filter_panel.set_pattern_drafts("not submitted", "[")
+        db.analyze()
+        wait_until(lambda: not db.session.is_busy)
+        before = db.capture_session_tab()
+        app = self.open_log("Application.log", "Worker Token id=20\n")
+        app.filter_panel.restore_snapshot(FilterSnapshot(
+            enabled_patterns=(), context=0, custom_patterns=(
+                PatternSnapshot("Token", match_case=True, name="Access token"),
+                PatternSnapshot("skip", exclude=True), PatternSnapshot("Worker", match_case=True, exclusive=True),
+            ), regex_patterns=(PatternSnapshot(r"id=\d+"),),
+        ))
+        window.activateWindow()
+        QTest.mouseClick(dropdown, Qt.MouseButton.LeftButton)
+        menu = dropdown.popup_menu
+        self.assertTrue(menu.isVisible())
+        self.assertEqual([a.text() for a in menu.actions()], [
+            "Analyze all tabs", "Use this tab's filters", "Use each tab's filters",
+        ])
+        # The right edge of the row is also part of the command.
+        QTest.mouseClick(menu, Qt.MouseButton.LeftButton,
+                         pos=QPoint(menu.width() - 10, menu.actionGeometry(menu.actions()[1]).center().y()))
+        wait_until(lambda: dropdown.isEnabled() and app.session.analysis is not None)
+        self.assertIs(window._document, app)
+        self.assertEqual(db.capture_session_tab(), before)
+        self.assertIs(db.applied_profile, profile)
+        self.assertFalse(db.profile_modified)
+        config = db.session.analysis_config
+        self.assertEqual((config.context, config.max_lines_scanned, config.combined_view, config.separate_entries),
+                         (1, 3, False, False))
+        self.assertEqual(window.statusBar().currentMessage(), "2 files analyzed · 2 with matches · 5 matches")
+        window._select_document(db)
+        wait_until(lambda: not db.session.is_busy)
+        text = db.results_view.editor.toPlainText()
+        self.assertIn("Access token", text)
+        rename_pattern(db.filter_panel._custom_pattern_list, 0, "Local only")
+        self.assertEqual(db.results_view.editor.toPlainText(), text)
+
+        # The main button's mnemonic still runs this tab with its own filters.
+        old = app.session.request_generation
+        window.activateWindow()
+        wait_until(window.isActiveWindow)
+        QTest.keyClick(window.windowHandle(), Qt.Key.Key_A, Qt.KeyboardModifier.AltModifier)
+        wait_until(lambda: not db.session.is_busy and db.match_count == 1)
+        self.assertEqual(window._tabs.tabText(0), "Database.log")
+        self.assertIn("Local only", db.results_view.editor.toPlainText())
+        self.assertEqual(app.session.request_generation, old)
+
+    def test_all_tabs_summary_yields_to_newer_status_messages(self):
+        window = self.window
+        other = self.open_log("other.log")
+        current = self.open_log("current.log")
+        window.analyze_all(True)
+        wait_until(window._analyze_menu_button.isEnabled)
+        summary = window.statusBar().currentMessage()
+        self.assertIn("2 files analyzed", summary)
+
+        current.apply_profile(Profile("Timeouts", FilterSnapshot(enabled_patterns=("timeout",))))
+        self.assertEqual(window.statusBar().currentMessage(), "Profile applied: Timeouts")
+        window._select_document(other)
+        wait_until(lambda: not other.session.is_busy)
+        self.assertEqual(window.statusBar().currentMessage(), summary)
+        window._select_document(current)
+        self.assertEqual(window.statusBar().currentMessage(), "Profile applied: Timeouts")
+
+        workers = []
+        with capture_analysis(workers):
+            window.analyze_all(False)
+        workers[0].run()
+        wait_until(lambda: not current.session.is_busy)
+        self.assertIn("Analyzing 2 of 2 files", window.statusBar().currentMessage())
+        window.statusBar().showMessage("Results exported")
+        workers[1].run()
+        wait_until(window._analyze_menu_button.isEnabled)
+        self.assertEqual(window.statusBar().currentMessage(), "Results exported")
+
+    def test_reload_after_shared_run_only_binds_local_names_on_success(self):
+        window = self.window
+        local = self.open_log("local.log", "custom failure")
+        local.filter_panel.restore_snapshot(FilterSnapshot(
+            enabled_patterns=(), custom_patterns=(PatternSnapshot("custom"),),
+        ))
+        source = self.open_log("source.log", "failure")
+        source.filter_panel.restore_snapshot(FilterSnapshot(
+            enabled_patterns=(), custom_patterns=(PatternSnapshot("failure", name="Shared label"),),
+        ))
+        local.results_view.set_source_active(True)
+        window.analyze_all(True)
+        wait_until(window._analyze_menu_button.isEnabled)
+        window._select_document(local)
+        wait_until(lambda: not local.session.is_busy)
+        self.assertFalse(local.results_view.source_active)
+        path = local.session.path
+        path.unlink()
+        local.reload_file()
+        wait_until(lambda: not local.session.is_busy)
+        self.assertIn("Showing the previous contents", window.statusBar().currentMessage())
+        rename_pattern(local.filter_panel._custom_pattern_list, 0, "Local label")
+        self.assertIn("Shared label", local.results_view.editor.toPlainText())
+
+        path.write_text("custom", encoding="utf-8")
+        local.reload_file()
+        wait_until(lambda: not local.session.is_busy)
+        rename_pattern(local.filter_panel._custom_pattern_list, 0, "New local label")
+        self.assertIn("New local label", local.results_view.editor.toPlainText())
 
     def test_first_file_controls_keep_their_geometry_from_the_first_paint(self):
         self.window.show()

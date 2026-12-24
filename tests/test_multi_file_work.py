@@ -16,8 +16,9 @@ try:
     from logreader.core import analyze_lines
     from logreader.document_session import LoadPhase
     from logreader.file_loader import LoadedLog
+    from logreader.filter_snapshot import FilterSnapshot, PatternSnapshot
     from logreader.ui.qt_app import LogreaderWindow
-    from qt_helpers import wait_for_load, wait_until
+    from qt_helpers import capture_analysis, wait_for_load, wait_until
 except ModuleNotFoundError:
     PYSIDE_AVAILABLE = False
 else:
@@ -45,6 +46,91 @@ class MultiFileWorkTests(unittest.TestCase):
         path = self.root / name
         path.write_text(content or f"ERROR: {name}\n", encoding="utf-8")
         return path
+
+    def test_analyze_each_replaces_undisplayed_results_and_keeps_the_captured_selection(self):
+        window = self.window
+        window.load_files([self.log("a.log", "Fatal"), self.log("b.log", "Failed"), self.log("c.log", "Timeout")])
+        pages = [window._pages.widget(i) for i in range(3)]
+        for page, pattern in zip(pages, ("fatal", "failed", "timeout"), strict=True):
+            wait_for_load(page)
+            page.filter_panel.restore_snapshot(FilterSnapshot(enabled_patterns=(pattern,)))
+        window._select_document(pages[1])
+        window.analyze_all(True)
+        wait_until(window._analyze_menu_button.isEnabled)
+        self.assertEqual([page.match_count for page in pages], [0, 1, 0])
+        self.assertEqual(window._loading_status.text(), pages[1].results_view.loading_status)
+        self.assertFalse(pages[0].results_view.results_ready)
+        self.assertEqual([window._tabs.tabText(i) for i in range(3)], ["a.log", "b.log", "c.log"])
+
+        workers = []
+        with capture_analysis(workers):
+            window._analyze_menu_button.popup_menu.actions()[2].trigger()
+        self.assertEqual([worker.lines[0] for worker in workers], ["Failed", "Fatal", "Timeout"])
+        pages[0].filter_panel._pattern_checkboxes["fatal"].setChecked(False)
+        workers[0].run()
+        window.close_tab(2)
+        self.assertTrue(workers[2].cancellation.is_cancelled)
+        workers[2].run()
+        workers[1].run()
+        wait_until(window._analyze_menu_button.isEnabled)
+        self.assertIs(window._document, pages[1])
+        self.assertEqual(window.statusBar().currentMessage(), "2 files analyzed · 2 with matches · 2 matches")
+        self.assertEqual(window._loading_status.text(), pages[1].results_view.loading_status)
+        window._select_document(pages[0])
+        wait_until(lambda: not pages[0].session.is_busy)
+        self.assertIn("Fatal", pages[0].results_view.editor.toPlainText())
+        self.assertEqual(pages[0].build_config().enabled_patterns, ())
+
+    def test_shared_run_waits_for_pending_load_and_reports_missing_file(self):
+        window = self.window
+        window.load_file(self.log("source.log", "Timeout"))
+        source = window._document
+        wait_for_load(source)
+        source.filter_panel.restore_snapshot(FilterSnapshot(enabled_patterns=("timeout",)))
+        workers = []
+        with patch.object(QThreadPool, "start", side_effect=workers.append):
+            window.load_files([self.log("queued.log", "Timeout Timeout"), self.root / "missing.log"])
+        waiting = window._document
+        window._select_document(source)
+        window.analyze_all(True)
+        source.filter_panel._pattern_checkboxes["timeout"].setChecked(False)
+        workers[0].run()
+        wait_until(window._analyze_menu_button.isEnabled)
+        self.assertEqual(waiting.match_count, 2)
+        self.assertEqual(waiting.session.analysis_config.enabled_patterns, ("timeout",))
+        self.assertIn("3 matches · 1 failed", window.statusBar().currentMessage())
+        self.assertIn("Failed", window._tabs.tabText(2))
+
+    def test_invalid_filters_stop_a_shared_run_but_only_skip_the_affected_tab_in_each_mode(self):
+        window = self.window
+        window.load_files([self.log("a.log"), self.log("b.log")])
+        first, second = window._pages.widget(0), window._pages.widget(1)
+        wait_for_load(first)
+        wait_for_load(second)
+        window.analyze_all(False)
+        wait_until(window._analyze_menu_button.isEnabled)
+        results = [page.session.analysis for page in (first, second)]
+        first.filter_panel.restore_snapshot(FilterSnapshot(regex_patterns=(PatternSnapshot("["),)))
+        with patch("logreader.ui.qt_app.show_warning") as warning:
+            window.analyze_all(True)
+        warning.assert_called_once()
+        for page, original in zip((first, second), results, strict=True):
+            self.assertIs(page.session.analysis, original)
+            self.assertIsNone(page._analysis_worker)
+
+        window._select_document(second)
+        wait_until(window._analyze_menu_button.isEnabled)
+        window.analyze_all(False)
+        wait_until(window._analyze_menu_button.isEnabled)
+        self.assertIs(first.session.analysis, results[0])
+        self.assertEqual(window._tabs.tabText(0), "a.log (Failed)")
+        self.assertEqual(window.statusBar().currentMessage(), "1 file analyzed · 1 with matches · 1 match · 1 failed")
+        window._select_document(first)
+        self.assertIn("Invalid search pattern", window.statusBar().currentMessage())
+        first.filter_panel.restore_snapshot(FilterSnapshot())
+        window.analyze_all(False)
+        wait_until(window._analyze_menu_button.isEnabled)
+        self.assertEqual(window._tabs.tabText(0), "a.log")
 
     def test_picker_batch_preserves_order_first_selection_and_individual_failures(self):
         existing, first, last = [self.log(name) for name in ("existing.log", "first.log", "last.log")]

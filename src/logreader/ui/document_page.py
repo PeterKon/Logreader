@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QTimer, Signal, Slot
@@ -18,10 +19,17 @@ from ..workers.analysis_worker import AnalysisWorker
 from ..workers.load_worker import LoadWorker
 from ..workers.work_queue import WorkScheduler
 from .filter_panel import FilterPanel, VisibleCheckBox
+from .results.presentation import display_counts
 from .results.results_view import ResultsView
 from .unavailable_file import UnavailableFileWarning
 
 ANALYSIS_BUSY_DELAY_MS = 40
+
+
+@dataclass(frozen=True)
+class _PendingAnalysis:
+    config: LogreaderConfig
+    borrowed_filters: bool
 
 
 class DocumentPage(QWidget):
@@ -29,6 +37,7 @@ class DocumentPage(QWidget):
 
     analysis_finished = Signal()
     analysis_failed = Signal(str)
+    analysis_requested = Signal()
     status_changed = Signal(str)
     busy_changed = Signal()
     load_finished = Signal()
@@ -49,12 +58,15 @@ class DocumentPage(QWidget):
         self._updating_profile_state = False
         self.show_performance = show_performance
         self.status_message = "Open a file to begin"
+        self.status_is_scan_summary = False
         self.busy_visible = False
         self._analysis_worker: AnalysisWorker | None = None
         self._workers: dict[int, AnalysisWorker | LoadWorker] = {}
         self._load_worker: LoadWorker | None = None
         self._analyze_on_open = analyze_on_open
-        self._pending_analysis: LogreaderConfig | None = None
+        self._pending_analysis: _PendingAnalysis | None = None
+        self._borrowed_filters = False
+        self.match_count: int | None = None
         self._pending_result_names: dict[str, str] = {}
         self._from_saved_session = False
         self._claim_replacement = claim_replacement
@@ -106,6 +118,10 @@ class DocumentPage(QWidget):
         self.results_view.results_prepared.connect(self._apply_pending_result_names)
 
     def _rename_result(self, key: str, name: str) -> None:
+        # Row keys such as custom_1 belong to a different list on a shared run.
+        borrowed = self._pending_analysis.borrowed_filters if self._pending_analysis else self._borrowed_filters
+        if borrowed:
+            return
         if self.results_view.results_ready and self._pending_analysis is None:
             self.results_view.rename_category(key, name)
         elif self.session.is_busy:
@@ -194,10 +210,11 @@ class DocumentPage(QWidget):
         if not self._disposed:
             self._bookmark_reset_notice = True
 
-    def _set_status(self, message: str) -> None:
+    def _set_status(self, message: str, *, scan_summary: bool = False) -> None:
         if self._bookmark_reset_notice:
             message += "  •  Bookmarks cleared: file replaced"
         self.status_message = message
+        self.status_is_scan_summary = scan_summary
         self._emit_active_status()
 
     @property
@@ -222,6 +239,7 @@ class DocumentPage(QWidget):
         """Replace this document, invalidating its previous work."""
         if self._disposed:
             return
+        self.analysis_requested.emit()
         self._from_saved_session = False
         self._pending_bookmarks = None
         if self._waiting_load is not None:
@@ -241,6 +259,7 @@ class DocumentPage(QWidget):
 
     def _show_loaded_log(self, path: Path, loaded: LoadedLog) -> None:
         self.file_warning.hide()
+        self.match_count = None
         self.results_view.set_source(
             loaded.lines, loaded.total_line_count, snapshot_id=self.session.snapshot_id,
         )
@@ -254,7 +273,7 @@ class DocumentPage(QWidget):
     def load_file(
         self, path: Path, *,
         max_lines_scanned: int | None = None,
-        analyze_after_load: LogreaderConfig | None = None,
+        analyze_after_load: _PendingAnalysis | None = None,
         session_bookmarks: tuple[BookmarkSnapshot, ...] | None = None,
     ) -> None:
         """Start a document-owned load without blocking the GUI thread."""
@@ -272,6 +291,9 @@ class DocumentPage(QWidget):
             waiting, self._waiting_load = self._waiting_load, None
             waiting.discard()
         self._pending_analysis = analyze_after_load
+        self.match_count = None
+        if analyze_after_load is None:
+            self.analysis_requested.emit()
         for worker in tuple(self._workers.values()):
             self._scheduler.cancel(worker)
         request_id = self.session.begin_loading(path)
@@ -288,13 +310,14 @@ class DocumentPage(QWidget):
             self.load_file(self.session.path)
             return
         if self.results_view.results_ready:
-            config = self._capture_analysis_config()
+            config = self.capture_analysis_config()
             if config is None:
                 return
-            self._pending_analysis = config
+            self._pending_analysis = self._prepare_analysis(config)
             limit = config.max_lines_scanned
         else:
             limit = self.filter_panel.capture_snapshot().max_lines_scanned
+        self.analysis_requested.emit()
         request_id = self.session.begin_reload()
         self._queue_load(request_id, self.session.path, limit)
         self.busy_changed.emit()
@@ -369,13 +392,13 @@ class DocumentPage(QWidget):
             return
         self._load_worker = None
         self.load_queued = False
-        config = self._pending_analysis
+        pending = self._pending_analysis
         self._pending_analysis = None
         analyze_on_open = self._analyze_on_open
         self._analyze_on_open = False
         self._show_loaded_log(self.session.path, loaded)
-        if config is not None:
-            self._start_analysis(config)
+        if pending is not None:
+            self._analyze_loaded_or_reload(pending)
         elif analyze_on_open:
             self.analyze()
         self.load_finished.emit()
@@ -388,6 +411,7 @@ class DocumentPage(QWidget):
         self._load_worker = None
         self.load_queued = False
         self._pending_analysis = None
+        self._pending_result_names.clear()
         if self.session.has_document:
             self._set_status(f"Could not reload {self.session.path.name}. Showing the previous contents. {message}")
         elif self.unavailable_session_file:
@@ -406,7 +430,7 @@ class DocumentPage(QWidget):
         self.busy_changed.emit()
         self.load_finished.emit()
 
-    def _capture_analysis_config(self) -> LogreaderConfig | None:
+    def capture_analysis_config(self) -> LogreaderConfig | None:
         try:
             config = self.build_config()
             config.search_patterns()  # Validate before discarding the loaded snapshot.
@@ -415,8 +439,6 @@ class DocumentPage(QWidget):
             self.analysis_failed.emit(str(error))
             return None
 
-        self.filter_panel.bind_result_keys()
-        self._pending_result_names.clear()
         return config
 
     def analyze(self) -> None:
@@ -424,16 +446,43 @@ class DocumentPage(QWidget):
 
         if self._disposed or self.session.path is None or self.session.is_busy or self.unavailable_session_file:
             return
-        config = self._capture_analysis_config()
-        if config is None:
+        config = self.capture_analysis_config()
+        if config is not None:
+            self.analyze_config(config)
+
+    def analyze_config(self, config: LogreaderConfig, *, borrowed_filters: bool = False) -> None:
+        """Submit a captured run, superseding older work on a background tab."""
+        if self._disposed or self.session.path is None or self.unavailable_session_file:
             return
+        self.analysis_requested.emit()
+        if self.session.phase is not AnalysisPhase.IDLE:
+            self.session.cancel_request()
+            if self._analysis_worker is not None:
+                self._scheduler.cancel(self._analysis_worker)
+            self._finish_analysis_request()
+        pending = self._prepare_analysis(config, borrowed_filters=borrowed_filters)
+        if self.session.load_phase is LoadPhase.LOADING:
+            self._pending_analysis = pending
+            return
+        self.match_count = None
+        self._analyze_loaded_or_reload(pending)
+
+    def _prepare_analysis(self, config: LogreaderConfig, *, borrowed_filters: bool = False) -> _PendingAnalysis:
+        self._pending_result_names.clear()
+        if not borrowed_filters:
+            self.filter_panel.bind_result_keys()
+        return _PendingAnalysis(config, borrowed_filters)
+
+    def _analyze_loaded_or_reload(self, pending: _PendingAnalysis) -> None:
+        config = pending.config
         if (not self.session.has_document or
                 len(self.session.lines) < min(config.max_lines_scanned, self.session.total_line_count)):
             self.load_file(
                 self.session.path, max_lines_scanned=config.max_lines_scanned,
-                analyze_after_load=config,
+                analyze_after_load=pending,
             )
             return
+        self._borrowed_filters = pending.borrowed_filters
         self._start_analysis(config)
 
     def _start_analysis(self, config: LogreaderConfig) -> None:
@@ -559,6 +608,7 @@ class DocumentPage(QWidget):
 
         self._analysis_worker = None
         self.analysis_queued = False
+        self.match_count = sum(display_counts(analysis).values())
         self._set_analysis_busy(False)
         self._update_rendering_activity()
 
@@ -594,7 +644,7 @@ class DocumentPage(QWidget):
             scanned = f"{analysis.line_count:,} of {self.session.total_line_count:,} lines were scanned"
         self._finish_analysis_request(cancel_rendering=False)
         self._set_status(
-            f"{scanned} - {self.session.encoding or 'unknown encoding'}"
+            f"{scanned} - {self.session.encoding or 'unknown encoding'}", scan_summary=True,
         )
         self.analysis_finished.emit()
 
@@ -605,6 +655,7 @@ class DocumentPage(QWidget):
         if not self.session.fail_request(request_id):
             return
 
+        self.match_count = None
         self._finish_analysis_request()
         self.results_view.set_analysis_message("Analysis failed")
         self._set_status(f"Analysis failed: {message}")

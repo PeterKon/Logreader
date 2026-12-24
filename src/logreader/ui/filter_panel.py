@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from dataclasses import replace
 
 from PySide6.QtCore import (
     QEvent,
@@ -1142,10 +1143,11 @@ class FilterPanel(QGroupBox):
         searches_layout.addStretch(1)
         return searches
 
-    def set_analysis_button(self, button: QPushButton) -> None:
-        if button.parentWidget() is not self._analyze_cell:
-            self._analyze_cell.layout().addWidget(button)
-        button.show()
+    def set_analysis_buttons(self, analyze: QPushButton, dropdown: QPushButton) -> None:
+        for button in (analyze, dropdown):
+            if button.parentWidget() is not self._analyze_cell:
+                self._analyze_cell.layout().addWidget(button)
+            button.show()
 
     def _select_editor(self, index: int) -> None:
         if index < 0:
@@ -1511,15 +1513,21 @@ class FilterPanel(QGroupBox):
                 blocker.unblock()
         self._update_summary()
 
-    def build_config(self) -> LogreaderConfig:
-        """Build the shared configuration represented by the controls."""
-
+    def build_config(self, *, patterns_from: LogreaderConfig | None = None) -> LogreaderConfig:
+        """Use this file's scan and display options, even when borrowing patterns."""
         self._limit_spin.interpretText()
+        options = dict(
+            context=self._context_spin.value(),
+            max_lines_scanned=self._limit_spin.value(),
+            separate_entries=self._separate_entries.isChecked(),
+            combined_view=self._combined_view.isChecked(),
+        )
+        if patterns_from is not None:
+            return replace(patterns_from, **options)
         custom_items = self._enabled_list_items(self._custom_pattern_list)
         regex_items = self._enabled_list_items(self._regex_pattern_list)
         return LogreaderConfig(
-            context=self._context_spin.value(),
-            max_lines_scanned=self._limit_spin.value(),
+            **options,
             enabled_patterns=tuple(
                 key
                 for key in PATTERN_KEYS
@@ -1547,8 +1555,6 @@ class FilterPanel(QGroupBox):
             regex_pattern_exclusive=tuple(
                 bool(item.data(EXCLUSIVE_ROLE)) for item in regex_items
             ),
-            separate_entries=self._separate_entries.isChecked(),
-            combined_view=self._combined_view.isChecked(),
         )
 
     def bind_result_keys(self) -> None:

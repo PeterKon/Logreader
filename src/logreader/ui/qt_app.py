@@ -66,6 +66,7 @@ from ..session_snapshot import SavedSession, SessionTab
 from ..sessions import SessionStore, previous_session_path, save_previous_session
 from ..workers.work_queue import WorkScheduler
 from .about import ABOUT_TITLE, AboutDialog
+from .analysis_batch import AnalysisBatch, AnalyzeMenuButton
 from .app_icon import (
     about_menu_icon,
     application_icon,
@@ -332,7 +333,7 @@ QPushButton#customPatternAddButton,
 QPushButton#regexPatternAddButton {{
     background-color: {THEME_COLORS['ui_island']};
 }}
-QPushButton#analyzeButton {{
+QPushButton#analyzeButton, QPushButton#analyzeMenuButton {{
     background-color: {THEME_COLORS['ui_button']};
     border: none;
     border-radius: 0;
@@ -341,14 +342,20 @@ QPushButton#analyzeButton {{
     min-height: 0;
     padding: 8px 12px;
 }}
+QPushButton#analyzeMenuButton {{
+    padding: 0;
+}}
 QPushButton#analyzeButton:hover,
-QPushButton#analyzeButton:focus {{
+QPushButton#analyzeButton:focus,
+QPushButton#analyzeMenuButton:hover,
+QPushButton#analyzeMenuButton:focus,
+QPushButton#analyzeMenuButton:pressed {{
     background-color: {THEME_COLORS['ui_button_hover']};
 }}
 QPushButton#analyzeButton:pressed {{
     background-color: {THEME_COLORS['ui_button_pressed']};
 }}
-QPushButton#analyzeButton:disabled {{
+QPushButton#analyzeButton:disabled, QPushButton#analyzeMenuButton:disabled {{
     background-color: {THEME_COLORS['ui_button']};
     color: {THEME_COLORS['ui_disabled_text']};
 }}
@@ -756,6 +763,8 @@ class LogreaderWindow(TitleBarWindow):
         self.resize(975, 1097)
         self.setMinimumWidth(820)
         self._scheduler = WorkScheduler(self)
+        self._analysis_batch: AnalysisBatch | None = None
+        self._batch_message: str | None = None
         self._build_interface()
         self.setFocus(Qt.FocusReason.OtherFocusReason)
         self._next_tab_shortcut = QShortcut(QKeySequence("Ctrl+Tab"), self)
@@ -1179,6 +1188,8 @@ class LogreaderWindow(TitleBarWindow):
         self._tab_controls = self._build_tab_controls(central)
         root.addWidget(self._tab_controls)
         self._analyze_button = self._build_analyze_button(central)
+        self._analyze_menu_button = AnalyzeMenuButton(central)
+        self._analyze_menu_button.requested.connect(self.analyze_all)
         self._workspace = self._build_workspace(central)
         self._tabs.currentChanged.connect(self._current_document_changed)
         root.addWidget(self._workspace, 1)
@@ -1372,6 +1383,12 @@ class LogreaderWindow(TitleBarWindow):
             return
         page = self._pages.widget(index)
         key = os.path.normcase(str(page.session.path))
+        batch = self._analysis_batch
+        if batch is not None and page in batch.pages:
+            batch.pages.remove(page)
+            batch.skipped.pop(page, None)
+            if len(batch.pages) < 2:
+                self._analysis_batch = None
         self._documents_by_path.pop(key, None)
         self._pending_file_opens.pop(page, None)
         close_button = self._tabs.tabButton(index, QTabBar.ButtonPosition.RightSide)
@@ -1435,17 +1452,15 @@ class LogreaderWindow(TitleBarWindow):
             if other is not page:
                 other.set_render_active(False)
         if page is not None:
-            page.filter_panel.set_analysis_button(self._analyze_button)
+            page.filter_panel.set_analysis_buttons(self._analyze_button, self._analyze_menu_button)
             page.set_render_active(True)
         else:
-            self._analyze_button.setParent(self.centralWidget())
-            self._analyze_button.hide()
+            for button in (self._analyze_button, self._analyze_menu_button):
+                button.setParent(self.centralWidget())
+                button.hide()
         self._workspace.setCurrentWidget(self._pages if page else self._empty_page)
         self._update_file_controls_visibility()
-        self.statusBar().showMessage(
-            page.active_status_message if page else "Ready"
-        )
-        self._refresh_loading_status()
+        self._refresh_status()
         self._present_analysis_busy()
 
         self._update_view_menu()
@@ -1465,9 +1480,28 @@ class LogreaderWindow(TitleBarWindow):
 
     @Slot(str)
     def _present_document_status(self, message: str) -> None:
-        self._refresh_tab_labels()
-        if self.sender() is self._document:
-            self.statusBar().showMessage(message)
+        page = self.sender()
+        self._refresh_tab_status(page)
+        batch = self._analysis_batch
+        if page is self._document or (batch and page in batch.pages and self._batch_message is not None):
+            self._refresh_status(keep_newer_message=True)
+
+    def _refresh_status(self, *, keep_newer_message: bool = False) -> None:
+        page = self._document
+        batch = self._analysis_batch
+        if (batch and page in batch.pages and not page.results_view.source_active
+                and (page.session.is_busy or page.status_is_scan_summary)):
+            # An export or settings change can write directly to the status bar.
+            if (keep_newer_message and self._batch_message is not None
+                    and self.statusBar().currentMessage() != self._batch_message):
+                return
+            message = batch.skipped[page] if page in batch.skipped else batch.status()
+            self._batch_message = message
+        else:
+            self._batch_message = None
+            message = page.active_status_message if page else "Ready"
+        self.statusBar().showMessage(message)
+        self._refresh_loading_status()
 
     @Slot()
     def _present_loading_status(self) -> None:
@@ -1481,16 +1515,36 @@ class LogreaderWindow(TitleBarWindow):
         self._loading_status.setText(page.results_view.loading_status
                                      if page and not page.results_view.source_active else "")
 
+    def _tab_status(self, page: DocumentPage) -> str:
+        if page.session.load_phase is LoadPhase.LOADING:
+            return " (Queued)" if page.load_queued else " (Loading…)"
+        batch = self._analysis_batch
+        if page.session.load_phase is LoadPhase.FAILED or (batch and page in batch.skipped):
+            return " (Failed)"
+        if page.session.phase is AnalysisPhase.ANALYZING:
+            return " (…)"
+        return ""
+
+    def _refresh_tab_status(self, page: DocumentPage) -> None:
+        index = self._pages.indexOf(page)
+        if index < 0:
+            return
+        if self._tabs.tabToolTip(index) != str(page.session.path):
+            self._refresh_tab_labels()
+            return
+        label, previous = self._tabs.tabData(index)
+        status = self._tab_status(page)
+        if status != previous:
+            self._tabs.setTabData(index, (label, status))
+            self._tabs.setTabText(index, (label.text + status).replace("&", "&&"))
+            self._tab_strip.refresh()
+
     def _refresh_tab_labels(self) -> None:
         pages = [self._pages.widget(index) for index in range(self._tabs.count())]
         paths = [page.session.path for page in pages]
         for index, (page, label) in enumerate(zip(pages, tab_labels(paths), strict=True)):
             path = page.session.path
-            status = ""
-            if page.session.load_phase is LoadPhase.LOADING:
-                status = " (Queued)" if page.load_queued else " (Loading…)"
-            elif page.session.load_phase is LoadPhase.FAILED:
-                status = " (Failed)"
+            status = self._tab_status(page)
             self._tabs.setTabData(index, (label, status))
             self._tabs.setTabText(index, (label.text + status).replace("&", "&&"))
             self._tabs.setTabToolTip(index, str(path))
@@ -1694,6 +1748,7 @@ class LogreaderWindow(TitleBarWindow):
         page.results_view.view_state_changed.connect(self._refresh_loading_status)
         page.results_view.results_prepared.connect(self._session_menu.update_state)
         page.busy_changed.connect(self._present_analysis_busy)
+        page.analysis_requested.connect(self._reset_analysis_batch)
         page.profile_state_changed.connect(self._profiles_menu.update_state)
         page.replace_file_requested.connect(self._choose_replacement)
         page.analysis_failed.connect(self._present_analysis_failure)
@@ -1710,6 +1765,7 @@ class LogreaderWindow(TitleBarWindow):
         )
         self._tabs.setTabButton(index, QTabBar.ButtonPosition.RightSide, close_button)
         self._refresh_tab_labels()
+        self._present_analysis_busy()
 
     @Slot()
     def _choose_replacement(self) -> None:
@@ -1750,12 +1806,57 @@ class LogreaderWindow(TitleBarWindow):
             self._document.analyze()
 
     @Slot()
+    def _reset_analysis_batch(self) -> None:
+        batch = self._analysis_batch
+        if batch and self.sender() in batch.pages:
+            self._analysis_batch = None
+            for page in batch.skipped:
+                self._refresh_tab_status(page)
+            self._refresh_status()
+
+    @Slot(bool)
+    def analyze_all(self, use_current_filters: bool) -> None:
+        current = self._document
+        if current is None or not self._analyze_menu_button.isEnabled():
+            return
+        pages = [self._pages.widget(i) for i in range(self._pages.count())]
+        pages.remove(current)
+        pages.insert(0, current)
+        shared = None
+        if use_current_filters:
+            shared = current.capture_analysis_config()
+            if shared is None:
+                return
+        batch = AnalysisBatch(pages)
+        for page in pages:
+            if page.unavailable_session_file:
+                batch.skipped[page] = page.status_message
+                continue
+            borrowed = shared is not None and page is not current
+            if borrowed:
+                config = page.filter_panel.build_config(patterns_from=shared)
+            else:
+                config = shared or page.capture_analysis_config()
+            if config is None:
+                batch.skipped[page] = page.status_message
+                continue
+            page.results_view.set_source_active(False)
+            page.analyze_config(config, borrowed_filters=borrowed)
+        self._analysis_batch = batch
+        for page in batch.skipped:
+            self._refresh_tab_status(page)
+        self._refresh_status()
+        self._present_analysis_busy()
+
+    @Slot()
     def _present_analysis_busy(self) -> None:
         page = self._document
         busy = page is not None and page.session.is_busy
-        self._analyze_button.setEnabled(
-            page is not None and page.session.path is not None and not busy and not page.unavailable_session_file
-        )
+        available = page is not None and page.session.path is not None and not busy and not page.unavailable_session_file
+        batch = self._analysis_batch
+        running = batch is not None and bool(batch.pending)
+        self._analyze_button.setEnabled(available and not (running and page in batch.pages))
+        self._analyze_menu_button.setEnabled(available and self._tabs.count() > 1 and not running)
         if (page is not None and page.busy_visible and not page.analysis_queued
                 and page.session.phase is not AnalysisPhase.RENDERING):
             self.setCursor(Qt.CursorShape.WaitCursor)

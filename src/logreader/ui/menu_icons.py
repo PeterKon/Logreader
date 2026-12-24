@@ -55,6 +55,13 @@ for y, x in ((3.5, 9), (7.5, 4), (11.5, 8)):
     stroke(PROFILE_PATH, (x + 1.5, y), (13, y))
     PROFILE_PATH.addEllipse(QPointF(x, y), 1.5, 1.5)
 
+FILTER_PATH = QPainterPath()
+stroke(FILTER_PATH, (1, 1.5), (13, 1.5), (8.5, 7), (8.5, 11), (5.5, 12.5), (5.5, 7))
+FILTER_PATH.closeSubpath()
+
+DOWN_PATH = QPainterPath()
+stroke(DOWN_PATH, (3, 5.5), (7, 9.5), (11, 5.5))
+
 KEYBOARD_PATH = QPainterPath()
 KEYBOARD_PATH.addRoundedRect(0.5, 2.5, 13, 9, 1.5, 1.5)
 for x in (3, 5.5, 8, 10.5):
