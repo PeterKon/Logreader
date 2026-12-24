@@ -1,5 +1,5 @@
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap
 
 from .theme import THEME_COLORS
 
@@ -43,6 +43,11 @@ EXPORT_PATH = QPainterPath()
 stroke(EXPORT_PATH, (1.5, 8.5), (1.5, 12.5), (13.5, 12.5), (13.5, 8.5))
 stroke(EXPORT_PATH, (7.5, 1.5), (7.5, 9))
 stroke(EXPORT_PATH, (4, 5), (7.5, 1.5), (11, 5))
+
+ERASER_PATH = QPainterPath()
+stroke(ERASER_PATH, (7.5, 12.5), (4.2, 12.5), (0.8, 9.1), (8.4, 1.5), (13.1, 6.2), (6.8, 12.5))
+stroke(ERASER_PATH, (4.3, 5.6), (9, 10.3))
+stroke(ERASER_PATH, (5.5, 12.5), (13, 12.5))
 
 SESSION_PATH = QPainterPath()
 SESSION_PATH.addRoundedRect(QRectF(1.5, 1.5, 11, 11), 1.2, 1.2)
@@ -90,4 +95,19 @@ def menu_icon(
             modes = (QIcon.Mode.Normal, QIcon.Mode.Active, QIcon.Mode.Selected) if enabled else (QIcon.Mode.Disabled,)
             for mode in modes:
                 icon.addPixmap(pixmap, mode)
+    return icon
+
+
+def recent_file_icon(number: int, font: QFont) -> QIcon:
+    icon = QIcon()
+    for scale in (1, 2, 3):
+        pixmap = QPixmap(16 * scale, 16 * scale)
+        pixmap.setDevicePixelRatio(scale)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        painter.setPen(QColor(THEME_COLORS["ui_menu_number"]))
+        painter.setFont(font)
+        painter.drawText(QRectF(0, 0, 16, 16), Qt.AlignmentFlag.AlignCenter, str(number))
+        painter.end()
+        icon.addPixmap(pixmap)
     return icon

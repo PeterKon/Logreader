@@ -6,7 +6,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt, QTimer
 from PySide6.QtGui import QColor, QContextMenuEvent, QIcon, QMouseEvent, QPixmap
 from PySide6.QtTest import QSignalSpy, QTest
-from PySide6.QtWidgets import QApplication, QLabel, QMenu
+from PySide6.QtWidgets import QApplication, QLabel, QMenu, QWidgetAction
 
 from logreader.ui.bookmarks import Bookmark, BookmarkNotesDialog
 from logreader.ui.dialogs import CompactDialog
@@ -128,6 +128,27 @@ class MenuStyleTests(unittest.TestCase):
                          THEME_COLORS["ui_button_hover"])
         QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=point)
         self.assertEqual(triggered.count(), 1)
+
+    def test_settings_sections_have_matching_inset_dividers(self):
+        window = LogreaderWindow()
+        self.addCleanup(retire_window, window)
+        menu = window._settings_menu
+        self.addCleanup(menu.close)
+        menu.popup(QPoint(100, 100))
+        self.app.processEvents()
+        headings = [action for action in menu.actions() if isinstance(action, QWidgetAction)]
+        self.assertEqual([a.text() for a in headings], ["Defaults for new files", "General", "History"])
+        image = menu.grab().toImage()
+        scale = image.devicePixelRatio()
+        for heading in headings:
+            with self.subTest(heading=heading.text()):
+                bounds = menu.actionGeometry(heading)
+                rows = range(round(bounds.y() * scale), round((bounds.bottom() + 1) * scale))
+                line = THEME_COLORS["ui_menu_divider"]
+                self.assertEqual(sum(image.pixelColor(image.width() - round(12 * scale), y).name() == line
+                                     for y in rows), max(1, int(scale)))
+                self.assertFalse(any(image.pixelColor(image.width() - round(5 * scale), y).name() == line
+                                     for y in rows))
 
     def test_title_menu_checkbox_has_a_white_fill_and_dark_tick_only_when_enabled_and_checked(self):
         window = LogreaderWindow()

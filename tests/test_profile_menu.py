@@ -294,8 +294,10 @@ class ProfileMenuTests(unittest.TestCase):
 
     def test_menu_empty_state_tab_selection_and_reopening_discover_saved_profiles(self):
         self.controller.menu.aboutToShow.emit()
-        self.assertEqual(self.menu_labels(),
-                         ["No saved profiles", "Presets", "", "Save as new profile…", "", "Open profiles folder"])
+        self.assertEqual(self.menu_labels(), [
+            "Browse", "No saved profiles", "Presets", "Open profiles folder",
+            "Current tab", "Save as new profile…",
+        ])
         presets = self.menu_action("Presets")
         self.assertEqual([action.text() for action in presets.menu().actions()],
                          ["Service failures / recovery", "Crashes / startup failures", "HTTP errors",
@@ -322,14 +324,15 @@ class ProfileMenuTests(unittest.TestCase):
         self.profile_action(alpha).trigger()
         self.assertEqual(first.applied_profile, alpha)
         self.assertEqual(self.menu_labels(), [
-            "Saved profiles", "Presets", "Alpha & beta", "Save changes…", "Save as new profile…", "",
-            "Open profiles folder",
+            "Browse", "Saved profiles", "Presets", "Open profiles folder",
+            "Alpha & beta", "Save changes…", "Save as new profile…",
         ])
         self.assertFalse(self.menu_action("Save changes…").isEnabled())
         self.assertTrue(self.profile_action(alpha).isChecked())
         self.assertEqual(first.status_message, "Profile applied: Alpha & beta")
         second = self.open_log("second.log")
         self.assertIsNone(second.applied_profile)
+        self.assertIn("Current tab", self.menu_labels())
         self.assertNotIn("Save changes…", self.menu_labels())
         self.assertFalse(self.profile_action(alpha).isChecked())
         self.assertFalse(saved.isChecked())
@@ -401,7 +404,7 @@ class ProfileMenuTests(unittest.TestCase):
         page = self.open_log("active.log")
         menu = self.show_menu()
         self.addCleanup(menu.close)
-        self.assertEqual(menu.width(), 270)
+        self.assertEqual(menu.width(), 276)
         menu.close()
 
         profile = Profile("Production database connection timeouts and retries across all regions", FilterSnapshot())
@@ -424,7 +427,7 @@ class ProfileMenuTests(unittest.TestCase):
         menu.close()
         self.controller.store.rename(profile, "API timeouts")
         self.show_menu()
-        self.assertEqual(menu.width(), 270)
+        self.assertEqual(menu.width(), 276)
 
     def test_save_changes_confirms_and_updates_the_applied_profile(self):
         profile = Profile("API timeouts", FilterSnapshot(context=8))

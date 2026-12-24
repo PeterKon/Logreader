@@ -303,11 +303,11 @@ class TabTests(unittest.TestCase):
     def test_view_menu_actions_follow_header_controls_and_empty_state(self):
         self.window.show()
         menu = self.window._view_menu
-        navigate, first, patterns, pin, second, wrap, zoom = menu.actions()
+        workspace, navigate, patterns, pin, text, wrap, zoom = menu.actions()
         self.assertEqual([item.text() for item in menu.actions()],
-                         ["Go to source\tMouse Forward", "", "Show patterns and options",
-                          "Pin match summary", "", "Line wrapping", "Zoom"])
-        self.assertTrue(first.isSeparator() and second.isSeparator())
+                         ["Workspace", "Go to source\tMouse Forward", "Show patterns and options",
+                          "Pin match summary", "Text", "Line wrapping", "Zoom"])
+        self.assertFalse(workspace.isEnabled() or text.isEnabled())
         actions = (navigate, patterns, pin, wrap, zoom)
         self.assertTrue(all(not item.isEnabled() for item in actions))
         self.assertTrue(all(not item.icon().isNull() for item in (navigate, zoom)))
@@ -399,10 +399,9 @@ class TabTests(unittest.TestCase):
         self.assertEqual(self.window.statusBar().currentMessage(), second.status_message)
 
     def test_zoom_menu_updates_both_editors_in_only_the_active_tab(self):
-        zoom_in, zoom_out, separator, reset = self.window._zoom_menu.actions()
+        zoom_in, zoom_out, reset = self.window._zoom_menu.actions()
         self.assertEqual([action.text() for action in (zoom_in, zoom_out, reset)],
                          ["Zoom in\tCtrl + Wheel ↑", "Zoom out\tCtrl + Wheel ↓", "Reset zoom"])
-        self.assertTrue(separator.isSeparator())
         self.assertTrue(all(action.shortcut().isEmpty() for action in (zoom_in, zoom_out, reset)))
         self.assertTrue(all(not action.icon().isNull() for action in (zoom_in, zoom_out, reset)))
         self.assertTrue(all(not action.isEnabled() for action in (zoom_in, zoom_out, reset)))

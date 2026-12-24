@@ -17,6 +17,8 @@ THEME_COLORS = {
     "ui_border_strong": "#53657a",
     "ui_text": "#e6edf3",
     "ui_menu_text": "#c5cdd5",
+    "ui_menu_divider": "#485d70",
+    "ui_menu_number": "#b9c9d6",
     "ui_muted": "#9aa7b5",
     "ui_pattern_heading": "#96b8da",
     "ui_accent": "#79c0ff",

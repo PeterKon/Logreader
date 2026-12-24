@@ -79,7 +79,7 @@ from .app_icon import (
 from .dialogs import confirm_action, show_warning
 from .document_page import DocumentPage
 from .file_labels import TabLabel, tab_labels
-from .menu_icons import KEYBOARD_PATH, PROFILE_PATH, SAVE_PATH, menu_icon
+from .menu_icons import ERASER_PATH, KEYBOARD_PATH, PROFILE_PATH, SAVE_PATH, menu_icon
 from .profile_menu import ProfileMenuController
 from .session_menu import SessionMenuController
 from .shortcut_reference import SHORTCUTS_TITLE, ShortcutReference
@@ -865,7 +865,6 @@ class LogreaderWindow(TitleBarWindow):
         self._about_dialog: AboutDialog | None = None
         help_menu = self.title_menus.findChild(QMenu, "helpMenu")
         help_menu.clear()
-        help_menu.setStyleSheet("QMenu::icon { left: 6px; }")
         help_menu.addAction(menu_icon(KEYBOARD_PATH), SHORTCUTS_TITLE).triggered.connect(
             self._show_shortcut_reference
         )
@@ -888,10 +887,15 @@ class LogreaderWindow(TitleBarWindow):
     def _build_settings_menu(self) -> None:
         settings = self._settings_menu = self.title_menus.findChild(QMenu, "settingsMenu")
         settings.clear()
-        settings.setStyleSheet("""
-            QMenu::icon { left: 6px; }
-            QMenu#settingsMenu::indicator { width: 0; height: 0; }
-        """)
+
+        def add_preference(key, label):
+            action = settings.addAction(label)
+            action.setData(key)
+            action.setCheckable(True)
+            action.setChecked(getattr(self.preferences, key))
+            action.triggered.connect(self._change_preference)
+            MenuCheckbox(settings, action, leading=True)
+
         add_menu_heading(settings, "Defaults for new files")
         self._default_actions = []
         self._add_default_menu(
@@ -903,20 +907,14 @@ class LogreaderWindow(TitleBarWindow):
             capture=lambda page: page.results_view.capture_appearance(), save=save_default_appearance,
         )
         self._update_default_actions()
+
         add_menu_heading(settings, "General")
-        for key, label in (
-            ("analyze_on_open", "Analyze files when opened"),
-            ("reopen_previous_session", "Reopen previous session on startup"),
-            ("remember_recent_files", "Remember recent files"),
-        ):
-            action = settings.addAction(label)
-            action.setData(key)
-            action.setCheckable(True)
-            action.setChecked(getattr(self.preferences, key))
-            action.triggered.connect(self._change_preference)
-            MenuCheckbox(settings, action, leading=True)
-        settings.addSeparator()
-        clear = settings.addAction("Clear recent files")
+        add_preference("analyze_on_open", "Analyze files when opened")
+        add_preference("reopen_previous_session", "Reopen previous session on startup")
+
+        add_menu_heading(settings, "History")
+        add_preference("remember_recent_files", "Remember recent files")
+        clear = settings.addAction(menu_icon(ERASER_PATH), "Clear recent files")
         clear.triggered.connect(self._clear_recent_files)
         settings.aboutToShow.connect(lambda: clear.setEnabled(bool(recent_files())))
 
@@ -1006,10 +1004,6 @@ class LogreaderWindow(TitleBarWindow):
         self._view_icons = view_menu_icons()
         menu = self._view_menu = self.title_menus.findChild(QMenu, "viewMenu")
         menu.clear()
-        menu.setStyleSheet("""
-            QMenu::icon { left: 6px; }
-            QMenu#viewMenu::indicator { width: 0; height: 0; }
-        """)
 
         def add_toggle(label, callback):
             action = menu.addAction(label)
@@ -1018,12 +1012,13 @@ class LogreaderWindow(TitleBarWindow):
             MenuCheckbox(menu, action, leading=True)
             return action
 
+        add_menu_heading(menu, "Workspace")
         self._toggle_source_action = menu.addAction("Go to source")
         self._toggle_source_action.triggered.connect(self._toggle_source)
-        menu.addSeparator()
         self._show_patterns_action = add_toggle("Show patterns and options", self._show_patterns)
         self._pin_summary_action = add_toggle("Pin match summary", self._pin_summary)
-        menu.addSeparator()
+
+        add_menu_heading(menu, "Text")
         self._line_wrapping_action = add_toggle("Line wrapping", self._set_line_wrapping)
         self._zoom_menu = TitleMenu("Zoom", menu)
         self._zoom_menu.setObjectName("zoomMenu")
@@ -1035,7 +1030,6 @@ class LogreaderWindow(TitleBarWindow):
         self._zoom_out_action = self._zoom_menu.addAction("Zoom out\tCtrl + Wheel ↓")
         self._zoom_out_action.setIcon(self._view_icons["zoom_out"])
         self._zoom_out_action.triggered.connect(lambda: self._zoom_active_view(-1))
-        self._zoom_menu.addSeparator()
         self._reset_zoom_action = self._zoom_menu.addAction("Reset zoom")
         self._reset_zoom_action.setIcon(self._view_icons["reset"])
         self._reset_zoom_action.triggered.connect(self._reset_zoom)

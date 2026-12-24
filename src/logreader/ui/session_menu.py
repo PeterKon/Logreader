@@ -29,6 +29,7 @@ from .menu_icons import (
     SAVE_PATH,
     SESSION_PATH,
     menu_icon,
+    recent_file_icon,
 )
 from .theme import THEME_COLORS as C
 from .widgets.menu_style import add_menu_heading
@@ -206,19 +207,18 @@ class SessionMenuController(QObject):
         self._export_worker = None
         menu.clear()
         menu.setToolTipsVisible(True)
-        menu.setStyleSheet("QMenu::icon { left: 6px; }")
+        add_menu_heading(menu, "Log files")
         open_file = menu.addAction(menu_icon(FOLDER_PATH), "Open file…")
         open_file.setShortcut(QKeySequence("Ctrl+O"))
         open_file.setAutoRepeat(False)
         open_file.triggered.connect(window.open_file)
-        menu.addSeparator()
         self.reload_action = menu.addAction(menu_icon(RELOAD_PATH), "Reload file")
         self.reload_action.setShortcut(QKeySequence("F5"))
         self.reload_action.setAutoRepeat(False)
         self.reload_action.triggered.connect(self.reload_file)
         self.export_action = menu.addAction(menu_icon(EXPORT_PATH), "Export results…")
         self.export_action.triggered.connect(self.export_results)
-        menu.addSeparator()
+        add_menu_heading(menu, "Sessions")
         menu.addAction(menu_icon(SESSION_PATH), "Open session…").triggered.connect(self.open_session)
         self.save_action = menu.addAction(menu_icon(SAVE_PATH), "Save session…")
         self.save_action.triggered.connect(self.save_session)
@@ -239,7 +239,7 @@ class SessionMenuController(QObject):
         self._recent_actions.append(add_menu_heading(self.menu, "Recent files"))
         for number, path in enumerate(paths, 1):
             label = file_label(path, paths).replace("&", "&&")
-            action = self.menu.addAction(f"{number}. {label}")
+            action = self.menu.addAction(recent_file_icon(number, self.menu.font()), label)
             action.setToolTip(str(path))
             action.triggered.connect(lambda _checked=False, path=path: self.window.load_file(path))
             self._recent_actions.append(action)

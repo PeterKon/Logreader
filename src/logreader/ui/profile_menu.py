@@ -44,13 +44,12 @@ from .menu_icons import (
     menu_icon,
 )
 from .theme import THEME_COLORS
-from .title_bar import TitleMenu
-from .widgets.menu_style import CONTEXT_MENU_STYLE_SHEET, add_menu_heading
+from .title_bar import TITLE_MENU_WIDTH, TitleMenu
+from .widgets.menu_style import add_menu_heading
 from .widgets.row_menu_button import RowMenuButton
 
 _PRESET_IDS = frozenset(profile.profile_id for profile in BUILTIN_PROFILES)
 _MODIFIED_SUFFIX = " (modified)"
-_MIN_MENU_WIDTH = 270
 _MAX_SAVED_HEADING_WIDTH = 300
 _HEADING_PADDING = 34  # Margins, gap and a short divider.
 
@@ -320,6 +319,15 @@ class ProfileMenuController(QObject):
         self._profiles: tuple[Profile, ...] = ()
         self._load_errors = ""
         self._folder_available = True
+        menu.setStyleSheet(f"""
+            QMenu#profilesMenu::item {{ padding-left: 30px; padding-right: 40px; }}
+            QMenu#savedProfilesMenu::item {{ padding-left: 20px; padding-right: 62px; }}
+            QMenu#profilePresetsMenu::item {{ padding-left: 20px; padding-right: 30px; }}
+            QMenu#profileOptionsMenu::item {{ padding-left: 30px; }}
+            QMenu#savedProfilesMenu::item:checked:!selected,
+            QMenu#profilePresetsMenu::item:checked:!selected {{ background: {THEME_COLORS['ui_island']}; }}
+            QMenu::indicator {{ width: 0; height: 0; }}
+        """)
         _ProfileMenuSymbols(menu)
         self._saved_menu = _ProfileSubmenu("Saved profiles", menu)
         self._saved_menu.setObjectName("savedProfilesMenu")
@@ -376,6 +384,7 @@ class ProfileMenuController(QObject):
         self._row_options.set_actions([])
         self.menu.clear()
         self._saved_menu.clear()
+        add_menu_heading(self.menu, "Browse")
         self._profile_actions = [self._add_profile_action(self._saved_menu, profile) for profile in self._profiles]
         if self._profile_actions:
             self.menu.addMenu(self._saved_menu)
@@ -384,7 +393,12 @@ class ProfileMenuController(QObject):
             empty.setProperty("profileSymbol", "profile")
             empty.setEnabled(False)
         self.menu.addMenu(self._presets_menu)
-        self._save_separator = self.menu.addSeparator()
+        if self._load_errors:
+            self.menu.addAction("Show load errors…").triggered.connect(self.show_load_errors)
+        folder = self.menu.addAction("Open profiles folder")
+        folder.setProperty("profileSymbol", "folder")
+        folder.triggered.connect(self.open_folder)
+
         self._profile_label = QLabel()
         self._profile_heading = add_menu_heading(self.menu, self._profile_label)
         self._size_for_profiles()
@@ -394,12 +408,6 @@ class ProfileMenuController(QObject):
         self._save_action = self.menu.addAction("Save as new profile…")
         self._save_action.setProperty("profileSymbol", "save")
         self._save_action.triggered.connect(self.save_new)
-        self.menu.addSeparator()
-        if self._load_errors:
-            self.menu.addAction("Show load errors…").triggered.connect(self.show_load_errors)
-        folder = self.menu.addAction("Open profiles folder")
-        folder.setProperty("profileSymbol", "folder")
-        folder.triggered.connect(self.open_folder)
         self.update_state()
 
     def _size_for_profiles(self) -> None:
@@ -412,27 +420,15 @@ class ProfileMenuController(QObject):
             return ceil(max(widths, default=0))
 
         saved_width = min(widest(self._profiles), _MAX_SAVED_HEADING_WIDTH)
-        heading_width = max(_MIN_MENU_WIDTH - _HEADING_PADDING, widest(BUILTIN_PROFILES), saved_width)
+        heading_width = max(TITLE_MENU_WIDTH - _HEADING_PADDING, widest(BUILTIN_PROFILES), saved_width)
         self._saved_heading_width = min(_MAX_SAVED_HEADING_WIDTH, heading_width)
+        self.menu.setMinimumWidth(heading_width + _HEADING_PADDING)
 
-        # QMenu sizes its action rows from the style, excluding the two border pixels.
-        style = f"""
-            QMenu#profilesMenu {{ min-width: {heading_width + _HEADING_PADDING - 2}px; }}
-            QMenu#profilesMenu::item {{ padding-left: 30px; padding-right: 40px; }}
-            QMenu#savedProfilesMenu::item {{ min-width: 98px; padding-left: 20px; padding-right: 62px; }}
-            QMenu#profilePresetsMenu::item {{ padding-left: 20px; padding-right: 30px; }}
-            QMenu#savedProfilesMenu::item:checked:!selected,
-            QMenu#profilePresetsMenu::item:checked:!selected {{ background: {THEME_COLORS['ui_island']}; }}
-            QMenu::indicator {{ width: 0; height: 0; }}
-        """
-        if self.menu.styleSheet() != style:
-            self.menu.setStyleSheet(style)
-
-    def _set_profile_heading(self, profile: Profile, modified: bool) -> None:
+    def _set_profile_heading(self, profile: Profile | None, modified: bool) -> None:
         suffix = _MODIFIED_SUFFIX if modified else ""
-        name = profile.name
+        name = profile.name if profile is not None else "Current tab"
         self._profile_heading.setText(name + suffix)
-        if profile.profile_id not in _PRESET_IDS:
+        if profile is not None and profile.profile_id not in _PRESET_IDS:
             available = self._saved_heading_width - self._heading_metrics.horizontalAdvance(suffix)
             name = self._heading_metrics.elidedText(name, Qt.TextElideMode.ElideRight, available)
             if name != profile.name and name.endswith("…"):
@@ -443,11 +439,8 @@ class ProfileMenuController(QObject):
         profile = next((profile for profile in self._profiles if profile.profile_id == action.data()), None)
         if profile is None:
             return
-        options = TitleMenu(self.window)
+        options = TitleMenu(self._saved_menu)
         options.setObjectName("profileOptionsMenu")
-        options.setStyleSheet(CONTEXT_MENU_STYLE_SHEET + """
-            QMenu#profileOptionsMenu::item { padding-left: 30px; }
-        """)
         _ProfileMenuSymbols(options)
         overwrite = options.addAction("Overwrite with current settings…")
         overwrite.setProperty("profileSymbol", "overwrite")
@@ -485,10 +478,7 @@ class ProfileMenuController(QObject):
         modified = profile is not None and page.profile_modified
         saved = profile is not None and profile.profile_id not in _PRESET_IDS
         can_save = available and self._folder_available
-        self._save_separator.setVisible(profile is None)
-        self._profile_heading.setVisible(profile is not None)
-        if profile is not None:
-            self._set_profile_heading(profile, modified)
+        self._set_profile_heading(profile, modified)
         self._save_changes_action.setVisible(saved)
         self._save_changes_action.setEnabled(can_save and saved and modified)
         self._save_action.setEnabled(can_save)

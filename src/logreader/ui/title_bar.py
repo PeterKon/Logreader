@@ -27,15 +27,17 @@ HTCLIENT, HTCAPTION, HTSYSMENU = 1, 2, 3
 HTMINBUTTON, HTMAXBUTTON, HTTOP, HTCLOSE = 8, 9, 12, 20
 SM_CYFRAME, SM_CYCAPTION, SM_CXPADDEDBORDER = 33, 4, 92
 
+# Set minimum widths on QMenu itself so the action hit areas also span the menu.
+TITLE_MENU_WIDTH = 276
+TITLE_SUBMENU_WIDTH = 228
+
 TITLE_MENU_STYLE_SHEET = f"""
     QMenu {{
         background: {COLORS['ui_caption']}; color: {COLORS['ui_text']};
         border: 1px solid {COLORS['ui_border']};
         padding: 0;
-        min-width: 180px;
     }}
     QMenu::item {{ margin: 0; padding: 5px 10px; border-radius: 0; }}
-    QMenu#fileMenu::item, QMenu#settingsMenu::item {{ min-width: 160px; }}
     QMenu::item:selected:enabled {{ background: {COLORS['ui_button_hover']}; }}
     QMenu::item:disabled {{ color: {COLORS['ui_muted']}; }}
     QMenu::separator {{
@@ -88,6 +90,11 @@ class _WindowsFrame:
 
 
 class TitleMenu(QMenu):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if isinstance(self.parentWidget(), TitleMenu):
+            self.setMinimumWidth(TITLE_SUBMENU_WIDTH)
+
     def showEvent(self, event) -> None:  # noqa: N802
         super().showEvent(event)
         apply_menu_corners(self)
@@ -117,6 +124,8 @@ def _title_menu_style(padding: int = 6) -> str:
             background: {COLORS['ui_button_hover']}; color: #ffffff;
             border-bottom: 2px solid #ffffff; padding-bottom: {max(0, bottom - 2)}px;
         }}
+        QMenu::icon {{ left: 6px; }}
+        QMenu#viewMenu::indicator, QMenu#settingsMenu::indicator {{ width: 0; height: 0; }}
         QMenu::right-arrow:enabled {{
             image: url("{ICON_PATH.with_name('menu-chevron.svg').as_posix()}");
             width: 16px; height: 16px; right: 6px;
@@ -131,6 +140,7 @@ def create_title_menus(parent: QWidget) -> QMenuBar:
     menus.setStyleSheet(_title_menu_style())
     for title in ("&File", "&View", "&Settings", "&Profiles", "&Help"):
         menu = TitleMenu(title, menus)
+        menu.setMinimumWidth(TITLE_MENU_WIDTH)
         menus.addMenu(menu)
         menu.setObjectName(f"{title[1:].lower()}Menu")
         menu.addAction("Coming soon...").setEnabled(False)

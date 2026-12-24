@@ -10,7 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QMenu
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QMenu, QWidgetAction
 
 from logreader.filter_snapshot import FilterSnapshot, PatternSnapshot
 from logreader.profiles import Profile, ProfileStore
@@ -64,7 +64,7 @@ class SessionMenuTests(unittest.TestCase):
         self.addCleanup(retire_window, self.window)
         self.menu = self.window.title_menus.findChild(QMenu, "fileMenu")
         self.open_file, self.reload, self.export, self.open, self.save = (
-            action for action in self.menu.actions() if not action.isSeparator()
+            action for action in self.menu.actions() if not isinstance(action, QWidgetAction)
         )
 
     def test_save_restart_recover_and_reopen_through_file_menu(self):
@@ -344,8 +344,9 @@ class SessionMenuTests(unittest.TestCase):
         actions = entries()
         self.assertEqual([action.toolTip() for action in actions], [str(p) for p in paths[:0:-1]])
         self.assertEqual([a.text() for a in actions[:2]],
-                         ["1. input&&output.log - beta", "2. input&&output.log - alpha"])
-        self.assertEqual(actions[-1].text(), "10. server-1.log")
+                         ["input&&output.log - beta", "input&&output.log - alpha"])
+        self.assertEqual(actions[-1].text(), "server-1.log")
+        self.assertTrue(all(not action.icon().isNull() for action in actions))
         actions[-1].trigger()
         page = self.window._document
         wait_for_load(page)
@@ -362,7 +363,7 @@ class SessionMenuTests(unittest.TestCase):
 
     def test_file_actions_create_unique_snapshots_and_require_tabs_to_save(self):
         self.assertEqual([action.text() for action in self.menu.actions()], [
-            "Open file…", "", "Reload file", "Export results…", "", "Open session…", "Save session…",
+            "Log files", "Open file…", "Reload file", "Export results…", "Sessions", "Open session…", "Save session…",
         ])
         self.assertTrue(self.open_file.isEnabled())
         self.assertFalse(self.reload.isEnabled())

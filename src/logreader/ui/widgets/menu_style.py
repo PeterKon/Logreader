@@ -5,6 +5,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMenu,
+    QMenuBar,
     QWidget,
     QWidgetAction,
 )
@@ -23,18 +24,33 @@ _TEXT_ACTIONS = {"edit-undo", "edit-redo", "edit-cut", "edit-copy", "edit-paste"
                  "edit-delete", "select-all"}
 
 
+class _TitleMenuDivider(QWidget):
+    def paintEvent(self, event) -> None:  # noqa: N802
+        # At fractional display scales the same 1px widget can cover one or two pixels.
+        scale = self.devicePixelRatioF()
+        painter = QPainter(self)
+        painter.fillRect(QRectF(0, 0, self.width(), max(1, int(scale)) / scale),
+                         QColor(THEME_COLORS["ui_menu_divider"]))
+
+
 def add_menu_heading(menu: QMenu, text: str | QLabel) -> QWidgetAction:
     row = QWidget()
     layout = QHBoxLayout(row)
-    layout.setContentsMargins(9, 5, 6, 5)
-    layout.setSpacing(8)
+    if isinstance(menu.parentWidget(), (QMenuBar, TitleMenu)):
+        top = 7 if menu.actions() else 6
+        layout.setContentsMargins(8, top, 8, 10 - top)
+        layout.setSpacing(9)
+        line = _TitleMenuDivider()
+    else:
+        layout.setContentsMargins(9, 5, 6, 5)
+        layout.setSpacing(8)
+        line = QWidget()
+        line.setStyleSheet(f"background: {THEME_COLORS['ui_border_strong']};")
     label = text if isinstance(text, QLabel) else QLabel(text)
     label.setTextFormat(Qt.TextFormat.PlainText)
     label.setStyleSheet(f"color: {THEME_COLORS['ui_menu_text']}; font-weight: 600;")
     layout.addWidget(label)
-    line = QWidget()
     line.setFixedHeight(1)
-    line.setStyleSheet(f"background: {THEME_COLORS['ui_border_strong']};")
     layout.addWidget(line, 1)
 
     heading = QWidgetAction(menu)
