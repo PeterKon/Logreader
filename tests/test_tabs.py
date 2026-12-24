@@ -80,6 +80,11 @@ class TabTests(unittest.TestCase):
         wait_for_load(self.window._document)
         return self.window._document
 
+    def displayed_tab_text(self, index):
+        option = QStyleOptionTab()
+        self.window._tabs.initStyleOption(option, index)
+        return option.text
+
     def test_shared_analysis_keeps_local_filters_options_and_live_pattern_names_independent(self):
         window = self.window
         window.show()
@@ -857,6 +862,17 @@ class TabTests(unittest.TestCase):
         check.run()
         self.assertEqual(self.window._tabs.tabToolTip(0), str(page.session.path))
 
+    def test_tabs_differing_at_separators_keep_filename_prefix_and_distinct_endings(self):
+        self.window.show()
+        stem = "load_dbcore_fsc_loop_job_2026.09.04_08.22.04"
+        self.open_log(stem + ".log")
+        self.open_log(stem + "-results - Copy.txt")
+
+        for index, ending in enumerate(("04.log", "04-results - Copy.txt")):
+            text = self.displayed_tab_text(index)
+            self.assertTrue(text.startswith("load_dbcore_fsc"), text)
+            self.assertTrue(text.endswith(ending), text)
+
     def test_crowded_tabs_keep_distinguishing_folders_and_filename_parts(self):
         self.window.resize(820, 560)
         self.window.show()
@@ -873,27 +889,22 @@ class TabTests(unittest.TestCase):
         for name, _ in cases:
             self.open_log(name)
 
-        def displayed(index):
-            option = QStyleOptionTab()
-            tabs.initStyleOption(option, index)
-            return option.text
-
         for index, (_, part) in enumerate(cases):
-            text = displayed(index)
+            text = self.displayed_tab_text(index)
             self.assertIn(part, text.replace("&&", "&"))
             self.assertTrue(QKeySequence.mnemonic(text).isEmpty())
 
         # A second pair from the same folders needs both the file and folder identifiers.
         for node in (0, 1):
             self.open_log(f"node-{node}/2026-12-18-webservices-10.log")
-        labels = [displayed(i) for i in (0, 1, 7, 8)]
+        labels = [self.displayed_tab_text(i) for i in (0, 1, 7, 8)]
         self.assertEqual(len(set(labels)), 4, labels)
 
         while tabs.count() > 3:
             self.window.close_tab(tabs.count() - 1)
         self.window.resize(1100, 560)
         self.app.processEvents()
-        self.assertEqual(displayed(2), cases[2][0])
+        self.assertEqual(self.displayed_tab_text(2), cases[2][0])
 
     def test_tab_arrows_scroll_whole_tabs_without_changing_the_active_file(self):
         self.window.resize(975, 560)

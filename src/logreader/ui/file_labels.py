@@ -69,11 +69,14 @@ class TabLabel:
 
 def _tab_label(text: str, peers: Sequence[str], folder_start: int = 0) -> TabLabel:
     folded = text.casefold()
-    shared = max((len(commonprefix((folded, other.casefold()))) for other in peers if text != other), default=0)
+    others = [other.casefold() for other in peers if other != text]
+    shared = max((len(commonprefix((folded, other))) for other in others), default=0)
     difference = min(shared, len(text) - 1)
-    # When one token is a prefix of another (1.log and 10.log), keep the shorter token.
     if difference > folder_start and _SEPARATOR.match(text, difference):
-        difference -= 1
+        # Keep "1" for 1.log vs 10.log, but include the next word for 1.log vs 1-results.txt.
+        prefix = folded[:difference]
+        if not any(other.startswith(prefix) and _SEPARATOR.match(other, difference) for other in others):
+            difference -= 1
     start = folder_start or max((m.end() for m in _SEPARATOR.finditer(text, 0, difference)), default=0)
     end = _SEPARATOR.search(text, difference + 1)
     return TabLabel(text, start, difference, text[start:end.start()] if end else text[start:])
