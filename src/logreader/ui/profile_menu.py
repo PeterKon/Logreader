@@ -36,6 +36,7 @@ from ..profiles import Profile, ProfileError, ProfileStore
 from .dialogs import CompactDialog, NameDialog, show_warning
 from .document_page import DocumentPage
 from .menu_icons import (
+    DELETE_PATH,
     FOLDER_PATH,
     MENU_ICON_COLOR,
     MENU_ICON_STROKE,
@@ -132,11 +133,7 @@ def _paint_profile_symbol(painter: QPainter, symbol: str) -> None:
         painter.drawPath(path)
         stroke((8.5, 3), (11, 5.5))
     elif symbol == "delete":
-        stroke((1.5, 3.5), (12.5, 3.5))
-        stroke((4.5, 3.5), (4.5, 1.5), (8.5, 1.5), (8.5, 3.5))
-        stroke((2.5, 3.5), (3.5, 12.5), (10.5, 12.5), (11.5, 3.5))
-        stroke((5.5, 6.5), (5.5, 9.5))
-        stroke((8.5, 6.5), (8.5, 9.5))
+        painter.drawPath(DELETE_PATH)
 
 
 class _ProfileSubmenu(TitleMenu):

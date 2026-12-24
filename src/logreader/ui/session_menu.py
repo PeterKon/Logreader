@@ -4,16 +4,14 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Qt, QThreadPool, Slot
+from PySide6.QtCore import QObject, QSize, Qt, QThreadPool, Slot
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFileDialog,
-    QHeaderView,
     QLabel,
-    QTreeWidget,
-    QTreeWidgetItem,
+    QPushButton,
 )
 
 from ..recent_files import recent_files
@@ -23,6 +21,7 @@ from ..workers.export_worker import ExportWorker
 from .dialogs import CompactDialog, NameDialog, confirm_action, show_warning
 from .file_labels import file_label
 from .menu_icons import (
+    DELETE_PATH,
     EXPORT_PATH,
     FOLDER_PATH,
     RELOAD_PATH,
@@ -31,6 +30,7 @@ from .menu_icons import (
     menu_icon,
     recent_file_icon,
 )
+from .session_list import SessionList
 from .theme import THEME_COLORS as C
 from .widgets.menu_style import add_menu_heading
 
@@ -62,74 +62,77 @@ class OpenSessionDialog(CompactDialog):
         super().__init__("Open session", window, resizable=True)
         self.selected_session = None
         self.directory = None
-        self.setMinimumSize(480, 265)
-        self.resize(610, 355)
-        self.list = QTreeWidget()
-        self.list.setAccessibleName("Saved sessions")
-        self.list.setRootIsDecorated(False)
-        self.list.setUniformRowHeights(True)
-        self.list.setHeaderLabels(["Session", "Saved", "Tabs"])
-        self.list.headerItem().setTextAlignment(2, Qt.AlignmentFlag.AlignCenter)
-        self.list.header().setStretchLastSection(False)
-        self.list.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        self.list.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        self.list.header().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        self.list.setStyleSheet(f"""
-            QTreeWidget {{ background: {C['ui_caption']}; color: {C['ui_text']};
-                border: 1px solid {C['ui_border']}; outline: none; }}
-            QTreeWidget::item {{ padding: 5px 8px; }}
-            QTreeWidget::item:selected {{ background: {C['selection']}; color: {C['ui_text']}; }}
-            QHeaderView::section {{ background: {C['ui_island']}; color: {C['ui_text']};
-                border: none; padding: 5px 8px; }}
-        """)
-        self.body_layout.addWidget(self.list)
-        self.set_buttons(Button.Open | Button.Cancel, default=Button.Open)
-        self.buttons.setStyleSheet(f"""
+        self._fit_rows = True
+        self.setMinimumWidth(480)
+        self.frame.layout().setContentsMargins(0, 0, 0, 0)
+        self.frame.setStyleSheet(f"""
+            QFrame#compactDialogFrame {{ background: {C['ui_caption']}; border-radius: 8px; }}
+            QWidget#compactDialogCaption {{ background: transparent; border: none; }}
+            QLabel#compactDialogTitle {{ font-size: 17px; }}
+            QPushButton {{ padding: 0 10px; min-height: 0; font-size: 13px; }}
+            QPushButton#compactDialogClose {{ color: {C['ui_menu_text']}; border-radius: 5px; padding: 0; }}
+            QPushButton#compactDialogClose:hover {{ background: {C['ui_button_hover']}; }}
+            QDialogButtonBox {{ background: {C['ui_canvas']}; border-top: 1px solid {C['ui_border']};
+                border-bottom-left-radius: 7px; border-bottom-right-radius: 7px; }}
+            QDialogButtonBox QPushButton {{ min-height: 33px; }}
+            QPushButton[primary="true"] {{ min-width: 66px; font-weight: 600; }}
             QPushButton:disabled {{ color: {C['ui_disabled_text']}; background: {C['ui_disabled']};
                 border-color: {C['ui_border']}; }}
+            QPushButton#deleteSession {{ background: transparent; border-color: transparent; padding: 0 8px; }}
+            QPushButton#deleteSession:enabled {{ color: {C['ui_excluded']}; }}
+            QPushButton#deleteSession:enabled:hover {{ background: {C['ui_button_hover']}; }}
         """)
-        self.delete_button = self.buttons.addButton("Delete…", QDialogButtonBox.ButtonRole.ResetRole)
+        self._setup_caption()
+        self.body_layout.setContentsMargins(10, 0, 10, 6)
+        self.list = SessionList()
+        self.body_layout.addWidget(self.list)
+        self.set_buttons(Button.Open | Button.Cancel, default=Button.Open)
+        self.buttons.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self.buttons.setContentsMargins(10, 13, 18, 12)
+        self.buttons.layout().setSpacing(8)
+        self.delete_button = QPushButton("Delete…")
+        self.delete_button.setObjectName("deleteSession")
+        self.delete_button.setIcon(menu_icon(DELETE_PATH, enabled_color=C["ui_excluded"], stroke_width=1.2))
         self.delete_button.setAutoDefault(False)
         self.delete_button.clicked.connect(self._delete_selected)
-        browse = self.buttons.addButton("Browse…", QDialogButtonBox.ButtonRole.ActionRole)
-        browse.setAutoDefault(False)
-        browse.clicked.connect(self._browse)
+        self.buttons.addButton(self.delete_button, QDialogButtonBox.ButtonRole.ResetRole)
         self.list.itemSelectionChanged.connect(self._update_buttons)
         self.list.itemActivated.connect(self.accept)
         self._fill_list()
         self._update_buttons()
+        self.resize(self.sizeHint())
         self.list.setFocus()
 
+    def _setup_caption(self):
+        self.caption.setFixedHeight(52)
+        self.close_button.setFixedSize(30, 30)
+        self.caption_icon.setFixedSize(20, 20)
+        self.caption_icon.setScaledContents(True)
+        icon = menu_icon(SESSION_PATH, enabled_color=C["ui_text"], stroke_width=1.3)
+        self.caption_icon.setPixmap(icon.pixmap(QSize(16, 16), 3))
+        layout = self.caption.layout()
+        layout.setContentsMargins(22, 0, 12, 0)
+        layout.setSpacing(10)
+        folder = menu_icon(FOLDER_PATH, enabled_color=C["ui_text"], stroke_width=1.25)
+        self.browse_button = QPushButton(folder, "Browse…", self.caption)
+        self.browse_button.setFixedHeight(30)
+        self.browse_button.setAutoDefault(False)
+        self.browse_button.clicked.connect(self._browse)
+        layout.insertWidget(layout.indexOf(self.close_button), self.browse_button)
+
     def _fill_list(self, selected_row=0):
-        self.list.clear()
         try:
             store = SessionStore()
             self.directory = store.directory
             result = store.load_all()
         except (OSError, ValueError) as error:
+            self.list.clear()
             message = QLabel(str(error))
             message.setTextFormat(Qt.TextFormat.PlainText)
             message.setWordWrap(True)
             self.body_layout.insertWidget(0, message)
             return
-        for entry in result.sessions:
-            session = entry.session
-            try:
-                saved = session.saved_at.astimezone().strftime("%Y-%m-%d %H:%M:%S")
-            except (OSError, OverflowError, ValueError):
-                saved = session.saved_at.isoformat()
-            item = QTreeWidgetItem(self.list, [session.name, saved, str(len(session.tabs))])
-            item.setTextAlignment(2, Qt.AlignmentFlag.AlignCenter)
-            item.setData(0, Qt.ItemDataRole.UserRole, str(entry.path))
-            item.setToolTip(0, str(entry.path))
-        for error in result.errors:
-            item = QTreeWidgetItem(self.list, [error.path.name, "Could not load"])
-            item.setData(0, Qt.ItemDataRole.UserRole, str(error.path))
-            item.setToolTip(0, error.message)
-        if self.list.topLevelItemCount():
-            self.list.setCurrentItem(self.list.topLevelItem(min(selected_row, self.list.topLevelItemCount() - 1)))
-        else:
-            QTreeWidgetItem(self.list, ["No saved sessions"]).setDisabled(True)
+        self.list.set_sessions(result, selected_row)
 
     def _update_buttons(self):
         enabled = bool(self.list.selectedItems())
@@ -149,7 +152,13 @@ class OpenSessionDialog(CompactDialog):
         except OSError as error:
             show_warning(self, "Could not delete session", str(error))
             return
+        # Stop fitting the list once the user has chosen a different height.
+        previous_height = self.list.height()
+        if previous_height != self.list.sizeHint().height():
+            self._fit_rows = False
         self._fill_list(self.list.indexOfTopLevelItem(item))
+        if self._fit_rows:
+            self.resize(self.width(), self.height() + self.list.sizeHint().height() - previous_height)
         self.list.setFocus()
 
     def accept(self):

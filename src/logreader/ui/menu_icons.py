@@ -54,6 +54,13 @@ SESSION_PATH.addRoundedRect(QRectF(1.5, 1.5, 11, 11), 1.2, 1.2)
 stroke(SESSION_PATH, (1.5, 5.5), (12.5, 5.5))
 stroke(SESSION_PATH, (6.5, 1.5), (6.5, 5.5))
 
+DELETE_PATH = QPainterPath()
+stroke(DELETE_PATH, (1.5, 3.5), (12.5, 3.5))
+stroke(DELETE_PATH, (4.5, 3.5), (4.5, 1.5), (8.5, 1.5), (8.5, 3.5))
+stroke(DELETE_PATH, (2.5, 3.5), (3.5, 12.5), (10.5, 12.5), (11.5, 3.5))
+stroke(DELETE_PATH, (5.5, 6.5), (5.5, 9.5))
+stroke(DELETE_PATH, (8.5, 6.5), (8.5, 9.5))
+
 PROFILE_PATH = QPainterPath()
 for y, x in ((3.5, 9), (7.5, 4), (11.5, 8)):
     stroke(PROFILE_PATH, (1, y), (x - 1.5, y))

@@ -444,6 +444,28 @@ class SessionMenuTests(unittest.TestCase):
             self.open.trigger()
         self.assertEqual(self.window.capture_session(), ((self.incoming,), 0))
 
+    def test_session_rows_keep_their_height_and_open_from_the_saved_column_after_resizing(self):
+        earlier = datetime(2026, 2, 3, 14, 25, 36).astimezone()
+        self.store.save((self.incoming,), 0, name="Earlier", saved_at=earlier)
+        self.store.save((self.incoming,), 0, name="Latest", saved_at=earlier + timedelta(days=1))
+        dialog = OpenSessionDialog(self.window)
+        self.addCleanup(dialog.close)
+        dialog.show()
+        sessions = dialog.list
+        row = sessions.topLevelItem(1)
+        self.assertIn("14:25:36", row.text(1))
+        self.assertEqual(sessions.visualItemRect(row).height(), 50)
+
+        dialog.resize(dialog.minimumSize())
+        self.app.processEvents()
+        QTest.keyClick(sessions, Qt.Key.Key_End)
+        saved = sessions.visualRect(sessions.indexFromItem(row, 1))
+        self.assertEqual(saved.height(), 50)
+        self.assertTrue(sessions.viewport().rect().contains(saved))
+        QTest.mouseClick(sessions.viewport(), Qt.MouseButton.LeftButton, pos=saved.center())
+        QTest.mouseDClick(sessions.viewport(), Qt.MouseButton.LeftButton, pos=saved.center())
+        self.assertEqual(dialog.selected_session.name, "Earlier")
+
     def test_delete_confirms_the_selected_session_and_keeps_the_dialog_open(self):
         page = self.open_original()
         tabs, selected = self.window.capture_session()
@@ -472,6 +494,8 @@ class SessionMenuTests(unittest.TestCase):
         self.assertTrue(target.exists())
         self.assertIs(dialog.list.currentItem(), row)
 
+        dialog.resize(dialog.minimumSize())
+        self.app.processEvents()
         with patch.object(CompactDialog, "exec", self.click(Button.Yes)):
             dialog.delete_button.click()
             self.assertFalse(target.exists())
@@ -480,8 +504,11 @@ class SessionMenuTests(unittest.TestCase):
             self.assertTrue(dialog.isVisible())
             dialog.delete_button.click()
         self.assertTrue(dialog.isVisible())
+        self.assertEqual(dialog.size(), dialog.minimumSize())
         self.assertFalse(first.exists())
-        self.assertEqual(dialog.list.topLevelItem(0).text(0), "No saved sessions")
+        empty = dialog.list.topLevelItem(0)
+        self.assertEqual(empty.text(0), "No saved sessions")
+        self.assertTrue(dialog.list.viewport().rect().contains(dialog.list.visualItemRect(empty)))
         self.assertFalse(dialog.delete_button.isEnabled())
         self.assertFalse(dialog.buttons.button(Button.Open).isEnabled())
         self.assertIs(self.window._document, page)
@@ -494,14 +521,11 @@ class SessionMenuTests(unittest.TestCase):
 
         def browse(dialog):
             self.assertFalse(dialog.buttons.button(Button.Open).isEnabled())
-            button = dialog.buttons.buttonRole
-            browse_button = next(b for b in dialog.buttons.buttons()
-                                 if button(b) == QDialogButtonBox.ButtonRole.ActionRole)
             with patch("logreader.ui.session_menu.QFileDialog.getOpenFileName",
                        side_effect=[("", ""), (str(path), "")]) as picker:
-                browse_button.click()
+                dialog.browse_button.click()
                 self.assertEqual(dialog.result(), QDialog.DialogCode.Rejected)
-                browse_button.click()
+                dialog.browse_button.click()
                 self.assertIn("*.lrsess", picker.call_args.args[-1])
             return dialog.result()
 
