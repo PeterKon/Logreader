@@ -6,13 +6,14 @@ import argparse
 import os
 import sys
 from collections.abc import Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from time import time_ns
 
 from PySide6.QtCore import (
     QEvent,
     QObject,
+    QPointF,
     QProcess,
     QSignalBlocker,
     QSize,
@@ -45,6 +46,7 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QStackedWidget,
     QStyle,
+    QStyleOptionTab,
     QTabBar,
     QVBoxLayout,
     QWidget,
@@ -57,13 +59,14 @@ from ..appearance import (
     save_default_appearance,
 )
 from ..config import APP_VERSION, LogreaderConfig
-from ..document_session import AnalysisPhase, LoadPhase
+from ..document_session import AnalysisPhase, FileStatus, LoadPhase
 from ..filter_snapshot import FilterSnapshot
 from ..preferences import Preferences, load_preferences, save_preferences
 from ..profiles import default_profile_path, load_default_profile, save_default_profile
 from ..recent_files import clear_recent_files, recent_files, record_recent_file
 from ..session_snapshot import SavedSession, SessionTab
 from ..sessions import SessionStore, previous_session_path, save_previous_session
+from ..workers.file_check import FileCheck
 from ..workers.work_queue import WorkScheduler
 from .about import ABOUT_TITLE, AboutDialog
 from .analysis_batch import AnalysisBatch, AnalyzeMenuButton
@@ -75,7 +78,7 @@ from .app_icon import (
 )
 from .dialogs import confirm_action, show_warning
 from .document_page import DocumentPage
-from .file_labels import tab_labels
+from .file_labels import TabLabel, tab_labels
 from .menu_icons import KEYBOARD_PATH, PROFILE_PATH, SAVE_PATH, menu_icon
 from .profile_menu import ProfileMenuController
 from .session_menu import SessionMenuController
@@ -575,10 +578,19 @@ def _document_path(source_path: str | Path) -> Path:
         return Path(os.path.abspath(path))
 
 
+@dataclass(frozen=True)
+class DocumentTab:
+    path: Path
+    label: TabLabel
+    status: str
+    file_status: FileStatus
+
+
 class DocumentTabBar(QTabBar):
     """Keep long filenames from consuming the neighboring tabs' label space."""
 
     MIN_TAB_WIDTH = 100
+    MARKER_SIZE = 7
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.RightButton:
@@ -602,13 +614,45 @@ class DocumentTabBar(QTabBar):
         data = self.tabData(index)
         if data is None or option.text == self.tabText(index):
             return
-        label, status = data
+        label, status = data.label, data.status
         visible = option.text.removesuffix("…").replace("&&", "&")
         if not label.detail_start and label.difference < len(visible):
             return
         rect = self.style().subElementRect(QStyle.SubElement.SE_TabBarTabText, option, self)
         text = label.shortened(option.fontMetrics, rect.width(), status)
         option.text = text.replace("&", "&&")
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pen = QPen(COLORS["ui_file_changed"], 1.4)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(pen)
+        radius = (self.MARKER_SIZE - pen.widthF()) / 2
+        for index in range(self.count()):
+            data = self.tabData(index)
+            if data is None or data.file_status is FileStatus.CURRENT:
+                continue
+            tab = self.tabRect(index)
+            if not event.rect().intersects(tab):
+                continue
+            option = QStyleOptionTab()
+            self.initStyleOption(option, index)
+            rect = self.style().subElementRect(QStyle.SubElement.SE_TabBarTabText, option, self)
+            # Use the gap before the close button so a change never shifts the tabs.
+            width = option.fontMetrics.horizontalAdvance(option.text.replace("&&", "&"))
+            right = rect.x() + (rect.width() + width) // 2
+            painter.save()
+            painter.translate(right + 2 + self.MARKER_SIZE / 2, tab.height() / 2 - 5)
+            if data.file_status is FileStatus.UNAVAILABLE:
+                painter.drawLine(QPointF(0, -radius), QPointF(0, 0.4))
+                painter.drawPoint(QPointF(0, radius))
+            else:
+                for _ in range(3):
+                    painter.drawLine(QPointF(0, -radius), QPointF(0, radius))
+                    painter.rotate(60)
+            painter.restore()
 
 
 class TabScrollButton(QAbstractButton):
@@ -776,6 +820,10 @@ class LogreaderWindow(TitleBarWindow):
             lambda: self.close_tab(self._tabs.currentIndex())
         )
         self._shutting_down = False
+        self._file_check: FileCheck | None = None
+        self._file_check_timer = QTimer(self)
+        self._file_check_timer.setInterval(4000)
+        self._file_check_timer.timeout.connect(self._check_open_files)
         self._reopened_previous_session = False
         QApplication.instance().aboutToQuit.connect(self._shutdown_documents)
         self.statusBar().showMessage("Ready")
@@ -1135,7 +1183,9 @@ class LogreaderWindow(TitleBarWindow):
         self._empty_page.setContentsMargins(12, 0, 12, max(0, top))
 
     def _handle_window_event(self, kind: QEvent.Type) -> None:
-        if kind in (
+        if kind == QEvent.Type.WindowActivate:
+            self._check_open_files()
+        elif kind in (
             QEvent.Type.Show, QEvent.Type.WinIdChange,
             QEvent.Type.ActivationChange, QEvent.Type.ThemeChange,
         ):
@@ -1399,6 +1449,8 @@ class LogreaderWindow(TitleBarWindow):
         with QSignalBlocker(self._tabs), QSignalBlocker(self._pages):
             self._pages.removeWidget(page)
             self._tabs.removeTab(index)
+        if not self._tabs.count():
+            self._file_check_timer.stop()
         self._refresh_tab_labels()
         self._current_document_changed(self._tabs.currentIndex())
         page.dispose()
@@ -1515,6 +1567,29 @@ class LogreaderWindow(TitleBarWindow):
         self._loading_status.setText(page.results_view.loading_status
                                      if page and not page.results_view.source_active else "")
 
+    @Slot()
+    def _check_open_files(self) -> None:
+        if self._file_check is not None or self._shutting_down:
+            return
+        paths = {
+            page.session.snapshot_id: page.session.path
+            for page in self._documents_by_path.values()
+            if page.session.has_document and page.session.file_stat is not None
+        }
+        if paths:
+            self._file_check = FileCheck(paths)
+            self._file_check.signals.finished.connect(self._finish_file_check)
+            QThreadPool.globalInstance().start(self._file_check)
+
+    @Slot(object)
+    def _finish_file_check(self, results: dict[str, os.stat_result | None]) -> None:
+        self._file_check = None
+        # A tab may have been closed, replaced or reloaded since the check began.
+        for page in self._documents_by_path.values():
+            session = page.session
+            if session.snapshot_id in results and session.update_file_status(results[session.snapshot_id]):
+                self._refresh_tab_status(page)
+
     def _tab_status(self, page: DocumentPage) -> str:
         if page.session.load_phase is LoadPhase.LOADING:
             return " (Queued)" if page.load_queued else " (Loading…)"
@@ -1529,25 +1604,35 @@ class LogreaderWindow(TitleBarWindow):
         index = self._pages.indexOf(page)
         if index < 0:
             return
-        if self._tabs.tabToolTip(index) != str(page.session.path):
+        data = self._tabs.tabData(index)
+        if data is None or data.path != page.session.path:
             self._refresh_tab_labels()
             return
-        label, previous = self._tabs.tabData(index)
-        status = self._tab_status(page)
-        if status != previous:
-            self._tabs.setTabData(index, (label, status))
-            self._tabs.setTabText(index, (label.text + status).replace("&", "&&"))
+        updated = replace(data, status=self._tab_status(page), file_status=page.session.file_status)
+        if updated != data:
+            self._set_tab_label(index, updated)
+        if updated.status != data.status:
             self._tab_strip.refresh()
+
+    def _set_tab_label(self, index: int, data: DocumentTab) -> None:
+        self._tabs.setTabData(index, data)
+        text = data.label.text + data.status
+        self._tabs.setTabText(index, text.replace("&", "&&"))
+        notice = ""
+        if data.file_status is FileStatus.CHANGED:
+            notice = "\nFile changed on disk. Press F5 to reload."
+        elif data.file_status is FileStatus.UNAVAILABLE:
+            notice = "\nFile unavailable. Showing the previous contents."
+        self._tabs.setTabToolTip(index, str(data.path) + notice)
+        self._tabs.setAccessibleTabName(index, text + notice)
+        self._tabs.update(self._tabs.tabRect(index))
 
     def _refresh_tab_labels(self) -> None:
         pages = [self._pages.widget(index) for index in range(self._tabs.count())]
         paths = [page.session.path for page in pages]
         for index, (page, label) in enumerate(zip(pages, tab_labels(paths), strict=True)):
             path = page.session.path
-            status = self._tab_status(page)
-            self._tabs.setTabData(index, (label, status))
-            self._tabs.setTabText(index, (label.text + status).replace("&", "&&"))
-            self._tabs.setTabToolTip(index, str(path))
+            self._set_tab_label(index, DocumentTab(path, label, self._tab_status(page), page.session.file_status))
             close = self._tabs.tabButton(index, QTabBar.ButtonPosition.RightSide)
             if close is not None:
                 close.setAccessibleName(f"Close {path.name}")
@@ -1759,6 +1844,8 @@ class LogreaderWindow(TitleBarWindow):
         page.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         page.setFocus(Qt.FocusReason.OtherFocusReason)
         index = self._tabs.addTab(path.name)
+        if index == 0:
+            self._file_check_timer.start()
         close_button = TabCloseButton(self._tabs)
         close_button.clicked.connect(
             lambda _checked=False, document=page: self.close_tab(self._pages.indexOf(document))

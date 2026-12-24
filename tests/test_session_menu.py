@@ -214,6 +214,13 @@ class SessionMenuTests(unittest.TestCase):
         self.window._select_document(second)
         self.original.write_text("not reloaded\n", encoding="utf-8")
         other.write_text("new\n", encoding="utf-8")
+        # Ensure the same-size edit is visible even on a coarse filesystem clock.
+        modified = second.session.file_stat.st_mtime_ns + 2_000_000_000
+        os.utime(other, ns=(modified, modified))
+        tabs = self.window._tabs
+        self.window._file_check_timer.setInterval(50)
+        wait_until(lambda: all("File changed on disk" in tabs.tabToolTip(i) for i in range(2)))
+        self.assertEqual(second.session.lines, ("old",))
         second.results_view._search_input.setFocus()
         QTest.keyClick(self.window.windowHandle(), Qt.Key.Key_F5)
         wait_for_load(second)
@@ -221,6 +228,8 @@ class SessionMenuTests(unittest.TestCase):
         self.assertEqual(self.window._tabs.count(), 2)
         self.assertEqual(first.session.lines, ("original",))
         self.assertEqual(second.session.lines, ("new",))
+        self.assertIn("File changed on disk", tabs.tabToolTip(0))
+        self.assertEqual(tabs.tabToolTip(1), str(other))
         self.assertIsNone(second.session.analysis)
 
     def test_reload_keeps_work_on_failure_and_refreshes_results_and_bookmarks_on_success(self):
@@ -240,9 +249,12 @@ class SessionMenuTests(unittest.TestCase):
         old_model = view.model
         view.set_source_active(True)
         self.original.unlink()
+        self.window._check_open_files()
+        wait_until(lambda: "File unavailable" in self.window._tabs.tabToolTip(0))
         self.reload.trigger()
         wait_for_load(page)
         self.assertIn("Could not reload", page.active_status_message)
+        self.assertIn("File unavailable", self.window._tabs.tabToolTip(0))
         self.assertIs(view.model, old_model)
         self.assertEqual(page.capture_session_tab(), saved)
         self.assertTrue(self.export.isEnabled())
@@ -255,6 +267,7 @@ class SessionMenuTests(unittest.TestCase):
         page.filter_panel._limit_spin.setValue(10)
         wait_until(lambda: not page.session.is_busy)
         self.assertTrue(view.source_active)
+        self.assertEqual(self.window._tabs.tabToolTip(0), str(self.original))
         self.assertEqual(page.session.analysis.line_count, 3)
         self.assertEqual([line.number for line in view.model.iter_lines()], [2, 4])
         self.assertEqual(page.capture_session_tab(), replace(saved, filters=replace(saved.filters, max_lines_scanned=10)))

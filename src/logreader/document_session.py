@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -29,6 +30,12 @@ class LoadPhase(str, Enum):
     FAILED = "failed"
 
 
+class FileStatus(Enum):
+    CURRENT = "current"
+    CHANGED = "changed"
+    UNAVAILABLE = "unavailable"
+
+
 @dataclass(frozen=True, slots=True)
 class AnalysisRequest:
     """Immutable snapshot of one analysis request."""
@@ -45,6 +52,8 @@ class DocumentSession:
 
     path: Path | None = None
     snapshot_id: str | None = None
+    file_stat: os.stat_result | None = None
+    file_status: FileStatus = FileStatus.CURRENT
     lines: tuple[str, ...] = ()
     total_line_count: int = 0
     encoding: str | None = None
@@ -129,6 +138,8 @@ class DocumentSession:
         self.loading_path = None
         self.lines = loaded.lines
         self.snapshot_id = uuid4().hex
+        self.file_stat = loaded.file_stat
+        self.file_status = FileStatus.CURRENT
         self.total_line_count = loaded.total_line_count
         self.encoding = loaded.encoding
         self.analysis = None
@@ -139,6 +150,20 @@ class DocumentSession:
         self.active_request = None
         self.load_phase = LoadPhase.LOADED
         self.load_error = None
+
+    def update_file_status(self, current: os.stat_result | None) -> bool:
+        loaded = self.file_stat
+        if loaded is None:
+            return False
+        previous = self.file_status
+        if current is None:
+            self.file_status = FileStatus.UNAVAILABLE
+        elif (current.st_size != loaded.st_size or current.st_mtime_ns != loaded.st_mtime_ns
+              or not os.path.samestat(current, loaded)):
+            self.file_status = FileStatus.CHANGED
+        elif previous is FileStatus.UNAVAILABLE:
+            self.file_status = FileStatus.CURRENT
+        return self.file_status is not previous
 
     def begin_analysis(
         self,
@@ -170,6 +195,8 @@ class DocumentSession:
         self.cancel_request()
         self.path = None
         self.snapshot_id = None
+        self.file_stat = None
+        self.file_status = FileStatus.CURRENT
         self.lines = ()
         self.total_line_count = 0
         self.encoding = None

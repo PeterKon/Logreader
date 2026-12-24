@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import codecs
+import os
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,6 +29,7 @@ class LoadedLog:
     lines: tuple[str, ...]
     encoding: str
     total_line_count: int | None = None
+    file_stat: os.stat_result | None = None
 
     def __post_init__(self) -> None:
         if self.total_line_count is None:
@@ -82,6 +84,11 @@ def _read_tail(
     stream: BinaryIO, codec: str, label: str, limit: int,
     cancellation: CancellationToken | None,
 ) -> LoadedLog:
+    # Use the open file, even if the path is replaced while we read it.
+    try:
+        file_stat = os.fstat(stream.fileno())
+    except OSError:
+        file_stat = None
     stream.seek(0)
     decoder = codecs.getincrementaldecoder(codec)()
     tail = deque(maxlen=limit)
@@ -115,7 +122,7 @@ def _read_tail(
         count += 1
     if cancellation is not None:
         cancellation.check()
-    result = LoadedLog(tuple(tail), label, count)
+    result = LoadedLog(tuple(tail), label, count, file_stat)
     if cancellation is not None:
         cancellation.check()
     return result

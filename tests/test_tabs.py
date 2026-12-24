@@ -8,7 +8,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
-    from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QSize, Qt
+    from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QSize, Qt, QThreadPool
     from PySide6.QtGui import QKeySequence, QTextCursor, QWheelEvent
     from PySide6.QtTest import QSignalSpy, QTest
     from PySide6.QtWidgets import (
@@ -819,6 +819,43 @@ class TabTests(unittest.TestCase):
         for index, page in enumerate((first, second)):
             self.assertIn("server.log", self.window._tabs.tabText(index))
             self.assertEqual(self.window._tabs.tabToolTip(index), str(page.session.path))
+
+    def test_window_activation_detects_appends_and_rotations_with_unchanged_timestamps(self):
+        appended = self.open_log("one/server.log", "old")
+        rotated = self.open_log("two/server.log", "old")
+        active = self.open_log("unchanged.log")
+        for page in (appended, rotated):
+            path = page.session.path
+            before = path.stat()
+            if page is appended:
+                with path.open("ab") as stream:
+                    stream.write(b" data")
+            else:
+                self.make_log("replacement.log", "new").replace(path)
+            os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+
+        tabs = self.window._tabs
+        self.app.sendEvent(self.window, QEvent(QEvent.Type.WindowActivate))
+        wait_until(lambda: all("File changed on disk" in tabs.tabToolTip(i) for i in (0, 1)))
+        self.assertIs(self.window._document, active)
+        self.assertEqual(tabs.tabToolTip(2), str(active.session.path))
+        self.window.close_tab(0)
+        self.assertEqual(tabs.tabText(0), "server.log")
+        self.assertIn("File changed on disk", tabs.tabToolTip(0))
+        self.assertEqual(rotated.session.lines, ("old",))
+
+    def test_slow_file_check_does_not_overlap_or_mark_a_new_snapshot(self):
+        page = self.open_log("server.log")
+        with patch.object(QThreadPool, "start") as start:
+            self.window._check_open_files()
+            self.window._check_open_files()
+            start.assert_called_once()
+        check = start.call_args.args[0]
+        page.reload_file()
+        wait_for_load(page)
+        page.session.path.unlink()
+        check.run()
+        self.assertEqual(self.window._tabs.tabToolTip(0), str(page.session.path))
 
     def test_crowded_tabs_keep_distinguishing_folders_and_filename_parts(self):
         self.window.resize(820, 560)

@@ -20,6 +20,7 @@ THEME_COLORS = {
     "ui_muted": "#9aa7b5",
     "ui_pattern_heading": "#96b8da",
     "ui_accent": "#79c0ff",
+    "ui_file_changed": "#ff7b72",
     "ui_play_fill": "#365775",
     "ui_exclusive": "#7ee787",
     "ui_excluded": "#ff7b72",
