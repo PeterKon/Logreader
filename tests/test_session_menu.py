@@ -24,6 +24,7 @@ from logreader.ui.session_menu import (
     ReplaceTabsDialog,
     SaveSessionDialog,
 )
+from logreader.ui.theme import THEME_COLORS
 from qt_helpers import (
     qt_application,
     respond_to_dialog,
@@ -443,6 +444,32 @@ class SessionMenuTests(unittest.TestCase):
                 patch.object(ReplaceTabsDialog, "exec", self.click(Button.Discard)):
             self.open.trigger()
         self.assertEqual(self.window.capture_session(), ((self.incoming,), 0))
+
+    def test_session_divider_clears_highlight_on_release_until_hovered_again(self):
+        self.store.save((self.incoming,), 0, name="Example")
+        dialog = OpenSessionDialog(self.window)
+        self.addCleanup(dialog.close)
+        dialog.show()
+        self.app.processEvents()
+        handle = dialog.splitter.handle(1)
+        window = dialog.windowHandle()
+        start = handle.mapTo(dialog, handle.rect().center())
+        end = start + QPoint(40, 0)
+
+        def grip_color():
+            image = handle.grab().toImage()
+            return image.pixelColor(image.rect().center()).name()
+
+        QTest.mouseMove(window, start)
+        QTest.mousePress(window, Qt.MouseButton.LeftButton, pos=start)
+        QTest.mouseMove(window, end)
+        self.assertEqual(handle.mapTo(dialog, handle.rect().center()), end)
+        self.assertEqual(grip_color(), THEME_COLORS["ui_accent"])
+        QTest.mouseRelease(window, Qt.MouseButton.LeftButton, pos=end)
+        self.assertEqual(grip_color(), THEME_COLORS["ui_border_strong"])
+        QTest.mouseMove(window, start)
+        QTest.mouseMove(window, end)
+        self.assertEqual(grip_color(), THEME_COLORS["ui_accent"])
 
     def test_session_rows_keep_their_height_and_open_from_the_saved_column_after_resizing(self):
         earlier = datetime(2026, 2, 3, 14, 25, 36).astimezone()

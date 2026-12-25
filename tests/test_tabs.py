@@ -8,7 +8,16 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
-    from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QSize, Qt, QThreadPool
+    from PySide6.QtCore import (
+        QEvent,
+        QObject,
+        QPoint,
+        QPointF,
+        QRect,
+        QSize,
+        Qt,
+        QThreadPool,
+    )
     from PySide6.QtGui import QKeySequence, QTextCursor, QWheelEvent
     from PySide6.QtTest import QSignalSpy, QTest
     from PySide6.QtWidgets import (
@@ -499,30 +508,15 @@ class TabTests(unittest.TestCase):
             QTest.keyClick(topics, Qt.Key.Key_Down)
             self.assertEqual(topics.currentItem().text(), title)
 
-    def test_guide_divider_clears_highlight_on_release_until_hovered_again(self):
+    def test_guide_keeps_the_sidebar_at_its_narrowest_width(self):
         self.window.show()
         self.window._show_user_guide()
         dialog = self.window.findChild(UserGuideDialog)
         self.app.processEvents()
-        handle = dialog.splitter.handle(1)
-        window = dialog.windowHandle()
-        start = handle.mapTo(dialog, handle.rect().center())
-        end = start + QPoint(40, 0)
-
-        def grip_color():
-            image = handle.grab().toImage()
-            return image.pixelColor(image.rect().center()).name()
-
-        QTest.mouseMove(window, start)
-        QTest.mousePress(window, Qt.MouseButton.LeftButton, pos=start)
-        QTest.mouseMove(window, end)
-        self.assertEqual(handle.mapTo(dialog, handle.rect().center()), end)
-        self.assertEqual(grip_color(), THEME_COLORS["ui_accent"])
-        QTest.mouseRelease(window, Qt.MouseButton.LeftButton, pos=end)
-        self.assertEqual(grip_color(), THEME_COLORS["ui_border_strong"])
-        QTest.mouseMove(window, start)
-        QTest.mouseMove(window, end)
-        self.assertEqual(grip_color(), THEME_COLORS["ui_accent"])
+        self.assertEqual(dialog.sidebar.width(), 230)
+        reading_width = dialog.pages.width()
+        dialog.resize(dialog.width() + 200, dialog.height())
+        self.assertEqual(dialog.pages.width(), reading_width + 200)
 
     def test_guide_keeps_topic_navigation_in_sync_at_narrow_widths(self):
         self.window.show()
@@ -582,11 +576,12 @@ class TabTests(unittest.TestCase):
         self.window.show()
         self.window._show_shortcut_reference()
         dialog = self.window.findChild(ShortcutReference)
-        dialog.splitter.setSizes([400, 415])
-        widths = dialog.splitter.sizes()
+        keyboard, mouse = dialog.keyboard_pane, dialog.mouse_pane
+        original = mouse.geometry()
+        self.assertEqual(mouse.x() - keyboard.width(), 1)
         dialog.resize(420, 420)
         self.app.processEvents()
-        self.assertEqual(dialog.splitter.orientation(), Qt.Orientation.Vertical)
+        self.assertEqual(mouse.y() - keyboard.height(), 1)
         QTest.keyClick(dialog.mouse_group.checkedButton(), Qt.Key.Key_End)
         selected = dialog.mouse_group.checkedButton()
         self.assertEqual(selected.label.text(), "Zoom out")
@@ -594,8 +589,7 @@ class TabTests(unittest.TestCase):
         viewport = dialog.scroll.viewport()
         self.assertTrue(viewport.rect().contains(selected.mapTo(viewport, selected.rect().center())))
         dialog.resize(826, 580)
-        self.app.processEvents()
-        self.assertEqual(dialog.splitter.sizes(), widths)
+        wait_until(lambda: mouse.geometry() == original)
         QTest.keyClick(selected, Qt.Key.Key_Up)
         self.assertEqual(dialog.diagram.accessibleName(), "Wheel up")
 
@@ -694,6 +688,19 @@ class TabTests(unittest.TestCase):
             open_url.assert_called_once()
             self.assertEqual(Path(open_url.call_args.args[0].toLocalFile()),
                              Path(__file__).resolve().parents[1] / "packaging/windows-x64/licenses")
+
+    def test_about_opens_in_the_upper_third_and_expands_downward(self):
+        self.window.setGeometry(100, 60, 1000, 900)
+        self.window.show()
+        with patch.object(self.window.screen(), "availableGeometry", return_value=QRect(0, 0, 1600, 1200)):
+            self.window._show_about()
+            dialog = self.window.findChild(AboutDialog)
+            frame = self.window.frameGeometry()
+            self.assertAlmostEqual(dialog.geometry().center().y(), frame.top() + frame.height() // 3, delta=1)
+            top = dialog.y()
+            for section in ("License", "Third-party notices"):
+                dialog._select_topic(section)
+                self.assertEqual(dialog.y(), top)
 
     def test_about_sections_restore_their_size_and_keep_the_sidebar_fixed(self):
         self.window.show()

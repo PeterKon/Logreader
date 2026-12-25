@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
 )
 
 from .menu_icons import BOOK_PATH
-from .split_dialog import DialogSplitter
 from .theme import THEME_COLORS as C
 from .topic_dialog import TopicDialog
 
@@ -25,6 +24,10 @@ GUIDE_TITLE = "User guide"
 
 _GUIDE_STYLE = f"""
     QLabel {{ color: {C['ui_menu_text']}; font-size: 14px; }}
+    QListWidget#guideTopics {{
+        padding: 0 10px 12px; border-right: 1px solid {C['ui_border']};
+        border-radius: 0; border-bottom-left-radius: 7px;
+    }}
     QFrame#guideReading {{ background: {C['ui_canvas']}; border-bottom-right-radius: 7px; }}
     QScrollArea, QWidget#article {{ background: transparent; border: none; }}
     QLabel#articleTitle {{ color: {C['ui_text']}; font-size: 17px; font-weight: 600; }}
@@ -321,9 +324,13 @@ class UserGuideDialog(TopicDialog):
             button.clicked.connect(lambda checked, link=button: self._select_topic(link.text()))
         layout.addWidget(self.related)
 
-        self.splitter = DialogSplitter(self.topics, reading, handle_name="Topic list width", proportions=(1, 2))
-        self.body_layout.addWidget(self.splitter, 1)
-        self.sidebar = self.splitter.widget(0)
+        self.sidebar = self.topics
+        self.sidebar.setFixedWidth(230)
+        panes = QHBoxLayout()
+        panes.setSpacing(0)
+        panes.addWidget(self.sidebar)
+        panes.addWidget(reading, 1)
+        self.body_layout.addLayout(panes, 1)
         self._select_topic(self.picker.currentText())
 
     def _show_topic(self, current, previous):
@@ -331,18 +338,6 @@ class UserGuideDialog(TopicDialog):
         page = self.pages.currentWidget()
         page.verticalScrollBar().setValue(0)
         self.related.set_topics(page.related)
-
-    def keyPressEvent(self, event):  # noqa: N802
-        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.focusWidget() is self.splitter.handle(1):
-            self.splitter.reset_sizes()
-            return
-        super().keyPressEvent(event)
-
-    def resizeEvent(self, event):  # noqa: N802
-        super().resizeEvent(event)
-        if not self.sidebar.isHidden():
-            self.sidebar.setMinimumWidth(max(230, round(self.width() * .26)))
-            self.sidebar.setMaximumWidth(round(self.width() * .48))
 
 
 def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:

@@ -3,6 +3,7 @@
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont, QPainter
 from PySide6.QtWidgets import (
+    QBoxLayout,
     QButtonGroup,
     QFrame,
     QHBoxLayout,
@@ -15,7 +16,7 @@ from PySide6.QtWidgets import (
 
 from .menu_icons import BOOK_PATH, KEYBOARD_PATH, menu_icon
 from .mouse_diagram import MouseDiagram, MouseGesture
-from .split_dialog import DialogSplitter, SplitDialog
+from .split_dialog import SplitDialog
 from .theme import THEME_COLORS as C
 from .theme import paint_selection_bar
 
@@ -193,10 +194,9 @@ class ShortcutReference(SplitDialog):
         self.resize(self.DEFAULT_WIDTH, 580)
         self.body_layout.parentWidget().setStyleSheet(_STYLE)
 
-        mouse = QFrame()
-        mouse.setObjectName("mousePane")
-        layout = _pane_layout(mouse, "Mouse")
-        layout.setContentsMargins(6, 0, 10, 10)
+        self.mouse_pane = QFrame()
+        self.mouse_pane.setObjectName("mousePane")
+        layout = _pane_layout(self.mouse_pane, "Mouse")
         self.diagram = MouseDiagram()
         layout.addWidget(self.diagram)
         self.mouse_group = QButtonGroup(self)
@@ -208,19 +208,27 @@ class ShortcutReference(SplitDialog):
         self.mouse_group.buttonToggled.connect(self._show_gesture)
         self.mouse_group.buttons()[0].setChecked(True)
 
-        self.splitter = DialogSplitter(
-            _keyboard_pane(), mouse, handle_name="Keyboard column width", proportions=(55, 45)
-        )
-        # Leave room below the keys for long actions to wrap in a narrow column.
-        keyboard = self.splitter.widget(0)
-        keyboard.layout().setContentsMargins(10, 0, 6, 0)
-        keyboard.setMinimumHeight(_PANE_HEIGHT)
+        self.keyboard_pane = _keyboard_pane()
+        self.keyboard_pane.setMinimumHeight(_PANE_HEIGHT)
+        self.mouse_pane.setMinimumHeight(_PANE_HEIGHT)
+        divider = QFrame()
+        divider.setMinimumSize(1, 1)
+        divider.setStyleSheet(f"background: {C['ui_border']};")
+        contents = QWidget()
+        self.panes = QBoxLayout(QBoxLayout.Direction.LeftToRight, contents)
+        self.panes.setContentsMargins(0, 0, 0, 0)
+        self.panes.setSpacing(0)
+        self.panes.addWidget(self.keyboard_pane)
+        self.panes.addWidget(divider)
+        self.panes.addWidget(self.mouse_pane)
+        self._arrange_panes(stacked=False)
+
         self.scroll = QScrollArea()
         self.scroll.setAccessibleName(SHORTCUTS_TITLE)
         self.scroll.setWidgetResizable(True)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.scroll.setWidget(self.splitter)
-        self.splitter.setAutoFillBackground(False)
+        self.scroll.setWidget(contents)
+        contents.setAutoFillBackground(False)
         self.body_layout.addWidget(self.scroll)
         self.mouse_group.buttonClicked.connect(self._reveal_shortcut)
         self.mouse_group.checkedButton().setFocus()
@@ -232,32 +240,17 @@ class ShortcutReference(SplitDialog):
     def _reveal_shortcut(self, button):
         self.scroll.ensureWidgetVisible(button, 0, 6)
 
-    def keyPressEvent(self, event):  # noqa: N802
-        handle = self.splitter.handle(1)
-        if handle.hasFocus():
-            if event.key() in (Qt.Key.Key_Home, Qt.Key.Key_End):
-                handle.moveSplitter(0 if event.key() == Qt.Key.Key_Home else self.splitter.width())
-                return
-            if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-                self.splitter.reset_sizes()
-                return
-        super().keyPressEvent(event)
-
     def resizeEvent(self, event):  # noqa: N802
         super().resizeEvent(event)
         stacked = self.width() < 652
-        splitter = self.splitter
-        if stacked != (splitter.orientation() == Qt.Orientation.Vertical):
-            if stacked:
-                self._columns = splitter.saveState()
-                splitter.setOrientation(Qt.Orientation.Vertical)
-                splitter.setHandleWidth(1)
-                splitter.setSizes([_PANE_HEIGHT, _PANE_HEIGHT])
-            else:
-                # Restore widths after switching axes so Qt does not clamp them to the pane heights.
-                splitter.setOrientation(Qt.Orientation.Horizontal)
-                splitter.restoreState(self._columns)
-            splitter.handle(1).setEnabled(not stacked)
-        available = self.width() - splitter.handleWidth()
-        splitter.widget(0).setMinimumWidth(0 if stacked else max(319, round(available * .45)))
-        splitter.widget(1).setMinimumWidth(0 if stacked else max(295, round(available * .39)))
+        if stacked != (self.panes.direction() == QBoxLayout.Direction.TopToBottom):
+            self._arrange_panes(stacked)
+
+    def _arrange_panes(self, stacked):
+        inner = 6 if stacked else 10
+        self.keyboard_pane.layout().setContentsMargins(10, 0, inner, 0)
+        self.mouse_pane.layout().setContentsMargins(inner, 0, 10, 10)
+        self.mouse_pane.setMinimumWidth(0 if stacked else 299)
+        self.panes.setDirection(QBoxLayout.Direction.TopToBottom if stacked else QBoxLayout.Direction.LeftToRight)
+        self.panes.setStretchFactor(self.keyboard_pane, 1 if stacked else 55)
+        self.panes.setStretchFactor(self.mouse_pane, 1 if stacked else 45)

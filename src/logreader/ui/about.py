@@ -24,6 +24,8 @@ from .topic_dialog import TopicDialog
 
 ABOUT_TITLE = "About Logreader"
 NOTICES = "THIRD-PARTY-NOTICES.txt"
+_OVERVIEW_SIZE = QSize(708, 344)
+_DOCUMENT_HEIGHT = 780
 
 _ABOUT_STYLE = f"""
     QFrame#aboutSidebar {{ border: none; border-right: 1px solid {C['ui_border']}; }}
@@ -163,6 +165,13 @@ class AboutDialog(TopicDialog):
     def show_and_activate(self) -> None:
         if not self.isVisible():
             self._select_topic("Overview")
+            parent = self.parentWidget()
+            frame = parent.frameGeometry()
+            bounds = parent.screen().availableGeometry()
+            x = frame.left() + (frame.width() - _OVERVIEW_SIZE.width()) // 2
+            y = frame.top() + frame.height() // 3 - _OVERVIEW_SIZE.height() // 2
+            # Leave room for either document to expand downwards.
+            self.move(x, max(bounds.top(), min(y, bounds.bottom() + 1 - _DOCUMENT_HEIGHT)))
         super().show_and_activate()
         self._resize_for_section()
 
@@ -171,7 +180,7 @@ class AboutDialog(TopicDialog):
             self._resize_for_section()
 
     def _resize_for_section(self) -> None:
-        size = QSize(708, 344) if self.pages.currentIndex() == 0 else QSize(self.DEFAULT_WIDTH, 780)
+        size = _OVERVIEW_SIZE if self.pages.currentIndex() == 0 else QSize(self.DEFAULT_WIDTH, _DOCUMENT_HEIGHT)
         bounds = self.screen().availableGeometry()
         self.resize(size.boundedTo(bounds.size()))
         if self.isVisible():
