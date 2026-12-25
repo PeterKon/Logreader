@@ -55,6 +55,18 @@ class PatternSearch:
     key: str
 
 
+class _SearchCountStack(QStackedWidget):
+    def sizeHint(self) -> QSize:  # noqa: N802
+        # A long count from a hidden search must not squeeze the active field.
+        label = self.currentWidget()
+        if label is None:
+            return QSize()
+        return label.minimumSize() if label.isHidden() else label.sizeHint()
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        return self.sizeHint()
+
+
 class ResultsControls(QWidget):
     """Results search, bookmarks, wrapping and source controls."""
 
@@ -89,8 +101,13 @@ class ResultsControls(QWidget):
 
         self._build_results_editor()
         self.source_view = SourceView(self)
-        header.layout().insertWidget(2, self.source_view.navigation_controls, 0, Qt.AlignmentFlag.AlignLeft)
-        self.source_view.navigation_controls.hide()
+        # Reserve the line controls' space in both views so search stays aligned.
+        navigation = self.source_view.navigation_controls
+        policy = navigation.sizePolicy()
+        policy.setRetainSizeWhenHidden(True)
+        navigation.setSizePolicy(policy)
+        header.layout().insertWidget(2, navigation, 0, Qt.AlignmentFlag.AlignLeft)
+        navigation.hide()
         self.source_view.search_status_changed.connect(self._source_search_count.setText)
         self.source_view.search_status_changed.connect(self._update_search_buttons)
         self._search_input.textChanged.connect(self._update_search_buttons)
@@ -120,10 +137,10 @@ class ResultsControls(QWidget):
     def _build_header(self, checkbox_factory: CheckBoxFactory) -> QWidget:
         header = QWidget(self)
         header.setObjectName("resultsHeader")
-        header.setMinimumHeight(36)
+        header.setMinimumHeight(44)
         header_layout = QHBoxLayout(header)
-        header_layout.setContentsMargins(8, 5, 8, 5)
-        header_layout.setSpacing(8)
+        header_layout.setContentsMargins(10, 1, 10, 1)
+        header_layout.setSpacing(4)
 
         self._add_view_buttons(header_layout)
         header_layout.addStretch()
@@ -140,8 +157,7 @@ class ResultsControls(QWidget):
         self._update_maximize_button()
         self._maximize_button.setIconSize(QSize(18, 18))
         self._maximize_button.setObjectName("maximizeResultsButton")
-        self._maximize_button.setFixedSize(38, 28)
-        self._maximize_button.setStyleSheet("QPushButton#maximizeResultsButton { padding: 0; }")
+        self._maximize_button.setFixedSize(34, 30)
         self._maximize_button.clicked.connect(self.toggle_maximized)
         header_layout.addWidget(self._maximize_button)
         # Add four transparent pixels between the 16 px symbol and the label.
@@ -153,7 +169,7 @@ class ResultsControls(QWidget):
         self._source_button.setIconSize(icon_size)
         results_width = self._source_button.sizeHint().width()
         self._source_button.setText("Go to source")
-        self._source_button.setFixedWidth(max(results_width, self._source_button.sizeHint().width()))
+        self._source_button.setFixedWidth(max(118, results_width, self._source_button.sizeHint().width()))
         configure_action_button(self._source_button)
         self._source_button.clicked.connect(self.toggle_source)
         header_layout.addWidget(self._source_button)
@@ -164,12 +180,12 @@ class ResultsControls(QWidget):
         self._source_search_count = QLabel()
         for label in (self._search_count_label, self._source_search_count):
             label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            label.setStyleSheet(f"color: {THEME_COLORS['ui_accent']}; font-weight: 600;")
-            label.setMinimumWidth(84)
+            label.setStyleSheet(f"color: {THEME_COLORS['ui_accent']}; font-size: 13px; font-weight: 600;")
+            label.setMinimumWidth(42)
         count_size_policy = self._search_count_label.sizePolicy()
         count_size_policy.setRetainSizeWhenHidden(True)
         self._search_count_label.setSizePolicy(count_size_policy)
-        self._count_stack = QStackedWidget()
+        self._count_stack = _SearchCountStack()
         self._count_stack.setObjectName("searchCountStack")
         self._count_stack.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Preferred)
         self._count_stack.addWidget(self._search_count_label)
@@ -183,13 +199,12 @@ class ResultsControls(QWidget):
         search_controls_layout = QHBoxLayout(search_controls)
         # Shrink the field before clipping the line number or match count.
         search_controls_layout.setSizeConstraint(QLayout.SizeConstraint.SetMinAndMaxSize)
-        search_controls_layout.setContentsMargins(0, 0, 0, 0)
-        search_controls_layout.setSpacing(4)
+        search_controls_layout.setContentsMargins(5, 0, 5, 0)
+        search_controls_layout.setSpacing(0)
 
         self._search_input = self._build_search_input()
         search_controls_layout.addWidget(self._search_input)
 
-        search_controls_layout.addSpacing(3)
         self._previous_match_button = self._match_button("previous", self.find_previous)
         self._next_match_button = self._match_button("next", self.find_next)
         search_controls_layout.addWidget(self._previous_match_button)
@@ -203,7 +218,7 @@ class ResultsControls(QWidget):
         button.setAccessibleName(f"{direction.capitalize()} match")
         button.setIcon(self._navigation_icons[direction])
         button.setIconSize(QSize(16, 16))
-        button.setFixedSize(30, 28)
+        button.setFixedSize(30, 30)
         button.setAutoRepeat(True)
         button.installEventFilter(self)
         button.clicked.connect(navigate)
@@ -230,8 +245,8 @@ class ResultsControls(QWidget):
         search_input.setAccessibleName("Search results")
         search_input.setPlaceholderText("Press Enter to search…")
         configure_clear_button(search_input)
-        search_input.setMinimumWidth(120)
-        search_input.setMaximumWidth(220)
+        search_input.setMinimumWidth(96)
+        search_input.setMaximumWidth(224)
         self._pattern_indicator = QLabel("Pattern", search_input)
         self._pattern_indicator.setObjectName("searchPatternIndicator")
         self._pattern_indicator.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
@@ -258,15 +273,16 @@ class ResultsControls(QWidget):
         search_separator.setFrameShape(QFrame.Shape.VLine)
         search_separator.setFrameShadow(QFrame.Shadow.Plain)
         search_separator.setFixedWidth(1)
-        search_separator.setMaximumHeight(22)
+        search_separator.setMaximumHeight(21)
         search_separator.setStyleSheet(
-            f"background-color: {THEME_COLORS['ui_border_strong']};"
+            f"background-color: {THEME_COLORS['ui_field_border']};"
             " border: none;"
         )
         header_layout.addWidget(search_separator)
 
         line_wrap_label = QLabel("Line wrapping")
         line_wrap_label.setObjectName("lineWrapLabel")
+        line_wrap_label.setIndent(0)
         header_layout.addWidget(line_wrap_label)
 
         self._line_wrap_check = checkbox_factory()

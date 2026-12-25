@@ -229,44 +229,76 @@ QWidget#resultsHeader {{
     border-bottom: 1px solid {THEME_COLORS['ui_border']};
     border-top: 1px solid {THEME_COLORS['ui_border']};
 }}
-QWidget#resultsHeader QPushButton#maximizeResultsButton,
-QWidget#resultsHeader QPushButton#sourceToggleButton,
-QWidget#resultsSearchControls QPushButton:enabled {{
-    background-color: {THEME_COLORS['background']};
+QWidget#resultsHeader QPushButton,
+QWidget#resultsHeader QLineEdit {{
+    font-size: 13px;
+    min-height: 28px;
+    padding: 0 7px;
 }}
+QPushButton#maximizeResultsButton {{
+    background-color: transparent;
+    border-color: transparent;
+}}
+QWidget#resultsHeader QPushButton#maximizeResultsButton,
 QWidget#resultsSearchControls QPushButton {{
     padding: 0;
 }}
-QLineEdit#sourceGoToLine {{
-    background-color: #131c26;
-    font-size: 13px;
-    padding: 3px 9px;
+QPushButton#sourceToggleButton, QPushButton#sourceGoToLineButton {{
+    font-weight: 600;
+}}
+QPushButton#maximizeResultsButton:hover {{
+    background-color: {THEME_COLORS['ui_button_hover']};
+}}
+QPushButton#maximizeResultsButton:pressed {{
+    background-color: {THEME_COLORS['ui_button_pressed']};
+}}
+QPushButton#maximizeResultsButton:focus {{
+    border-color: {THEME_COLORS['ui_accent']};
+}}
+QLineEdit#sourceGoToLine, QLineEdit#resultsSearch {{
+    background-color: {THEME_COLORS['ui_viewer_field']};
+    selection-background-color: {THEME_COLORS['ui_primary']};
+    border-radius: 5px;
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
 }}
 QLineEdit#sourceGoToLine[invalid="true"] {{
     border-color: {THEME_COLORS['ui_excluded']};
 }}
-QPushButton#sourceGoToLineButton {{
-    font-size: 13px;
+QPushButton#sourceGoToLineButton, QWidget#resultsSearchControls QPushButton {{
     border-left: none;
-    border-radius: 4px;
-    border-top-left-radius: 0;
-    border-bottom-left-radius: 0;
+    border-radius: 0;
 }}
-QWidget#resultsHeader QLineEdit#resultsSearch,
-QWidget#resultsHeader QCheckBox#lineWrapCheck::indicator {{
-    background-color: {THEME_COLORS['background']};
+QPushButton#sourceGoToLineButton, QWidget#resultsSearchControls QPushButton#nextMatchButton {{
+    border-top-right-radius: 5px;
+    border-bottom-right-radius: 5px;
 }}
-QWidget#resultsHeader QPushButton#maximizeResultsButton:hover,
-QWidget#resultsHeader QPushButton#sourceToggleButton:hover,
-QWidget#resultsSearchControls QPushButton:enabled:hover {{
-    background-color: {THEME_COLORS['ui_button_hover']};
+QPushButton#sourceGoToLineButton {{
+    min-width: 63px;
 }}
-QWidget#resultsHeader QPushButton#maximizeResultsButton:pressed,
-QWidget#resultsHeader QPushButton#sourceToggleButton:pressed,
-QWidget#resultsSearchControls QPushButton:enabled:pressed {{
+QWidget#resultsSearchControls QPushButton:disabled {{
     background-color: {THEME_COLORS['ui_button_pressed']};
+    border-color: {THEME_COLORS['ui_field_border']};
+}}
+QLabel#lineWrapLabel {{
+    color: {THEME_COLORS['ui_menu_text']};
+    font-size: 13px;
+    padding: 0 4px 0 5px;
+}}
+QCheckBox#lineWrapCheck {{
+    spacing: 0;
+}}
+QCheckBox#lineWrapCheck::indicator:enabled {{
+    background-color: {THEME_COLORS['ui_viewer_field']};
+    border-color: {THEME_COLORS['ui_viewer_check_border']};
+}}
+QCheckBox#lineWrapCheck::indicator:enabled:checked {{
+    background-color: {THEME_COLORS['selection']};
+    border-color: {THEME_COLORS['ui_accent']};
+}}
+QCheckBox#lineWrapCheck::indicator:enabled:hover,
+QCheckBox#lineWrapCheck::indicator:enabled:focus {{
+    border-color: {THEME_COLORS['ui_accent']};
 }}
 QLabel {{
     background-color: transparent;

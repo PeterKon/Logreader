@@ -12,6 +12,8 @@ THEME_COLORS = {
     "ui_surface": "#202b38",
     "ui_island": "#2f3e50",
     "ui_field": "#202b38",
+    "ui_viewer_field": "#16202c",
+    "ui_viewer_check_border": "#788ba0",
     "ui_border": "#344255",
     "ui_field_border": "#405167",
     "ui_border_strong": "#53657a",
@@ -147,7 +149,7 @@ def diagonal_resize_icon(*, contract: bool = False) -> QIcon:
         pixmap.fill(Qt.GlobalColor.transparent)
         painter = QPainter(pixmap)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(QColor(THEME_COLORS["ui_text"]), 1.5, Qt.PenStyle.SolidLine,
+        painter.setPen(QPen(QColor(THEME_COLORS["ui_menu_text"]), 1.5, Qt.PenStyle.SolidLine,
                             Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
         painter.translate(9, 9)
         painter.drawPath(arrow)

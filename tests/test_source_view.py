@@ -7,7 +7,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, QSize, Qt
-from PySide6.QtGui import QPalette, QTextCursor, QTextDocument
+from PySide6.QtGui import QImage, QPalette, QTextCursor, QTextDocument
 from PySide6.QtTest import QSignalSpy, QTest
 from PySide6.QtWidgets import QPlainTextEdit, QWidget
 
@@ -16,6 +16,7 @@ from logreader.core import analyze_lines
 from logreader.file_loader import LoadedLog
 from logreader.ui.qt_app import LogreaderWindow
 from logreader.ui.source_search import iter_source_matches, utf16_length
+from logreader.ui.theme import THEME_COLORS
 from logreader.ui.tooltips import TipWindow
 from logreader.workers.work_queue import WorkQueue
 from qt_helpers import hover_tip, qt_application, retire_window, wait_source
@@ -113,13 +114,16 @@ class SourceViewTests(unittest.TestCase):
 
         def assert_destination(destination):
             self.assertEqual(button.text(), f"Go to {destination}")
-            self.assertEqual(button.palette().color(QPalette.ColorRole.Button).name(), "#0d1117")
+            self.assertEqual(button.palette().color(QPalette.ColorRole.Button).name(), THEME_COLORS["ui_button"])
             menu_symbol = self.window._toggle_source_action.icon().pixmap(QSize(16, 16), 1.0).toImage()
             button_icon = button.icon().pixmap(button.iconSize(), 1.0).toImage()
             # The toolbar reserves four extra pixels between the symbol and its label.
-            self.assertEqual(menu_symbol, button_icon.copy(0, 0, 16, 16))
-            colors = (menu_symbol.pixelColor(x, y) for y in range(16) for x in range(16))
-            self.assertEqual({c.name() for c in colors if c.alpha() == 255}, {"#ffffff"})
+            symbol = button_icon.copy(0, 0, 16, 16)
+            alpha = QImage.Format.Format_Alpha8
+            self.assertEqual(menu_symbol.convertToFormat(alpha), symbol.convertToFormat(alpha))
+            for icon, ink in ((menu_symbol, "#ffffff"), (symbol, THEME_COLORS["ui_accent"])):
+                colors = (icon.pixelColor(x, y) for y in range(16) for x in range(16))
+                self.assertEqual({c.name() for c in colors if c.alpha() == 255}, {ink})
 
         assert_destination("source")
         button.click()
@@ -141,18 +145,28 @@ class SourceViewTests(unittest.TestCase):
         self.assertEqual(self.window.statusBar().currentMessage(), self.page.status_message)
 
     def test_source_navigation_shares_header_and_only_appears_in_source(self):
+        self.window.resize(self.window.minimumWidth(), self.window.height())
+        self.app.processEvents()
         controls = self.source.navigation_controls
         header = self.view._source_button.parentWidget()
+        search = self.view._search_input
+        search_position = search.mapTo(header, QPoint())
         self.assertIs(controls.parentWidget(), header)
         self.assertIsNone(self.source.findChild(QWidget, "sourceNavigationHeader"))
         self.assertFalse(controls.isVisible())
         self.view.toggle_source()
         wait_source(self.view)
         self.assertTrue(controls.isVisible())
+        self.assertEqual(search.mapTo(header, QPoint()), search_position)
         self.assertEqual(header.layout().indexOf(controls), header.layout().indexOf(self.view._source_button) + 1)
         self.assertEqual(controls.findChild(QWidget, "sourceNavigationSeparator").width(), 1)
+        search.setText("missing")
+        self.view.search_results()
+        self.wait_source_search()
         self.view.toggle_source()
+        self.app.processEvents()
         self.assertFalse(controls.isVisible())
+        self.assertEqual(search.mapTo(header, QPoint()), search_position)
 
     def test_viewer_scrollbars_share_corner_and_follow_wrapping_and_resize(self):
         self.stage(("ERROR: " + "long content " * 25 for _ in range(200)))
