@@ -1,6 +1,6 @@
 """Theme colors and small visual helpers for the Logreader interface."""
 
-from PySide6.QtCore import QPointF, QSize, Qt
+from PySide6.QtCore import QPointF, QRect, QSize, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QLineEdit, QPushButton, QToolButton
 
@@ -77,6 +77,14 @@ def configure_action_button(button: QPushButton) -> None:
     """Keep native hover feedback and keyboard access without sticky click focus."""
     button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
     button.clicked.connect(button.clearFocus)
+
+
+def paint_selection_bar(painter: QPainter, bounds: QRect) -> None:
+    inset = bounds.height() // 5
+    bar = QPainterPath()
+    bar.addRoundedRect(bounds.left() + 6, bounds.top() + inset, 3, bounds.height() - 2 * inset, 1.5, 1.5)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.fillPath(bar, QColor(THEME_COLORS["ui_accent"]))
 
 
 def paint_checkmark(painter, indicator, *, enabled=True, partial=False, color="#ffffff") -> None:

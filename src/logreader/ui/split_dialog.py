@@ -42,6 +42,9 @@ class _DialogHandle(QSplitterHandle):
 
     def paintEvent(self, event):  # noqa: N802
         painter = QPainter(self)
+        if self.orientation() == Qt.Orientation.Vertical:
+            painter.fillRect(0, self.height() // 2, self.width(), 1, QColor(C["ui_border"]))
+            return
         x = self.width() // 2
         active = self.underMouse() or self.hasFocus()
         painter.fillRect(x, 0, self.width() - x, self.height(), QColor(C["ui_canvas"]))

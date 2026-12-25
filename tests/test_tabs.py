@@ -31,6 +31,7 @@ try:
     from logreader.ui.about import AboutDialog
     from logreader.ui.qt_app import LogreaderWindow
     from logreader.ui.shortcut_reference import ShortcutReference
+    from logreader.ui.theme import THEME_COLORS
     from logreader.ui.user_guide import UserGuideDialog
     from qt_helpers import (
         capture_analysis,
@@ -518,6 +519,48 @@ class TabTests(unittest.TestCase):
         QTest.keyClick(refused, Qt.Key.Key_Space)
         self.assertFalse(refused.isChecked())
         self.assertEqual(view._search_input.text(), "database")
+
+    def test_mouse_shortcut_selection_marks_only_the_edge_and_updates_the_diagram(self):
+        self.window.show()
+        self.window._show_shortcut_reference()
+        dialog = self.window.findChild(ShortcutReference)
+        self.assertEqual(dialog.scroll.verticalScrollBar().maximum(), 0)
+        source, results = dialog.mouse_group.buttons()[:2]
+        self.assertEqual(dialog.diagram.accessibleName(), "Mouse Forward")
+        forward = dialog.diagram.grab().toImage()
+        QTest.mouseClick(results, Qt.MouseButton.LeftButton, pos=results.label.geometry().center())
+        self.assertEqual(dialog.diagram.accessibleName(), "Mouse Back")
+        self.assertNotEqual(dialog.diagram.grab().toImage(), forward)
+        image = dialog.grab().toImage()
+
+        def row_color(button, x):
+            point = button.mapTo(dialog, QPoint(x, button.height() // 2))
+            return image.pixelColor(point * image.devicePixelRatio()).name()
+
+        self.assertNotEqual(row_color(source, 7), THEME_COLORS["ui_accent"])
+        self.assertEqual(row_color(results, 7), THEME_COLORS["ui_accent"])
+        self.assertEqual(row_color(results, results.width() // 2), THEME_COLORS["ui_canvas"])
+
+    def test_shortcuts_reveal_keyboard_selection_when_stacked_and_restore_the_split(self):
+        self.window.show()
+        self.window._show_shortcut_reference()
+        dialog = self.window.findChild(ShortcutReference)
+        dialog.splitter.setSizes([400, 415])
+        widths = dialog.splitter.sizes()
+        dialog.resize(420, 420)
+        self.app.processEvents()
+        self.assertEqual(dialog.splitter.orientation(), Qt.Orientation.Vertical)
+        QTest.keyClick(dialog.mouse_group.checkedButton(), Qt.Key.Key_End)
+        selected = dialog.mouse_group.checkedButton()
+        self.assertEqual(selected.label.text(), "Zoom out")
+        self.assertEqual(dialog.diagram.accessibleName(), "Wheel down")
+        viewport = dialog.scroll.viewport()
+        self.assertTrue(viewport.rect().contains(selected.mapTo(viewport, selected.rect().center())))
+        dialog.resize(826, 580)
+        self.app.processEvents()
+        self.assertEqual(dialog.splitter.sizes(), widths)
+        QTest.keyClick(selected, Qt.Key.Key_Up)
+        self.assertEqual(dialog.diagram.accessibleName(), "Wheel up")
 
     def test_help_menu_reuses_the_reference_while_the_log_stays_usable(self):
         window = self.window

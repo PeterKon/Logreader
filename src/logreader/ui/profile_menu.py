@@ -44,7 +44,7 @@ from .menu_icons import (
     SAVE_PATH,
     menu_icon,
 )
-from .theme import THEME_COLORS
+from .theme import THEME_COLORS, paint_selection_bar
 from .title_bar import TITLE_MENU_WIDTH, TitleMenu
 from .widgets.menu_style import add_menu_heading
 from .widgets.row_menu_button import RowMenuButton
@@ -80,10 +80,7 @@ class _ProfileMenuSymbols(QWidget):
             bounds = menu.actionGeometry(action)
             if symbol == "edge":
                 if action.isChecked():
-                    inset = bounds.height() // 5
-                    bar = QPainterPath()
-                    bar.addRoundedRect(bounds.left() + 6, bounds.top() + inset, 3, bounds.height() - 2 * inset, 1.5, 1.5)
-                    painter.fillPath(bar, QColor(THEME_COLORS["ui_accent"]))
+                    paint_selection_bar(painter, bounds)
                 continue
             painter.save()
             if action.isChecked():
