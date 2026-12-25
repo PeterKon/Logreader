@@ -18,18 +18,19 @@ from PySide6.QtWidgets import (
     QPushButton,
     QStyle,
     QTabBar,
-    QToolTip,
     QVBoxLayout,
     QWidget,
 )
 
 from ..session_snapshot import BookmarkSnapshot
-from .dialog_icons import BOOKMARK_PATH, NOTE_PATH
+from .dialog_icons import ALERT_PATH, BOOKMARK_PATH, NOTE_PATH
 from .dialog_widgets import ElidedLabel, file_line, label, preview
 from .dialogs import ActionDialog, ConfirmationDialog
 from .menu_icons import DELETE_PATH, NAME_TAG_PATH
 from .results.results_model import ResultLocation, SourceLocation
 from .theme import THEME_COLORS, configure_action_button
+from .tip_icons import LIST_PATH
+from .tooltips import TipLine, set_tip, show_tip
 from .widgets.input_menus import InputContextMenu
 from .widgets.menu_style import style_checkbox_menu, style_menu
 
@@ -186,6 +187,7 @@ class BookmarkStrip(QTabBar):
     def __init__(self, parent=None) -> None:
         self._pressed_index = -1
         self._tooltip_source = None
+        self.tips: dict[SourceLocation, tuple[TipLine, ...]] = {}
         super().__init__(parent)
         self.setObjectName("bookmarkStrip")
         self.setAccessibleName("Bookmarks")
@@ -264,6 +266,14 @@ class BookmarkStrip(QTabBar):
         if source is not None and self.tabData(self.tabAt(event.position().toPoint())) == source:
             self.show_tooltip(source)
 
+    def event(self, event) -> bool:
+        if event.type() == QEvent.Type.ToolTip:
+            index = self.tabAt(event.pos())
+            if index >= 0 and (rows := self.tips.get(self.tabData(index))):
+                show_tip(self, rows, self.tabRect(index))
+                return True
+        return super().event(event)
+
     def show_tooltip(self, source: SourceLocation) -> None:
         # Qt dismisses tooltips on mouse release, so wait until the click ends.
         if QApplication.mouseButtons() & Qt.MouseButton.LeftButton:
@@ -271,8 +281,7 @@ class BookmarkStrip(QTabBar):
             return
         for index in range(self.count()):
             if self.tabData(index) == source:
-                rect = self.tabRect(index)
-                QToolTip.showText(self.mapToGlobal(rect.bottomLeft()), self.tabToolTip(index), self, rect)
+                show_tip(self, self.tips[source], self.tabRect(index))
                 break
 
     def _activate(self, index: int) -> None:
@@ -336,7 +345,7 @@ class ResultsBookmarks(QObject):
         layout.addWidget(self.strip, 1)
         self.reorder_button = QPushButton("Reorder", self.bar)
         self.reorder_button.setObjectName("reorderBookmarks")
-        self.reorder_button.setToolTip("Sort bookmarks by the order they appear in source.")
+        set_tip(self.reorder_button, "Sort bookmarks by source line", LIST_PATH)
         configure_action_button(self.reorder_button)
         self.reorder_button.setStyleSheet(
             "QPushButton#reorderBookmarks {"
@@ -600,17 +609,17 @@ class ResultsBookmarks(QObject):
         blocks = {}
         selected = self.strip.tabData(self.strip.currentIndex())
         sources = set(self.items)
+        self.strip.tips.clear()
         # Keep existing tab objects/scroll position where possible.
         for index in range(self.strip.count() - 1, -1, -1):
             if self.strip.tabData(index) not in sources:
                 self.strip.removeTab(index)
         for index, (source, bookmark) in enumerate(self.items.items()):
             if bookmark.unresolved_sha256 is not None:
-                reason = "has changed" if self._retained(source) else "is unavailable in the loaded source"
-                line = f"Line {source.line:,}"
-                title = "" if bookmark.name == line else f"{bookmark.name}\n"
+                reason = ("The text on this line has changed." if self._retained(source)
+                          else "This line is outside the loaded source.")
                 self._show_tab(index, source, bookmark, "Unresolved - ", "ui_muted",
-                               f"{title}{line} {reason}.", enabled=True)
+                               reason, enabled=True)
                 continue
             rows = model.rows_for_source(source) if model is not None else ()
             if isinstance(bookmark.location, SourceLocation):
@@ -626,23 +635,18 @@ class ResultsBookmarks(QObject):
             for row in rows:
                 blocks[self.view._source_map.block(row)] = row == preferred
             if bookmark.source_only:
-                tooltip = f"Source-only bookmark\nLine {source.line:,}"
-                if bookmark.converted:
-                    tooltip += ("\nConverted to source bookmark. Match no longer appears on results. "
-                                "Re-analysis needed.")
+                destination = ("Only available in Source. Analyze again to check for this match."
+                               if bookmark.converted else "Available in Source only")
             elif not self.view.results_ready and not self.view.source_active:
                 destination = "Open Source to visit this line."
             elif self.view.source_active:
-                destination = "Open this line in the original file."
+                destination = "Open in the original file"
             else:
-                destination = "Open this line in results."
+                destination = "Open in results"
                 if model.location(preferred).category != bookmark.location.category:
-                    destination = "Open this line in results under another category."
-            if not bookmark.source_only:
-                title = "" if bookmark.name == f"Line {source.line:,}" else f"{bookmark.name}\n"
-                tooltip = f"{title}Line {source.line:,}\n{destination}"
+                    destination = "Open in results under another category."
             self._show_tab(index, source, bookmark, "(c) " if bookmark.converted else "",
-                           "bookmark_source_text" if bookmark.source_only else "bookmark_text", tooltip,
+                           "bookmark_source_text" if bookmark.source_only else "bookmark_text", destination,
                            enabled=bookmark.source_only or self.view.results_ready or self.view.source_active)
         self._select(selected)
         self.strip.setVisible(bool(self.items))
@@ -654,7 +658,7 @@ class ResultsBookmarks(QObject):
             s.line for s, item in self.items.items() if item.unresolved_sha256 is None and self._retained(s)
         })
 
-    def _show_tab(self, index, source, bookmark, prefix, color, tooltip, *, enabled):
+    def _show_tab(self, index, source, bookmark, prefix, color, destination, *, enabled):
         label = prefix + bookmark.name.replace("&", "&&")
         if index == self.strip.count():
             self.strip.addTab(label)
@@ -662,8 +666,16 @@ class ResultsBookmarks(QObject):
         else:
             self.strip.setTabText(index, label)
         self.strip.setTabTextColor(index, QColor(THEME_COLORS[color]))
+        line = f"Line {source.line:,}"
+        alert = bookmark.converted or bookmark.unresolved_sha256 is not None
+        title = TipLine(bookmark.name, BOOKMARK_PATH, "bookmark", aside=line if bookmark.name != line else "")
+        rows = [title, TipLine(destination, ALERT_PATH if alert else None, "detail")]
+        tooltip = f"{title.plain_text()}\n{destination}"
         if bookmark.note:
-            tooltip += f"\n\nNote: {bookmark.note_preview}"
+            note = bookmark.note_preview
+            rows.extend((TipLine("Note", role="note", separated=True), TipLine(note, role="detail")))
+            tooltip += f"\n\nNote: {note}"
+        self.strip.tips[source] = tuple(rows)
         self.strip.setTabToolTip(index, tooltip)
         self.strip.setTabEnabled(index, enabled)
         self.strip.set_note_icon(index, bool(bookmark.note))

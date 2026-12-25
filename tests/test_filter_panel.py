@@ -42,7 +42,12 @@ try:
     from logreader.profiles import Profile, ProfileError, ProfileStore
     from logreader.ui.filter_panel import FilterPanel, PatternEditDialog
     from logreader.ui.qt_app import INTERFACE_STYLE_SHEET
-    from qt_helpers import qt_application, rename_pattern, trigger_pattern_action
+    from qt_helpers import (
+        hover_tip,
+        qt_application,
+        rename_pattern,
+        trigger_pattern_action,
+    )
 except ModuleNotFoundError:
     PYSIDE_AVAILABLE = False
 else:
@@ -190,6 +195,23 @@ class FilterPanelTests(unittest.TestCase):
         finally:
             target.close()
             target.deleteLater()
+
+    def test_pattern_tip_shows_literal_expression_on_both_name_and_tag(self):
+        expression = r"(?P<error>failed|refused)&" + "x" * 120
+        self.panel.restore_snapshot(FilterSnapshot(regex_patterns=(PatternSnapshot(expression, name="A & B"),)))
+        self.panel._select_editor(2)
+        self.panel.show()
+        self.app.processEvents()
+        patterns = self.panel._regex_pattern_list
+        row = patterns.itemWidget(patterns.item(0))
+        for widget in (row._item_label, row._tag):
+            tip = hover_tip(widget)
+            self.assertEqual(tip.accessibleName(), "A & B\n" + expression)
+            self.assertLessEqual(tip.width(), 368)
+        trigger_pattern_action(patterns, 0, "Exclusive")
+        self.assertIn("at least one exclusive pattern", hover_tip(row._mode_label).accessibleName())
+        trigger_pattern_action(patterns, 0, "Exclude")
+        self.assertIn("Skip all matches", hover_tip(row._mode_label).accessibleName())
 
     def test_invalid_snapshot_leaves_all_controls_and_drafts_intact(self):
         self.panel._custom_pattern.setText("existing")
@@ -583,7 +605,7 @@ class FilterPanelTests(unittest.TestCase):
                     self.assertIn(replacement, item.data(Qt.ItemDataRole.AccessibleTextRole))
                     self.assertEqual(row.menu_button.accessibleName(), "Options for " + replacement)
                     self.assertEqual(row.findChild(QPushButton, prefix + "RemoveButton").toolTip(),
-                                     "Remove " + replacement)
+                                     f"Remove “{replacement}”")
                     self.assertEqual(entry.text(), "unfinished draft")
                     self.assertEqual(after.label_for(kind + "_2"), replacement)
                     result = analyze_lines([replacement + " ERROR", replacement.upper() + " ERROR"],
@@ -927,17 +949,17 @@ class FilterPanelTests(unittest.TestCase):
                 heading = self.panel.findChild(QPushButton, name)
                 outside = "http_4xx" if keys[0] in PAIRED_PATTERN_KEYS else "error"
                 self.panel.restore_snapshot(FilterSnapshot(enabled_patterns=(outside, keys[0])))
-                self.assertEqual(heading.toolTip(), f"Select all {scope}.")
+                self.assertEqual(heading.toolTip(), f"Select all {scope}")
                 heading.click()
                 self.assertEqual(set(self.panel.build_config().enabled_patterns), {outside, *keys})
-                self.assertEqual(heading.toolTip(), f"Clear all {scope}.")
+                self.assertEqual(heading.toolTip(), f"Clear all {scope}")
                 heading.click()
                 self.assertEqual(self.panel.build_config().enabled_patterns, (outside,))
-                self.assertEqual(heading.toolTip(), f"Select all {scope}.")
+                self.assertEqual(heading.toolTip(), f"Select all {scope}")
                 heading.click()
-                self.assertEqual(heading.toolTip(), f"Clear all {scope}.")
+                self.assertEqual(heading.toolTip(), f"Clear all {scope}")
                 self.panel._pattern_checkboxes[keys[0]].setChecked(False)
-                self.assertEqual(heading.toolTip(), f"Select all {scope}.")
+                self.assertEqual(heading.toolTip(), f"Select all {scope}")
 
     def test_tab_pattern_toggles_are_scoped_and_follow_selection(self):
         self.panel._custom_pattern.setText("keep")

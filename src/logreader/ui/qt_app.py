@@ -92,6 +92,7 @@ from .dialog_messages import (
 )
 from .dialogs import Button, confirm_action, show_warning
 from .document_page import DocumentPage
+from .drop_overlay import DropOverlay
 from .file_labels import TabLabel, tab_labels
 from .menu_icons import (
     BOOK_PATH,
@@ -108,7 +109,9 @@ from .profile_menu import ProfileMenuController
 from .session_menu import SessionMenuController
 from .shortcut_reference import SHORTCUTS_TITLE, ShortcutReference
 from .theme import THEME_COLORS, analyze_icon, configure_action_button
+from .tip_icons import CLOSE_PATH
 from .title_bar import TitleBarWindow, TitleMenu
+from .tooltips import file_tip, set_tip, show_tip
 from .unavailable_file import ALREADY_OPEN
 from .user_guide import GUIDE_TITLE, UserGuideDialog
 from .view_menu import view_menu_icons
@@ -235,20 +238,21 @@ QWidget#resultsSearchControls QPushButton {{
     padding: 0;
 }}
 QLineEdit#sourceGoToLine {{
-    background-color: {THEME_COLORS['background']};
-    border-right: none;
-    border-top-left-radius: 5px;
-    border-bottom-left-radius: 5px;
+    background-color: #131c26;
+    font-size: 13px;
+    padding: 3px 9px;
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
 }}
+QLineEdit#sourceGoToLine[invalid="true"] {{
+    border-color: {THEME_COLORS['ui_excluded']};
+}}
 QPushButton#sourceGoToLineButton {{
-    background-color: {THEME_COLORS['background']};
+    font-size: 13px;
+    border-left: none;
+    border-radius: 4px;
     border-top-left-radius: 0;
     border-bottom-left-radius: 0;
-}}
-QPushButton#sourceGoToLineButton:hover {{
-    color: {THEME_COLORS['ui_accent']};
 }}
 QWidget#resultsHeader QLineEdit#resultsSearch,
 QWidget#resultsHeader QCheckBox#lineWrapCheck::indicator {{
@@ -618,6 +622,14 @@ class DocumentTabBar(QTabBar):
     MIN_TAB_WIDTH = 100
     MARKER_SIZE = 7
 
+    def event(self, event) -> bool:
+        if event.type() == QEvent.Type.ToolTip:
+            index = self.tabAt(event.pos())
+            if index >= 0 and (data := self.tabData(index)) is not None:
+                show_tip(self, file_tip(data.path, data.file_status), self.tabRect(index))
+                return True
+        return super().event(event)
+
     def mousePressEvent(self, event) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.RightButton:
             event.accept()
@@ -794,7 +806,7 @@ class TabCloseButton(QAbstractButton):
         self.setObjectName("tabCloseButton")
         self.setFixedSize(20, 20)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.setToolTip("Close tab (Ctrl+W)")
+        set_tip(self, "Close tab", CLOSE_PATH, shortcut="Ctrl+W")
 
     def sizeHint(self) -> QSize:  # noqa: N802 - Qt API name
         return QSize(20, 20)
@@ -857,16 +869,7 @@ class LogreaderWindow(TitleBarWindow):
         self._loading_status.setObjectName("resultsLoadingStatus")
         self._loading_status.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.statusBar().addPermanentWidget(self._loading_status)
-        self._drop_overlay = QLabel("Drop file", self)
-        self._drop_overlay.setObjectName("dropOverlay")
-        self._drop_overlay.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._drop_overlay.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self._drop_overlay.setStyleSheet(
-            "QLabel#dropOverlay { background-color: rgba(90, 94, 100, 205);"
-            " color: #ffffff; font-size: 32px; font-weight: 600;"
-            " border: 2px dashed #d0d3d7; }"
-        )
-        self._drop_overlay.hide()
+        self._drop_overlay = DropOverlay(self)
         self._drop_leave_timer = QTimer(self)
         self._drop_leave_timer.setSingleShot(True)
         self._drop_leave_timer.timeout.connect(self._drop_overlay.hide)
@@ -1279,11 +1282,10 @@ class LogreaderWindow(TitleBarWindow):
                 event.ignore()
                 return
         else:
-            label = "Drop file" if len(paths) == 1 else f"Drop {len(paths)} files"
-            self._drop_overlay.setText(label)
-            self._drop_overlay.setGeometry(self.rect())
-            self._drop_overlay.show()
-            self._drop_overlay.raise_()
+            # Repeated URLs share a tab, and dropping an open file reuses its tab.
+            unique = list(dict.fromkeys(paths))
+            existing = len(unique) == 1 and os.path.normcase(str(unique[0])) in self._documents_by_path
+            self._drop_overlay.show_files(unique, existing=existing)
         event.setDropAction(Qt.DropAction.CopyAction)
         event.accept()
 
@@ -1707,7 +1709,7 @@ class LogreaderWindow(TitleBarWindow):
         if data.file_status is FileStatus.CHANGED:
             notice = "\nFile changed on disk. Press F5 to reload."
         elif data.file_status is FileStatus.UNAVAILABLE:
-            notice = "\nFile unavailable. Showing the previous contents."
+            notice = "\nFile unavailable. Showing the last loaded contents."
         self._tabs.setTabToolTip(index, str(data.path) + notice)
         self._tabs.setAccessibleTabName(index, text + notice)
         self._tabs.update(self._tabs.tabRect(index))

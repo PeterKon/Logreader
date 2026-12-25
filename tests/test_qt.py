@@ -53,6 +53,7 @@ try:
     )
     from qt_helpers import (
         groove_rect,
+        hover_tip,
         qt_application,
         render_results,
         retire_window,
@@ -224,7 +225,7 @@ class LogreaderQtTests(unittest.TestCase):
     def test_drop_overlay_tracks_hover_leave_resize_and_drop(self):
         self.window.show()
         self.app.processEvents()
-        overlay = self.window.findChild(QLabel, "dropOverlay")
+        overlay = self.window._drop_overlay
         self.assertFalse(overlay.isVisible())
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "hover.log"
@@ -242,7 +243,8 @@ class LogreaderQtTests(unittest.TestCase):
 
             enter(self.window)
             self.assertTrue(overlay.isVisible())
-            self.assertEqual(overlay.text(), "Drop file")
+            self.assertEqual(overlay.title.text(), "Open hover.log")
+            self.assertEqual(overlay.instruction.text(), "Drop to open in a new tab.")
             self.assertEqual(self.window._tabs.count(), 1)
             self.assertTrue(overlay.testAttribute(
                 Qt.WidgetAttribute.WA_TransparentForMouseEvents,
@@ -268,6 +270,7 @@ class LogreaderQtTests(unittest.TestCase):
             self.assertEqual(self.window._document.session.path, path)
 
             enter(self.window)
+            self.assertEqual(overlay.instruction.text(), "Drop to use the existing tab.")
             self._drop_urls(self.window, [QUrl("https://example.com/file.log")])
             self.assertFalse(overlay.isVisible())
             wait_for_load(self.window._document)
@@ -738,7 +741,7 @@ class LogreaderQtTests(unittest.TestCase):
         expand_icon_key = button.icon().cacheKey()
         self.assertEqual(button.accessibleName(), "Hide patterns and options")
         self.assertEqual(button.toolTip(), "Hide patterns and options")
-        self.assertIn("QToolTip { font-weight: 400; }", button.styleSheet())
+        self.assertEqual(hover_tip(button).accessibleName(), button.toolTip())
         self.assertEqual(button.width(), 38)
         self.assertEqual(button.height(), 28)
         header_layout = results_header.layout()

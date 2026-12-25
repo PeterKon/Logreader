@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMenu,
     QTabBar,
-    QToolTip,
 )
 
 from logreader.config import LogreaderConfig
@@ -34,9 +33,11 @@ from logreader.ui.results.results_model import SourceLocation
 from logreader.ui.results.results_view import ResultsView
 from logreader.ui.theme import THEME_COLORS
 from logreader.ui.title_bar import TITLE_MENU_STYLE_SHEET
+from logreader.ui.tooltips import TipWindow
 from logreader.ui.widgets.input_menus import InputContextMenu
 from qt_helpers import (
     groove_rect,
+    hover_tip,
     qt_application,
     respond_to_dialog,
     retire_window,
@@ -60,7 +61,6 @@ class BookmarkTests(unittest.TestCase):
         for editor in (self.view.editor, self.view.source_view.editor):
             editor.setFont(QFont("Consolas", 11))
         self.view.show()
-        self.addCleanup(QToolTip.hideText)
         self.addCleanup(retire_window, self.view)
         self.bookmarks = self.view.bookmarks
 
@@ -516,7 +516,7 @@ class BookmarkTests(unittest.TestCase):
         strip = self.bookmarks.strip
         button = self.bookmarks.reorder_button
         self.assertEqual(button.text(), "Reorder")
-        self.assertEqual(button.toolTip(), "Sort bookmarks by the order they appear in source.")
+        self.assertEqual(button.toolTip(), "Sort bookmarks by source line")
         self.assertEqual(list(self.bookmarks.items), [full, native, converted])
         for source_active in (False, True):
             self.view.set_source_active(source_active)
@@ -735,9 +735,11 @@ class BookmarkTests(unittest.TestCase):
                 self.assertFalse(self.view.source_active)
                 self.assertEqual(editor.textCursor().position(), position)
                 self.assertEqual(editor.verticalScrollBar().value(), scroll)
-                self.assertTrue(QToolTip.isVisible())
-                self.assertEqual(QToolTip.text(), strip.tabToolTip(index))
-                self.assertTrue(QToolTip.text().startswith("Source-only bookmark\nLine "))
+                tip, = (widget for widget in strip.findChildren(TipWindow) if widget.isVisible())
+                text = tip.accessibleName()
+                self.assertEqual(text, strip.tabToolTip(index))
+                self.assertTrue(text.startswith(("Converted\nLine 1,002", "Source\nLine 1,003")))
+                self.assertEqual(hover_tip(strip, strip.tabRect(index).center()).accessibleName(), text)
 
     def test_default_bookmark_tooltips_show_the_line_number_once(self):
         lines = ("ERROR: first", "ERROR: second", "plain source")
@@ -745,16 +747,16 @@ class BookmarkTests(unittest.TestCase):
         self.add(0, "")
         self.add(1, "")
         self.bookmarks.add(SourceLocation("snapshot", 1003), "")
-        self.assertEqual(self.bookmarks.strip.tabToolTip(0), "Line 1,001\nOpen this line in results.")
+        self.assertEqual(self.bookmarks.strip.tabToolTip(0), "Line 1,001\nOpen in results")
         self.render(lines, LogreaderConfig(context=0, enabled_patterns=(), custom_patterns=("first",)),
                     load=False)
         for index, number in enumerate(("1,001", "1,002", "1,003")):
             self.assertEqual(self.bookmarks.strip.tabToolTip(index).count(number), 1)
-        self.assertEqual(self.bookmarks.strip.tabToolTip(2), "Source-only bookmark\nLine 1,003")
+        self.assertEqual(self.bookmarks.strip.tabToolTip(2), "Line 1,003\nAvailable in Source only")
         with patch("logreader.ui.bookmarks.ResultsBookmarks._prompt_name", return_value=("Connection", True)):
             self.bookmarks.rename(SourceLocation("snapshot", 1001))
         self.assertEqual(self.bookmarks.strip.tabToolTip(0),
-                         "Connection\nLine 1,001\nOpen this line in results.")
+                         "Connection\nLine 1,001\nOpen in results")
 
     def test_source_conversion_waits_for_completed_results_and_prefers_a_match(self):
         lines = ("context needle", "ERROR: failure", "after")
@@ -1047,9 +1049,7 @@ class BookmarkTests(unittest.TestCase):
         self.render(lines, LogreaderConfig(context=0, enabled_patterns=("error_colon",)), load=False)
         self.assertEqual(self.bookmarks.strip.tabText(0), "(c) Important")
         self.assertEqual(self.bookmarks.strip.tabToolTip(0),
-                         "Source-only bookmark\nLine 1,001\n"
-                         "Converted to source bookmark. Match no longer appears on results. "
-                         "Re-analysis needed.")
+                         "Important\nLine 1,001\nOnly available in Source. Analyze again to check for this match.")
         self.assertTrue(self.bookmarks.items[location.source].source_only)
         self.bookmarks.activate(location.source)
         wait_source(self.view)

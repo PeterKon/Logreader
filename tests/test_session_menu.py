@@ -33,6 +33,7 @@ from logreader.ui.session_menu import (
 )
 from logreader.ui.theme import THEME_COLORS
 from qt_helpers import (
+    hover_tip,
     qt_application,
     respond_to_dialog,
     retire_window,
@@ -349,7 +350,12 @@ class SessionMenuTests(unittest.TestCase):
             heading = actions.index(self.save) + 1
             self.assertEqual(actions[heading].text(), "Recent files")
             self.assertFalse(actions[heading].isEnabled())
+            recent = actions[heading + 1]
+            tip = hover_tip(menu, menu.actionGeometry(recent).center())
+            path = Path(recent.toolTip())
+            self.assertEqual(tip.accessibleName(), f"{path.name}\n{path.parent}")
             menu.close()
+            self.assertFalse(tip.isVisible())
             return actions[heading + 1:]
 
         actions = entries()

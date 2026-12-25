@@ -84,14 +84,16 @@ from .dialog_messages import regex_advice
 from .dialog_widgets import ElidedLabel, FieldError, TextBlock
 from .dialog_widgets import label as dialog_label
 from .dialogs import ActionDialog, NameDialog
-from .menu_icons import NAME_TAG_PATH, PLUS_PATH, menu_icon
+from .menu_icons import FILTER_PATH, NAME_TAG_PATH, PLUS_PATH, menu_icon
 from .theme import (
     THEME_COLORS,
     configure_action_button,
     configure_clear_button,
     paint_checkmark,
 )
+from .tip_icons import CHECK_PATH, CLOSE_PATH, MINUS_PATH
 from .title_bar import TITLE_MENU_STYLE_SHEET, TitleMenu
+from .tooltips import TipEvents, TipLine, set_tip, set_tip_rows
 from .widgets.input_menus import InputContextMenu, ScrollbarContextMenu
 from .widgets.menu_style import add_menu_heading
 from .widgets.row_menu_button import RowMenuButton
@@ -102,8 +104,17 @@ EXCLUSIVE_ROLE = Qt.ItemDataRole.UserRole + 3
 DISABLED_ROLE = Qt.ItemDataRole.UserRole + 4
 NAME_ROLE = Qt.ItemDataRole.UserRole + 5
 RESULT_KEY_ROLE = Qt.ItemDataRole.UserRole + 6
-EXCLUSIVE_TOOLTIP = 'Only lines that match an "exclusive" item will qualify.'
-EXCLUDE_TOOLTIP = "Lines that match this item will not qualify."
+EXCLUSIVE_TOOLTIP = "Only lines matching at least one exclusive pattern qualify."
+EXCLUDE_TOOLTIP = "Skip all matches on lines containing this pattern."
+
+
+def _mode_tip(target, role):
+    if role in (EXCLUSIVE_ROLE, EXCLUDE_ROLE):
+        title, detail = (("Exclusive", EXCLUSIVE_TOOLTIP) if role == EXCLUSIVE_ROLE
+                         else ("Exclude", EXCLUDE_TOOLTIP))
+        set_tip_rows(target, TipLine(title, FILTER_PATH), TipLine(detail, role="detail"), plain=detail)
+    else:
+        set_tip_rows(target)
 
 
 class PatternEditor(QPlainTextEdit):
@@ -197,6 +208,7 @@ class SearchPatternMenu(TitleMenu):
             + "QMenu::separator { margin: 0 3px; }"
         )
         self.setToolTipsVisible(True)
+        TipEvents(self)
         self.hovered.connect(lambda _action: self.update())
         add_menu_heading(self, "Matching")
 
@@ -368,7 +380,7 @@ class SearchPatternRow(QWidget):
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.menu_button = RowMenuButton(self)
         self.menu_button.setObjectName("patternMenuButton")
-        self.menu_button.setToolTip("Exclusive matching or exclusion")
+        set_tip(self.menu_button, "Change how this pattern matches", FILTER_PATH)
         self.remove_button = QPushButton("-", self)
         self.remove_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         policy = self.remove_button.sizePolicy()
@@ -390,7 +402,7 @@ class SearchPatternRow(QWidget):
         layout.addWidget(self.menu_button)
         self.remove_button.setObjectName("regexPatternRemoveButton" if is_regex else "customPatternRemoveButton")
         self.remove_button.setAccessibleName(f"Remove {self.label}")
-        self.remove_button.setToolTip(f"Remove {self.label}")
+        set_tip(self.remove_button, f"Remove “{self.label}”", CLOSE_PATH)
         self.remove_button.setFixedSize(24, 16)
         layout.addWidget(self.remove_button)
         self.update_mode(EXCLUSIVE_ROLE, bool(item.data(EXCLUSIVE_ROLE)))
@@ -411,7 +423,9 @@ class SearchPatternRow(QWidget):
         self._item_label.setFont(font)
         self._item_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         self._item_label.setMinimumWidth(1)
-        self._item_label.setToolTip(self.pattern)
+        heading = self.label if self.label != self.pattern else _pattern_heading(self.is_regex)
+        tip = (TipLine(heading, REGEX_PATH if self.is_regex else TEXT_PATH), TipLine(self.pattern, role="code"))
+        set_tip_rows(self._item_label, *tip, plain=self.pattern)
         layout.addWidget(self._item_label, 1)
 
         self._tag = None
@@ -425,7 +439,7 @@ class SearchPatternRow(QWidget):
             icon = menu_icon(NAME_TAG_PATH, enabled_color=THEME_COLORS["ui_muted"])
             self._tag.setPixmap(icon.pixmap(QSize(12, 12), self.devicePixelRatioF()))
         if self._tag is not None:
-            self._tag.setToolTip(self.pattern)
+            set_tip_rows(self._tag, *tip, plain=self.pattern)
             layout.addWidget(self._tag)
         self._mode_label = QLabel()
         self._mode_label.setObjectName("patternModeLabel")
@@ -448,13 +462,13 @@ class SearchPatternRow(QWidget):
     def _refresh_labels(self) -> None:
         disabled = bool(self.item.data(DISABLED_ROLE))
         if disabled:
-            annotation, color, tooltip = "(disabled)", "ui_muted", ""
+            annotation, color, mode = "(disabled)", "ui_muted", None
         elif self.item.data(EXCLUSIVE_ROLE):
-            annotation, color, tooltip = "(exclusive)", "ui_exclusive", EXCLUSIVE_TOOLTIP
+            annotation, color, mode = "(exclusive)", "ui_exclusive", EXCLUSIVE_ROLE
         elif self.item.data(EXCLUDE_ROLE):
-            annotation, color, tooltip = "(excluded)", "ui_excluded", EXCLUDE_TOOLTIP
+            annotation, color, mode = "(excluded)", "ui_excluded", EXCLUDE_ROLE
         else:
-            annotation, color, tooltip = "", "ui_excluded", EXCLUDE_TOOLTIP
+            annotation, color, mode = "", "ui_excluded", None
 
         self._item_label.setStyleSheet(f"color: {THEME_COLORS['ui_muted']};" if disabled else "")
         visible = [self._item_label]
@@ -464,7 +478,7 @@ class SearchPatternRow(QWidget):
                 visible.append(self._tag)
         self._mode_label.setText(annotation)
         self._mode_label.setStyleSheet(f"color: {THEME_COLORS[color]};")
-        self._mode_label.setToolTip(tooltip)
+        _mode_tip(self._mode_label, mode)
         self._mode_label.setVisible(bool(annotation))
         if annotation:
             visible.append(self._mode_label)
@@ -722,7 +736,7 @@ class ScanLimitSpinBox(TieredSpinBox):
         self.setAlignment(Qt.AlignmentFlag.AlignRight)
         self.setKeyboardTracking(False)
         self.setAccessibleName("Max lines scanned")
-        self.setToolTip("Scan this many lines from the end/tail of the file.")
+        set_tip(self, "Scan this many lines from the end of the file.")
 
     def textFromValue(self, value: int) -> str:  # noqa: N802
         return f"{value:,}".replace(",", " ")
@@ -796,7 +810,7 @@ class SearchListResizeHandle(QWidget):
         super().__init__(parent)
         self.setObjectName("searchListResizeHandle")
         self.setAccessibleName("Resize search lists")
-        self.setToolTip("Drag to resize both lists")
+        set_tip(self, "Drag to resize both lists")
         self.setCursor(Qt.CursorShape.SizeVerCursor)
         self.setFixedHeight(10)
         self._list_height = self.DEFAULT_LIST_HEIGHT
@@ -932,7 +946,7 @@ class FilterPanel(QGroupBox):
 
         field_width = max(160, self.fontMetrics().horizontalAdvance("2 147 483 647") + 48)
         self._context_spin = ContextSpinBox()
-        self._context_spin.setToolTip("Lines before and after each match.")
+        set_tip(self._context_spin, "Lines shown before and after each match.")
         context = self._build_spin_control(
             results, self._context_spin, "context", "Context around matches", field_width,
         )
@@ -996,18 +1010,14 @@ class FilterPanel(QGroupBox):
         self._combined_view.setObjectName("combinedViewCheck")
         self._combined_view.setProperty("islandIndicator", True)
         self._combined_view.setChecked(True)
-        self._combined_view.setToolTip(
-            "Show all matches in one combined category on the results view."
-        )
+        set_tip(self._combined_view, "Show all matches together in file order.")
         display_layout.addWidget(self._combined_view)
 
         self._separate_entries = VisibleCheckBox("Line spacing")
         self._separate_entries.setObjectName("separateEntriesCheck")
         self._separate_entries.setProperty("islandIndicator", True)
         self._separate_entries.setChecked(True)
-        self._separate_entries.setToolTip(
-            "Add a small gap as separation between mismatching context/errors in results."
-        )
+        set_tip(self._separate_entries, "Add a gap between separate groups of lines.")
         display_layout.addWidget(self._separate_entries)
         return display_controls
 
@@ -1047,7 +1057,7 @@ class FilterPanel(QGroupBox):
                 toggle.setObjectName(name)
                 toggle.setProperty("patternTabToggle", True)
                 toggle.setAccessibleName(f"All {title.lower()}")
-                toggle.setToolTip(f"Select or clear all {title.lower()}.")
+                set_tip(toggle, f"Select or clear all {title.lower()}", CHECK_PATH)
                 toggle.clicked.connect(lambda _checked=False, keys=keys: self.toggle_patterns(keys))
                 # Keep both slots installed so changing tabs never moves the labels.
                 toggle.setFixedSize(26, 16)
@@ -1203,7 +1213,7 @@ class FilterPanel(QGroupBox):
             scope = heading.text().lower()
             if not scope.endswith("matches"):
                 scope += " patterns"
-            heading.setToolTip(f"{action} all {scope}.")
+            set_tip(heading, f"{action} all {scope}", CHECK_PATH if action == "Select" else MINUS_PATH)
         search_count = 0
         for pattern_list in (self._custom_pattern_list, self._regex_pattern_list):
             count = pattern_list.count()
@@ -1702,11 +1712,7 @@ class FilterPanel(QGroupBox):
         menu = SearchPatternMenu(row)
         disabled = bool(item.data(DISABLED_ROLE))
         modes = QActionGroup(menu)
-        for label, role, tooltip in (
-            ("Normal", None, ""),
-            ("Exclusive", EXCLUSIVE_ROLE, EXCLUSIVE_TOOLTIP),
-            ("Exclude", EXCLUDE_ROLE, EXCLUDE_TOOLTIP),
-        ):
+        for label, role in (("Normal", None), ("Exclusive", EXCLUSIVE_ROLE), ("Exclude", EXCLUDE_ROLE)):
             action = menu.addAction(label)
             modes.addAction(action)
             action.setData(role)
@@ -1715,7 +1721,7 @@ class FilterPanel(QGroupBox):
                 item.data(EXCLUSIVE_ROLE) or item.data(EXCLUDE_ROLE)
             ))
             action.setEnabled(not disabled)
-            action.setToolTip(tooltip)
+            _mode_tip(action, role)
         modes.triggered.connect(lambda action: row.update_mode(action.data(), True))
         menu.addSeparator()
         case_action = menu.addAction("Case sensitive")

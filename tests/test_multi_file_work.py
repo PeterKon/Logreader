@@ -180,7 +180,9 @@ class MultiFileWorkTests(unittest.TestCase):
                               Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
             self.app.sendEvent(target, enter)
             self.assertTrue(enter.isAccepted())
-            self.assertEqual(self.window._drop_overlay.text(), "Drop 3 files")
+            overlay = self.window._drop_overlay
+            self.assertEqual(overlay.title.text(), "Open 2 files")
+            self.assertEqual(overlay.instruction.text(), "Drop to open each file in its own tab.")
             self.app.sendEvent(target, drop)
             self.assertTrue(drop.isAccepted())
             self.assertEqual(self.window._tabs.count(), 3)

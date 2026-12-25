@@ -44,6 +44,7 @@ try:
     from qt_helpers import (
         capture_analysis,
         click_summary_count,
+        hover_tip,
         qt_application,
         rename_pattern,
         retire_window,
@@ -328,12 +329,16 @@ class TabTests(unittest.TestCase):
         self.assertTrue(patterns.isChecked())
         self.assertFalse(pin.isEnabled())
         button_width = view._source_button.width()
+        self.assertIn("Mouse Forward", view._source_button.toolTip())
+        self.assertEqual(view._search_input.toolTip(), "Search within results (Ctrl+F)")
         navigate.trigger()
         self.assertTrue(view.source_active)
         wait_source(view)
         self.assertEqual(view._source_button.width(), button_width)
         self.assertIn("ERROR: example", view.source_view.editor.toPlainText())
         self.assertEqual(navigate.text(), "Go to results\tMouse Back")
+        self.assertIn("Mouse Back", view._source_button.toolTip())
+        self.assertEqual(view._search_input.toolTip(), "Search all loaded lines (Ctrl+F)")
         self.assertNotEqual(navigate.icon().cacheKey(), source_icon)
         navigate.trigger()
         self.assertFalse(view.source_active)
@@ -1028,6 +1033,7 @@ class TabTests(unittest.TestCase):
             self.assertEqual(self.window._tabs.tabToolTip(index), str(page.session.path))
 
     def test_window_activation_detects_appends_and_rotations_with_unchanged_timestamps(self):
+        self.window.show()
         appended = self.open_log("one/server.log", "old")
         rotated = self.open_log("two/server.log", "old")
         active = self.open_log("unchanged.log")
@@ -1046,6 +1052,12 @@ class TabTests(unittest.TestCase):
         wait_until(lambda: all("File changed on disk" in tabs.tabToolTip(i) for i in (0, 1)))
         self.assertIs(self.window._document, active)
         self.assertEqual(tabs.tabToolTip(2), str(active.session.path))
+        tip = hover_tip(tabs, tabs.tabRect(1).center())
+        self.assertIn(str(rotated.session.path.parent), tip.accessibleName())
+        self.assertIn("Reload (F5)", tip.accessibleName())
+        QTest.mouseMove(tabs, tabs.tabRect(2).center())
+        self.assertFalse(tip.isVisible())
+        self.assertNotIn("Reload", hover_tip(tabs, tabs.tabRect(2).center()).accessibleName())
         self.window.close_tab(0)
         self.assertEqual(tabs.tabText(0), "server.log")
         self.assertIn("File changed on disk", tabs.tabToolTip(0))

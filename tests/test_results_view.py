@@ -28,6 +28,7 @@ from logreader.ui.source_search import utf16_length
 from logreader.ui.theme import THEME_COLORS
 from qt_helpers import (
     groove_rect,
+    hover_tip,
     painted_character,
     qt_application,
     retire_results,
@@ -1073,6 +1074,9 @@ class ResultsViewTests(unittest.TestCase):
         view.rename_category("regex_2", "Updated (regex)")
         self.assertEqual(second.text(), "Updated (regex) 120")
         self.assertEqual(view._search_input.text(), "Updated (regex)")
+        tip = hover_tip(summary.toolbar.widgetForAction(second))
+        self.assertEqual(tip.accessibleName(), "Find matches for “Updated (regex)”")
+        self.assertTrue(view._search_input.hasFocus())
 
         view.set_source_active(True)
         wait_source(view)
@@ -1157,6 +1161,8 @@ class ResultsViewTests(unittest.TestCase):
         QTest.keyClick(menu, Qt.Key.Key_End)
         last = menu.actions()[-1]
         self.assertTrue(menu.rect().contains(menu.actionGeometry(last).center()))
+        tip = hover_tip(menu, menu.actionGeometry(last).center())
+        self.assertIn(patterns[-1], tip.accessibleName())
         QTest.keyClick(menu, Qt.Key.Key_Return)
         wait_for_search(view)
         self.assertEqual(view._search_input.text(), patterns[-1])

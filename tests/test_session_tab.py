@@ -117,7 +117,7 @@ class SessionTabTests(unittest.TestCase):
         self.assertEqual(self.page.capture_session_tab(), saved)
         self.assertFalse(self.view.results_ready)
         self.assertEqual(self.bookmarks.strip.tabText(1), "Unresolved - Header")
-        self.assertIn("unavailable", self.bookmarks.strip.tabToolTip(1))
+        self.assertIn("outside the loaded source", self.bookmarks.strip.tabToolTip(1))
         self.assertEqual(self.bookmarks.strip.tabText(2), "Unresolved - Changed")
         self.assertIn("has changed", self.bookmarks.strip.tabToolTip(2))
         self.assertEqual(self.view.source_view.bookmarked_lines, {4, 6, 7})

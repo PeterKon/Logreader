@@ -16,8 +16,9 @@ from logreader.core import analyze_lines
 from logreader.file_loader import LoadedLog
 from logreader.ui.qt_app import LogreaderWindow
 from logreader.ui.source_search import iter_source_matches, utf16_length
+from logreader.ui.tooltips import TipWindow
 from logreader.workers.work_queue import WorkQueue
-from qt_helpers import qt_application, retire_window, wait_source
+from qt_helpers import hover_tip, qt_application, retire_window, wait_source
 
 
 class SourceSearchTests(unittest.TestCase):
@@ -406,6 +407,31 @@ class SourceViewTests(unittest.TestCase):
                 field.editingFinished.emit()
                 self.assertEqual(field.text(), text)
 
+    def test_go_to_line_tip_survives_enter_and_clears_on_edit_or_reload(self):
+        self.stage(("first", "second"), total=125_000)
+        self.view.toggle_source()
+        wait_source(self.view)
+        field = self.source.goto_input
+        field.setFocus()
+        hint = "Go to a loaded line\nAvailable lines 124,999 to 125,000"
+        self.assertEqual(hover_tip(field).accessibleName(), hint)
+        QTest.keyClicks(field, "12a")
+        QTest.keyClick(field, Qt.Key.Key_Return)
+        self.app.processEvents()
+        tip, = (t for t in field.findChildren(TipWindow) if t.isVisible())
+        self.assertTrue(field.hasFocus())
+        self.assertTrue(field.property("invalid"))
+        self.assertEqual(tip.accessibleName(), "Enter a line number\nAvailable lines 124,999 to 125,000")
+        QTest.keyClick(field, Qt.Key.Key_Backspace)
+        self.assertFalse(tip.isVisible())
+        self.assertFalse(field.property("invalid"))
+        self.assertEqual(field.toolTip(), hint)
+        QTest.mouseClick(self.source.goto_button, Qt.MouseButton.LeftButton)
+        self.assertIn("Line 12 isn’t loaded", field.toolTip())
+        self.source.set_source((), 0)
+        self.assertFalse(field.property("invalid"))
+        self.assertEqual(hover_tip(field).accessibleName(), "The source file is empty\nThere are no lines to visit.")
+
     def test_retained_range_boundaries_and_original_go_to_line_do_not_skip_text(self):
         line_length = 16000
         lines = self.stage((str(i) + "x" * line_length for i in range(1400)), total=9400)
@@ -428,11 +454,11 @@ class SourceViewTests(unittest.TestCase):
         self.assertFalse(self.source.go_to_line(1))
         self.assertEqual(self.source.editor.toPlainText(), before)
         self.assertEqual(self.window.statusBar().currentMessage(), before_status)
-        self.assertIn("not loaded", self.source.goto_input.toolTip())
-        self.assertIn("Available lines: 8,001-9,400", self.source.goto_input.toolTip())
+        self.assertIn("Line 1 isn’t loaded", self.source.goto_input.toolTip())
+        self.assertIn("Available lines 8,001 to 9,400", self.source.goto_input.toolTip())
         self.assertTrue(self.source.go_to_line(9350))
         self.assertEqual(self.source.goto_input.text(), "9 350")
-        self.assertNotIn("not loaded", self.source.goto_input.toolTip())
+        self.assertFalse(self.source.goto_input.property("invalid"))
 
     def test_cleared_results_count_does_not_reappear_on_switching(self):
         self.stage(("ERROR: needle",))

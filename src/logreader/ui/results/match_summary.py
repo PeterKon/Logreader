@@ -26,6 +26,8 @@ from PySide6.QtWidgets import (
 
 from ..menu_icons import menu_icon, stroke
 from ..theme import THEME_COLORS as COLORS
+from ..tip_icons import MORE_PATH, PIN_PATH, SEARCH_PATH
+from ..tooltips import TipEvents, set_tip
 from ..widgets.menu_style import style_menu
 from .presentation import display_counts
 from .result_formatting import SUMMARY_ENTRY_GAP
@@ -59,7 +61,8 @@ class SummaryPinButton(QToolButton):
         self._editor = editor
         label = "Unpin match summary" if pinned else "Pin match summary"
         self.setAccessibleName(label)
-        self.setToolTip(label)
+        set_tip(self, "Let the summary scroll with the results." if pinned else
+                "Keep the summary visible while scrolling.", PIN_PATH)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setIcon(_pin_icon(pinned))
@@ -157,7 +160,7 @@ class _PatternAction(QWidgetAction):
         text = f"{self.label.replace('&', '&&')} {self.count}"
         self.setText(text)
         self.setIconText(text)
-        self.setToolTip(f"Find matches for {name}")
+        set_tip(self, f"Find matches for “{name}”", SEARCH_PATH)
 
     def createWidget(self, parent):  # noqa: N802
         button = _PatternButton(parent)
@@ -169,6 +172,7 @@ class _PatternAction(QWidgetAction):
             button.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         else:
+            TipEvents(button)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         return button
@@ -227,10 +231,11 @@ class PinnedMatchSummary(QFrame):
             more.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
             more.setIcon(_overflow_icon())
             more.setAccessibleName("More patterns")
-            more.setToolTip("Show more patterns")
+            set_tip(more, "Show the remaining patterns and match counts.", MORE_PATH)
             more.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
             more.setCursor(Qt.CursorShape.PointingHandCursor)
             if menu := more.menu():
+                TipEvents(menu)
                 style_menu(menu)
 
         self._group = QActionGroup(self)

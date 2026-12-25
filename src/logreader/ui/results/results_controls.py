@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..bookmarks import ResultsBookmarks
+from ..menu_icons import DOWN_PATH, FILE_PATH, PROFILE_PATH
 from ..source_view import SourceView
 from ..theme import (
     THEME_COLORS,
@@ -34,6 +35,8 @@ from ..theme import (
     configure_clear_button,
     diagonal_resize_icon,
 )
+from ..tip_icons import EXPAND_PATH, RESULTS_PATH, SEARCH_PATH, UP_PATH, WRAP_PATH
+from ..tooltips import set_tip
 from ..view_menu import toolbar_navigation_icons
 from ..widgets.input_menus import InputContextMenu, ScrollbarContextMenu
 from ..widgets.menu_style import style_menu
@@ -126,8 +129,17 @@ class ResultsControls(QWidget):
         header_layout.addStretch()
         self._add_search_counts(header_layout)
         header_layout.addWidget(self._build_search_controls(header), 1)
+        self._update_view_tips()
         self._add_wrapping_controls(header_layout, checkbox_factory)
         return header
+
+    def _update_view_tips(self):
+        if self._source_active:
+            set_tip(self._source_button, "Return to results", RESULTS_PATH, shortcut="Mouse Back")
+            set_tip(self._search_input, "Search all loaded lines", SEARCH_PATH, shortcut="Ctrl+F")
+        else:
+            set_tip(self._source_button, "View the original file", FILE_PATH, shortcut="Mouse Forward")
+            set_tip(self._search_input, "Search within results", SEARCH_PATH, shortcut="Ctrl+F")
 
     def _add_view_buttons(self, header_layout: QHBoxLayout) -> None:
         self._expand_icon = diagonal_resize_icon()
@@ -138,12 +150,7 @@ class ResultsControls(QWidget):
         self._maximize_button.setIconSize(QSize(18, 18))
         self._maximize_button.setObjectName("maximizeResultsButton")
         self._maximize_button.setFixedSize(38, 28)
-        self._maximize_button.setStyleSheet(
-            "QPushButton#maximizeResultsButton {"
-            " padding: 0;"
-            "}"
-            "QToolTip { font-weight: 400; }"
-        )
+        self._maximize_button.setStyleSheet("QPushButton#maximizeResultsButton { padding: 0; }")
         self._maximize_button.clicked.connect(self.toggle_maximized)
         header_layout.addWidget(self._maximize_button)
         # Add four transparent pixels between the 16 px symbol and the label.
@@ -156,7 +163,6 @@ class ResultsControls(QWidget):
         results_width = self._source_button.sizeHint().width()
         self._source_button.setText("Go to source")
         self._source_button.setFixedWidth(max(results_width, self._source_button.sizeHint().width()))
-        self._source_button.setToolTip("Open the original file")
         configure_action_button(self._source_button)
         self._source_button.clicked.connect(self.toggle_source)
         header_layout.addWidget(self._source_button)
@@ -205,7 +211,10 @@ class ResultsControls(QWidget):
         button.setObjectName(f"{direction}MatchButton")
         label = f"{direction.capitalize()} match"
         button.setAccessibleName(label)
-        button.setToolTip(label)
+        if direction == "previous":
+            set_tip(button, label, UP_PATH, shortcut="Shift+Wheel ↑")
+        else:
+            set_tip(button, label, DOWN_PATH, shortcut="Shift+Wheel ↓")
         button.setIcon(self._navigation_icons[direction])
         button.setIconSize(QSize(16, 16))
         button.setFixedSize(30, 28)
@@ -277,9 +286,7 @@ class ResultsControls(QWidget):
         self._line_wrap_check = checkbox_factory()
         self._line_wrap_check.setObjectName("lineWrapCheck")
         self._line_wrap_check.setAccessibleName("Line wrapping")
-        self._line_wrap_check.setToolTip(
-            "Enable/disable line-wrapping"
-        )
+        set_tip(self._line_wrap_check, "Wrap long lines to fit the viewer.", WRAP_PATH)
         self._line_wrap_check.toggled.connect(self.set_line_wrapping)
         header_layout.addWidget(self._line_wrap_check)
 
@@ -459,7 +466,7 @@ class ResultsControls(QWidget):
         label = "Show patterns and options" if self._maximized else "Hide patterns and options"
         self._maximize_button.setIcon(self._contract_icon if self._maximized else self._expand_icon)
         self._maximize_button.setAccessibleName(label)
-        self._maximize_button.setToolTip(label)
+        set_tip(self._maximize_button, label, PROFILE_PATH if self._maximized else EXPAND_PATH)
 
 
     @Slot()

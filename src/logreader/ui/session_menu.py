@@ -44,6 +44,7 @@ from .menu_icons import (
 from .session_list import SessionList, SessionPreview
 from .split_dialog import DialogSplitter, SplitDialog
 from .theme import THEME_COLORS as C
+from .tooltips import TipEvents, file_tip, set_tip_rows
 from .widgets.menu_style import add_menu_heading
 
 Button = QDialogButtonBox.StandardButton
@@ -314,6 +315,7 @@ class SessionMenuController(QObject):
         self._export_worker = None
         menu.clear()
         menu.setToolTipsVisible(True)
+        TipEvents(menu)
         add_menu_heading(menu, "Log files")
         open_file = menu.addAction(menu_icon(FOLDER_PATH), "Open file…")
         open_file.setShortcut(QKeySequence("Ctrl+O"))
@@ -347,7 +349,7 @@ class SessionMenuController(QObject):
         for number, path in enumerate(paths, 1):
             label = file_label(path, paths).replace("&", "&&")
             action = self.menu.addAction(recent_file_icon(number, self.menu.font()), label)
-            action.setToolTip(str(path))
+            set_tip_rows(action, *file_tip(path), plain=str(path))
             action.triggered.connect(lambda _checked=False, path=path: self.window.load_file(path))
             self._recent_actions.append(action)
 

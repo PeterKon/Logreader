@@ -8,7 +8,7 @@ from time import sleep
 from unittest.mock import patch
 
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt, QThreadPool, QTimer
-from PySide6.QtGui import QFont, QFontDatabase, QTextCursor, QTextLine
+from PySide6.QtGui import QFont, QFontDatabase, QHelpEvent, QTextCursor, QTextLine
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QStyle, QStyleOptionSlider
 
@@ -21,6 +21,18 @@ from logreader.workers.work_queue import WorkQueue
 _app_data = TemporaryDirectory()
 os.environ["LOGREADER_HISTORY_DIR"] = str(Path(_app_data.name) / "history")
 os.environ["LOGREADER_SETTINGS_DIR"] = str(Path(_app_data.name) / "settings")
+
+
+def hover_tip(widget, pos=None):
+    from logreader.ui.tooltips import TipWindow
+
+    if pos is None:
+        pos = widget.rect().center()
+    QApplication.sendEvent(widget, QHelpEvent(QEvent.Type.ToolTip, pos, widget.mapToGlobal(pos)))
+    tips = [tip for tip in widget.findChildren(TipWindow) if tip.isVisible()]
+    if len(tips) != 1:
+        raise AssertionError(f"Expected one tip for {widget.objectName()}, found {len(tips)}")
+    return tips[0]
 
 
 def trigger_pattern_action(pattern_list, index, text):

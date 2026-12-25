@@ -15,11 +15,11 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollBar,
     QTextEdit,
-    QToolTip,
     QVBoxLayout,
     QWidget,
 )
 
+from .dialog_icons import ERROR_PATH
 from .results.range_loading import SparseLoader
 from .results.result_coordinates import TextPoint
 from .results.result_scrollbar import ScrollSurface
@@ -27,6 +27,8 @@ from .source_editor import SourceEditor
 from .source_model import SourcePresentation
 from .source_search import SourceMatches, iter_source_matches
 from .theme import THEME_COLORS, configure_action_button
+from .tip_icons import INFO_PATH
+from .tooltips import TipLine, hide_tip, set_tip_rows, show_tip
 from .widgets.input_menus import InputContextMenu, ScrollbarContextMenu
 from .widgets.search_widgets import search_count_text
 
@@ -108,17 +110,18 @@ class SourceView(QWidget):
         self.goto_input.setAccessibleName("Original source line number")
         # Leave space before the empty field's right-aligned caret.
         self.goto_input.setPlaceholderText("Line number ")
-        self.goto_input.setAlignment(Qt.AlignmentFlag.AlignRight)
-        self.goto_input.setMaximumWidth(125)
-        self.goto_input.setFixedHeight(28)
+        self.goto_input.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.goto_input.setMaximumWidth(126)
+        self.goto_input.setFixedHeight(30)
         InputContextMenu(self.goto_input)
         goto_layout.addWidget(self.goto_input)
         self.goto_button = QPushButton("Go to line")
         self.goto_button.setObjectName("sourceGoToLineButton")
-        self.goto_button.setFixedHeight(28)
+        self.goto_button.setFixedHeight(30)
         configure_action_button(self.goto_button)
         goto_layout.addWidget(self.goto_button)
         self.goto_input.returnPressed.connect(self.go_to_input)
+        self.goto_input.textChanged.connect(self._clear_line_error)
         self.goto_input.editingFinished.connect(self._format_line_input)
         self.goto_button.clicked.connect(self.go_to_input)
         return navigation
@@ -210,7 +213,7 @@ class SourceView(QWidget):
         self.search_status_changed.emit("")
         self._materialized = False
         self.goto_input.clear()
-        self.goto_input.setToolTip("Enter a line number to jump to")
+        self._set_line_hint()
         presentation = SourcePresentation(lines, total, snapshot_id)
         if self.editor.presentation.row_count:
             self._install_editor(presentation)
@@ -237,9 +240,6 @@ class SourceView(QWidget):
     def set_source(self, lines, total_line_count, *, snapshot_id=None):
         self._replace_snapshot(lines, total_line_count, snapshot_id or uuid4().hex,
                                "Empty source file" if not lines else "", loaded=True)
-
-    def _retained_range(self):
-        return f"Available lines: {self.first_line:,}-{self.total_line_count:,}" if self.lines else "Empty source file"
 
     def ensure_view(self):
         if not self._active or not self.isVisible():
@@ -288,10 +288,10 @@ class SourceView(QWidget):
     def go_to_line(self, number, *, highlight=True, center=True):
         row = number - self.first_line
         if not 0 <= row < len(self.lines):
-            self._show_line_error(f"Line {number:,} is not loaded. {self._retained_range()}")
+            self._set_line_hint(f"Line {number:,} isn’t loaded")
             return False
-        QToolTip.hideText()
-        self.goto_input.setToolTip("Enter a line number to jump to")
+        hide_tip(self.goto_input)
+        self._clear_line_error()
         self.goto_input.setText(f"{number:,}".replace(",", " "))
         self.clear_target()
         self._use_viewport_anchor()
@@ -322,10 +322,37 @@ class SourceView(QWidget):
                 self.clear_target()
         return super().eventFilter(watched, event)
 
-    def _show_line_error(self, message):
-        self.clear_target()
-        self.goto_input.setToolTip(message)
-        QToolTip.showText(self.goto_input.mapToGlobal(self.goto_input.rect().bottomLeft()), message, self.goto_input)
+    def _clear_line_error(self):
+        if self.goto_input.property("invalid"):
+            self._set_line_hint()
+
+    def _set_line_hint(self, error=""):
+        field = self.goto_input
+        if self.lines:
+            title = error or "Go to a loaded line"
+            detail = (f"Only line {self.first_line:,} is loaded." if len(self.lines) == 1
+                      else f"Available lines {self.first_line:,} to {self.total_line_count:,}")
+        elif self._has_snapshot:
+            title = "The source file is empty"
+            detail = "There are no lines to visit."
+        else:
+            title = "Source isn’t loaded"
+            detail = "Open a file to visit a line."
+        icon = ERROR_PATH if error or (self._has_snapshot and not self.lines) else INFO_PATH
+        rows = (TipLine(title, icon), TipLine(detail, role="number"))
+        set_tip_rows(field, *rows)
+        field.setAccessibleDescription(field.toolTip())
+        if bool(field.property("invalid")) != bool(error):
+            field.setProperty("invalid", bool(error))
+            field.style().unpolish(field)
+            field.style().polish(field)
+            field.update()
+        if error:
+            self.clear_target()
+            # Keep the hint visible if the pointer moves within the submit button.
+            show_tip(field, rows, field.parentWidget().rect().translated(-field.pos()))
+        else:
+            hide_tip(field)
 
     def _format_line_input(self):
         value = "".join(self.goto_input.text().split())
@@ -336,7 +363,7 @@ class SourceView(QWidget):
         self._format_line_input()
         value = "".join(self.goto_input.text().split())
         if not value.isascii() or not value.isdecimal() or len(value) > 20:
-            self._show_line_error(f"Enter a valid line number. {self._retained_range()}")
+            self._set_line_hint("Enter a line number")
             return
         self.go_to_line(int(value))
 

@@ -650,12 +650,11 @@ class ResultsView(ResultsControls):
         self._search_count_label.setVisible(bool(self._searched_query) and not active and not self._results_stale)
         self._source_button.setText("Go to results" if active else "Go to source")
         self._source_button.setIcon(self._navigation_icons["results" if active else "source"])
-        self._source_button.setToolTip("Open the results window" if active else "Open the original file")
+        self._update_view_tips()
         self._sync_search_input()
         with QSignalBlocker(self._line_wrap_check):
             self._line_wrap_check.setChecked(self._line_wrapping)
         self._search_input.setAccessibleName("Search retained source" if active else "Search results")
-        self._search_input.setToolTip("Search all loaded source lines" if active else "Search for matches in the results")
         if active:
             destination, self._source_destination = self._source_destination, None
             if destination is None:
