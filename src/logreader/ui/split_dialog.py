@@ -39,6 +39,29 @@ class _DialogHandle(QSplitterHandle):
         super().__init__(Qt.Orientation.Horizontal, splitter)
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setAccessibleName(splitter.handle_name)
+        self._mouse_active = False
+
+    def enterEvent(self, event):  # noqa: N802
+        self._mouse_active = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):  # noqa: N802
+        self._mouse_active = False
+        self.update()
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event):  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._mouse_active = True
+            self.update()
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):  # noqa: N802
+        super().mouseReleaseEvent(event)
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._mouse_active = False
+            self.update()
 
     def paintEvent(self, event):  # noqa: N802
         painter = QPainter(self)
@@ -46,7 +69,7 @@ class _DialogHandle(QSplitterHandle):
             painter.fillRect(0, self.height() // 2, self.width(), 1, QColor(C["ui_border"]))
             return
         x = self.width() // 2
-        active = self.underMouse() or self.hasFocus()
+        active = self._mouse_active or self.hasFocus()
         painter.fillRect(x, 0, self.width() - x, self.height(), QColor(C["ui_canvas"]))
         painter.fillRect(x, 0, 1, self.height(), QColor(C["ui_accent" if active else "ui_border"]))
         painter.setPen(Qt.PenStyle.NoPen)

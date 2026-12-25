@@ -500,6 +500,31 @@ class TabTests(unittest.TestCase):
             QTest.keyClick(topics, Qt.Key.Key_Down)
             self.assertEqual(topics.currentItem().text(), title)
 
+    def test_guide_divider_clears_highlight_on_release_until_hovered_again(self):
+        self.window.show()
+        self.window._show_user_guide()
+        dialog = self.window.findChild(UserGuideDialog)
+        self.app.processEvents()
+        handle = dialog.splitter.handle(1)
+        window = dialog.windowHandle()
+        start = handle.mapTo(dialog, handle.rect().center())
+        end = start + QPoint(40, 0)
+
+        def grip_color():
+            image = handle.grab().toImage()
+            return image.pixelColor(image.rect().center()).name()
+
+        QTest.mouseMove(window, start)
+        QTest.mousePress(window, Qt.MouseButton.LeftButton, pos=start)
+        QTest.mouseMove(window, end)
+        self.assertEqual(handle.mapTo(dialog, handle.rect().center()), end)
+        self.assertEqual(grip_color(), THEME_COLORS["ui_accent"])
+        QTest.mouseRelease(window, Qt.MouseButton.LeftButton, pos=end)
+        self.assertEqual(grip_color(), THEME_COLORS["ui_border_strong"])
+        QTest.mouseMove(window, start)
+        QTest.mouseMove(window, end)
+        self.assertEqual(grip_color(), THEME_COLORS["ui_accent"])
+
     def test_guide_keeps_topic_navigation_in_sync_at_narrow_widths(self):
         self.window.show()
         self.window._show_user_guide()
