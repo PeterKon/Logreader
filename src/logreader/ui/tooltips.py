@@ -139,7 +139,8 @@ class TipWindow(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         if owner.window().testAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen):
             self.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
-        self.anchor = QRect(owner.mapToGlobal(anchor.topLeft()), anchor.size())
+        self.rows = rows
+        self.anchor = anchor
         screen = QApplication.screenAt(self.anchor.center()) or owner.screen()
         bounds = screen.availableGeometry().adjusted(4, 4, -4, -4)
         self.setAccessibleName("\n".join(row.plain_text() for row in rows))
@@ -238,19 +239,31 @@ class TipWindow(QWidget):
         return False
 
 
-def hide_tip(owner=None):
+def _visible_tips(owner=None):
     widgets = QApplication.topLevelWidgets() if owner is None else owner.children()
     for tip in widgets:
         if isinstance(tip, TipWindow) and tip.isVisible():
-            tip.close()
+            yield tip
+
+
+def hide_tip(owner=None):
+    for tip in _visible_tips(owner):
+        tip.close()
 
 
 def show_tip(widget, rows, anchor=None):
-    hide_tip()
     if not widget.isVisible():
         return
+    target = widget.parentWidget() if widget.property("tipOnParent") else widget
+    if anchor is None:
+        anchor = target.rect()
+    area = QRect(target.mapToGlobal(anchor.topLeft()), anchor.size())
+    # Qt sends repeated help events while the pointer moves within a control.
+    if any(tip.anchor == area and tip.rows == rows for tip in _visible_tips(widget)):
+        return
+    hide_tip()
     QToolTip.hideText()
-    tip = TipWindow(widget, rows, widget.rect() if anchor is None else anchor)
+    tip = TipWindow(widget, rows, area)
     tip.show()
 
 
@@ -265,7 +278,7 @@ class TipEvents(QObject):
         if event.type() != QEvent.Type.ToolTip:
             return False
         target = widget
-        anchor = widget.rect()
+        anchor = None
         if isinstance(widget, QMenu):
             target = widget.actionAt(event.pos())
             if target is None:

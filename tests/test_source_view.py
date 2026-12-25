@@ -414,7 +414,9 @@ class SourceViewTests(unittest.TestCase):
         field = self.source.goto_input
         field.setFocus()
         hint = "Go to a loaded line\nAvailable lines 124,999 to 125,000"
-        self.assertEqual(hover_tip(field).accessibleName(), hint)
+        tip = hover_tip(field)
+        self.assertEqual(tip.accessibleName(), hint)
+        self.assertIs(hover_tip(field, QPoint(5, 5)), tip)
         QTest.keyClicks(field, "12a")
         QTest.keyClick(field, Qt.Key.Key_Return)
         self.app.processEvents()
@@ -422,6 +424,7 @@ class SourceViewTests(unittest.TestCase):
         self.assertTrue(field.hasFocus())
         self.assertTrue(field.property("invalid"))
         self.assertEqual(tip.accessibleName(), "Enter a line number\nAvailable lines 124,999 to 125,000")
+        self.assertIs(hover_tip(field), tip)
         QTest.keyClick(field, Qt.Key.Key_Backspace)
         self.assertFalse(tip.isVisible())
         self.assertFalse(field.property("invalid"))

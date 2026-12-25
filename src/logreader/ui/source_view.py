@@ -344,13 +344,14 @@ class SourceView(QWidget):
         field.setAccessibleDescription(field.toolTip())
         if bool(field.property("invalid")) != bool(error):
             field.setProperty("invalid", bool(error))
+            # Keep the error anchored to the field and button on both submit and hover.
+            field.setProperty("tipOnParent", bool(error))
             field.style().unpolish(field)
             field.style().polish(field)
             field.update()
         if error:
             self.clear_target()
-            # Keep the hint visible if the pointer moves within the submit button.
-            show_tip(field, rows, field.parentWidget().rect().translated(-field.pos()))
+            show_tip(field, rows)
         else:
             hide_tip(field)
 

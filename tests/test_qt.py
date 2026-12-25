@@ -222,6 +222,17 @@ class LogreaderQtTests(unittest.TestCase):
                     self.assertEqual(self.window._document.session.path, path)
                     self.assertEqual(results.toPlainText(), original)
 
+    def test_repeated_hover_within_a_control_keeps_its_tooltip_open(self):
+        self.window.show()
+        page = self.window._document
+        view = page.results_view
+        page.filter_panel._select_editor(3)
+        self.app.processEvents()
+        for widget in (view._search_input, view._maximize_button, page.filter_panel._limit_spin):
+            with self.subTest(control=widget.objectName()):
+                tip = hover_tip(widget, QPoint(5, 5))
+                self.assertIs(hover_tip(widget, widget.rect().bottomRight() - QPoint(5, 5)), tip)
+
     def test_drop_overlay_tracks_hover_leave_resize_and_drop(self):
         self.window.show()
         self.app.processEvents()
