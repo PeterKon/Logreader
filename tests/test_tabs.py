@@ -465,6 +465,28 @@ class TabTests(unittest.TestCase):
         window.close()
         self.assertFalse(dialog.isVisible())
 
+    def test_guide_navigation_skips_group_headings_and_the_troubleshooting_divider(self):
+        self.window.show()
+        self.window._show_user_guide()
+        dialog = self.window.findChild(UserGuideDialog)
+        topics = dialog.topics
+        self.assertEqual(topics.verticalScrollBar().maximum(), 0)
+        for title in ("Analyzing logs", "Patterns and options", "Reviewing results", "Saving and reusing work"):
+            heading, = topics.findItems(title, Qt.MatchFlag.MatchExactly)
+            QTest.mouseClick(topics.viewport(), Qt.MouseButton.LeftButton,
+                             pos=topics.visualItemRect(heading).center())
+            self.assertEqual(topics.currentItem().text(), "Analyze a log")
+
+        QTest.keyClick(topics, Qt.Key.Key_End)
+        self.assertEqual(topics.currentItem().text(), "Troubleshooting")
+        QTest.keyClick(topics, Qt.Key.Key_Up)
+        self.assertEqual(topics.currentItem().text(), "Sessions and exports")
+        QTest.keyClick(topics, Qt.Key.Key_Home)
+        self.assertEqual(topics.currentItem().text(), "Analyze a log")
+        QTest.keyClick(topics, Qt.Key.Key_Down)
+        QTest.keyClick(topics, Qt.Key.Key_Down)
+        self.assertEqual(topics.currentItem().text(), "Built-in patterns")
+
     def test_guide_keeps_topic_navigation_in_sync_at_narrow_widths(self):
         self.window.show()
         self.window._show_user_guide()
@@ -473,12 +495,12 @@ class TabTests(unittest.TestCase):
         dialog.resize(420, 400)
         self.assertFalse(dialog.topics.isVisible())
         self.assertTrue(dialog.picker.isVisible())
-        self.assertEqual(dialog.picker.currentText(), "Built-in patterns")
+        self.assertEqual(dialog.picker.currentText(), "Analyze all tabs")
         QTest.keyClick(dialog.picker, Qt.Key.Key_Down)
-        self.assertEqual(dialog.pages.currentWidget().accessibleName(), "Add text or a regular expression")
+        self.assertEqual(dialog.pages.currentWidget().accessibleName(), "Choose built-in patterns")
         dialog.resize(826, 580)
         self.assertTrue(dialog.topics.isVisible())
-        self.assertEqual(dialog.topics.currentItem().text(), "Text and Regex")
+        self.assertEqual(dialog.topics.currentItem().text(), "Built-in patterns")
 
     def test_guide_example_switches_and_clears_matches_without_changing_the_log_search(self):
         self.window.show()

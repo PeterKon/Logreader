@@ -1,7 +1,9 @@
 """Logreader's built-in user guide."""
 
-from PySide6.QtCore import QItemSelectionModel, Qt
-from PySide6.QtGui import QFont
+from collections.abc import Iterator
+
+from PySide6.QtCore import QItemSelectionModel, QSize, Qt
+from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
     QBoxLayout,
     QComboBox,
@@ -11,9 +13,11 @@ from PySide6.QtWidgets import (
     QLabel,
     QLayout,
     QListWidget,
+    QListWidgetItem,
     QPushButton,
     QScrollArea,
     QStackedWidget,
+    QStyledItemDelegate,
     QVBoxLayout,
     QWidget,
 )
@@ -26,17 +30,14 @@ GUIDE_TITLE = "User guide"
 
 _GUIDE_STYLE = f"""
     QLabel {{ color: {C['ui_menu_text']}; font-size: 14px; }}
-    QLabel#topicsHeading {{
-        color: {C['ui_menu_number']}; font-size: 13px; font-weight: 600;
-        border-bottom: 1px solid {C['ui_border']}; padding-left: 11px;
-    }}
     QListWidget#guideTopics {{
         background: {C['ui_caption']}; color: {C['ui_text']}; font-size: 14px;
         border: none; outline: none; padding: 0;
     }}
-    QListWidget#guideTopics::item {{ height: 43px; padding: 0 8px; border-radius: 5px; }}
-    QListWidget#guideTopics::item:hover {{ background: {C['ui_button']}; }}
-    QListWidget#guideTopics::item:selected {{ background: {C['selection']}; color: {C['ui_text']}; }}
+    QListWidget#guideTopics::item {{ height: 34px; padding: 0 8px 0 17px; border-radius: 5px; }}
+    QListWidget#guideTopics::item:disabled {{ padding: 4px 3px 0 5px; }}
+    QListWidget#guideTopics::item:enabled:hover {{ background: {C['ui_button']}; }}
+    QListWidget#guideTopics::item:enabled:selected {{ background: {C['selection']}; color: {C['ui_text']}; }}
     QFrame#pickerRow {{ border-bottom: 1px solid {C['ui_border']}; }}
     QComboBox {{
         color: {C['ui_text']}; background: {C['ui_canvas']}; font-size: 14px;
@@ -316,7 +317,48 @@ class _RelatedTopics(QFrame):
             layout.setSpacing(gap if fits else 2)
 
 
+class _TopicDivider(QStyledItemDelegate):
+    def paint(self, painter, option, index):
+        rect = option.rect.adjusted(8, 0, -8, 0)
+        painter.fillRect(rect.left(), rect.center().y(), rect.width(), 1, QColor(C["ui_border"]))
+
+
 class _TopicList(QListWidget):
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("guideTopics")
+        self.setAccessibleName("Guide topics")
+        self.setWordWrap(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
+
+    def add_heading(self, title: str | None):
+        item = QListWidgetItem(title or "", self)
+        item.setFlags(Qt.ItemFlag.NoItemFlags)
+        if title is None:
+            item.setSizeHint(QSize(0, 16))
+            self.setItemDelegateForRow(self.row(item), _TopicDivider(self))
+            return
+        font = self.font()
+        font.setPixelSize(13)
+        font.setWeight(QFont.Weight.DemiBold)
+        item.setFont(font)
+        item.setForeground(QColor(C["ui_pattern_heading"]))
+        item.setSizeHint(QSize(0, 32))
+
+    def moveCursor(self, action, modifiers):  # noqa: N802
+        index = super().moveCursor(action, modifiers)
+        # Home and Page Up/Down can land on a disabled heading.
+        if index.isValid() and not index.flags() & Qt.ItemFlag.ItemIsEnabled:
+            return index.siblingAtRow(index.row() + 1)
+        return index
+
+    def scrollTo(self, index, hint=QListWidget.ScrollHint.EnsureVisible):  # noqa: N802
+        previous = index.siblingAtRow(index.row() - 1)
+        if previous.isValid() and not previous.flags() & Qt.ItemFlag.ItemIsEnabled:
+            super().scrollTo(previous, hint)
+        super().scrollTo(index, hint)
+
     def selectionCommand(self, index, event=None):  # noqa: N802
         # The displayed article always has a selected topic, even after a Ctrl-click.
         flags = QItemSelectionModel.SelectionFlag
@@ -337,59 +379,42 @@ class UserGuideDialog(SplitDialog):
         self.body_layout.setSpacing(0)
         self.body_layout.parentWidget().setStyleSheet(_GUIDE_STYLE)
 
-        articles = _articles()
-        index = QWidget()
-        index.setMinimumWidth(174)
-        index_layout = QVBoxLayout(index)
-        index_layout.setContentsMargins(0, 0, 0, 0)
-        index_layout.setSpacing(5)
-        heading = QLabel("Topics")
-        heading.setObjectName("topicsHeading")
-        heading.setIndent(0)
-        heading.setFixedHeight(40)
-        index_layout.addWidget(heading)
         self.topics = _TopicList()
-        self.topics.setObjectName("guideTopics")
-        self.topics.setAccessibleName("Guide topics")
-        self.topics.setWordWrap(True)
-        self.topics.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.topics.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
-        self.topics.addItems(list(articles))
-        index_layout.addWidget(self.topics)
-
         self.picker_row = QFrame()
         self.picker_row.setObjectName("pickerRow")
         picker_layout = QHBoxLayout(self.picker_row)
         picker_layout.setContentsMargins(14, 9, 14, 11)
         self.picker = QComboBox()
         self.picker.setAccessibleName("Choose a guide topic")
-        self.picker.setModel(self.topics.model())
-        self.picker.setMaxVisibleItems(self.topics.count())
-        self.picker.activated.connect(self.topics.setCurrentRow)
+        self.picker.textActivated.connect(self._select_topic)
         picker_layout.addWidget(self.picker)
         self.picker_row.hide()
         self.body_layout.addWidget(self.picker_row)
 
         reading = QFrame()
         reading.setObjectName("guideReading")
-        reading.setMinimumWidth(300)
+        reading.setMinimumWidth(290)
         layout = QVBoxLayout(reading)
         layout.setContentsMargins(15, 0, 21, 0)
         layout.setSpacing(0)
         self.pages = QStackedWidget()
-        for article in articles.values():
-            self.pages.addWidget(article)
+        for heading, articles in _article_groups():
+            self.topics.add_heading(heading)
+            for name, article in articles.items():
+                item = QListWidgetItem(name, self.topics)
+                item.setData(Qt.ItemDataRole.UserRole, self.pages.addWidget(article))
+                self.picker.addItem(name)
+        self.picker.setMaxVisibleItems(self.picker.count())
         layout.addWidget(self.pages, 1)
         self.related = _RelatedTopics()
         for button in self.related.buttons:
-            button.clicked.connect(self._follow_link)
+            button.clicked.connect(lambda checked, link=button: self._select_topic(link.text()))
         layout.addWidget(self.related)
 
-        self.splitter = DialogSplitter(index, reading, handle_name="Topic list width", proportions=(1, 2))
+        self.splitter = DialogSplitter(self.topics, reading, handle_name="Topic list width", proportions=(1, 2))
         self.body_layout.addWidget(self.splitter, 1)
         self.topics.currentItemChanged.connect(self._show_topic)
-        self.topics.setCurrentRow(0)
-        self.topics.setFocus()
+        self._select_topic(self.picker.currentText())
 
     def _show_topic(self, current, previous):
         for item in (previous, current):
@@ -397,15 +422,15 @@ class UserGuideDialog(SplitDialog):
                 font = self.topics.font()
                 font.setWeight(QFont.Weight.DemiBold if item is current else QFont.Weight.Normal)
                 item.setFont(font)
-        row = self.topics.currentRow()
+        row = current.data(Qt.ItemDataRole.UserRole)
         self.picker.setCurrentIndex(row)
         self.pages.setCurrentIndex(row)
         page = self.pages.currentWidget()
         page.verticalScrollBar().setValue(0)
         self.related.set_topics(page.related)
 
-    def _follow_link(self):
-        item, = self.topics.findItems(self.sender().text(), Qt.MatchFlag.MatchExactly)
+    def _select_topic(self, name):
+        item, = self.topics.findItems(name, Qt.MatchFlag.MatchExactly)
         self.topics.setCurrentItem(item)
         (self.picker if self.picker.isVisible() else self.topics).setFocus()
 
@@ -426,7 +451,7 @@ class UserGuideDialog(SplitDialog):
         move_focus = self.topics.hasFocus() if compact else self.picker.hasFocus()
         left = self.splitter.widget(0)
         if not compact:
-            left.setMinimumWidth(max(190, round(self.width() * .26)))
+            left.setMinimumWidth(max(210, round(self.width() * .26)))
             left.setMaximumWidth(round(self.width() * .48))
         left.setVisible(not compact)
         self.picker_row.setVisible(compact)
@@ -434,8 +459,8 @@ class UserGuideDialog(SplitDialog):
             (self.picker if compact else self.topics).setFocus()
 
 
-def _articles() -> dict[str, _Article]:
-    return {
+def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
+    yield "Analyzing logs", {
         "Analyze a log": _Article(
             "Find errors in a log", ("Built-in patterns", "Results and source"),
             _steps(
@@ -455,6 +480,28 @@ def _articles() -> dict[str, _Article]:
                 "result and choose <b>Show in source</b>.",
             ),
         ),
+        "Analyze all tabs": _Article(
+            "Analyze several files at once", ("Profiles and defaults", "Context and scan limits"),
+            "Open or drop two or more logs. Each file opens in its own tab. <b>Analyze</b> scans the current tab.",
+            "Click the arrow next to <b>Analyze</b> to see the two choices under <b>Analyze all tabs</b>.",
+            _section(
+                "Use this tab's filters",
+                "Apply the current tab’s patterns, including its exclusive rules and exclusions, to every file "
+                "for one run. Each tab keeps its own context, scan limit and display options.",
+            ),
+            _section(
+                "Use each tab's filters",
+                "Run each file with its own patterns and options. For example, look for HTTP errors in a web log "
+                "and database issues in a server log.",
+            ),
+            _section(
+                "Review the results",
+                "The status bar shows totals across files. Select a tab to read its results. A shared run leaves "
+                "each tab’s pattern selections intact.",
+            ),
+        ),
+    }
+    yield "Patterns and options", {
         "Built-in patterns": _Article(
             "Choose built-in patterns", ("Text and Regex", "Profiles and defaults"),
             _section(
@@ -537,6 +584,8 @@ def _articles() -> dict[str, _Article]:
                 "pattern. <b>Line spacing</b> adds a gap between separate groups of lines.",
             ),
         ),
+    }
+    yield "Reviewing results", {
         "Results and source": _Article(
             "Trace a result to its source", ("Context and scan limits", "Bookmarks and notes"),
             _section(
@@ -561,26 +610,6 @@ def _articles() -> dict[str, _Article]:
                 "Use <b>Analyze</b> when you want new results from your patterns.",
             ),
         ),
-        "Analyze all tabs": _Article(
-            "Analyze several files at once", ("Profiles and defaults", "Context and scan limits"),
-            "Open or drop two or more logs. Each file opens in its own tab. <b>Analyze</b> scans the current tab.",
-            "Click the arrow next to <b>Analyze</b> to see the two choices under <b>Analyze all tabs</b>.",
-            _section(
-                "Use this tab's filters",
-                "Apply the current tab’s patterns, including its exclusive rules and exclusions, to every file "
-                "for one run. Each tab keeps its own context, scan limit and display options.",
-            ),
-            _section(
-                "Use each tab's filters",
-                "Run each file with its own patterns and options. For example, look for HTTP errors in a web log "
-                "and database issues in a server log.",
-            ),
-            _section(
-                "Review the results",
-                "The status bar shows totals across files. Select a tab to read its results. A shared run leaves "
-                "each tab’s pattern selections intact.",
-            ),
-        ),
         "Bookmarks and notes": _Article(
             "Bookmark a line and add a note", ("Results and source", "Sessions and exports"),
             _steps(
@@ -601,6 +630,8 @@ def _articles() -> dict[str, _Article]:
                 "Use <b>File</b> › <b>Save session…</b> to keep bookmarks and notes with your tabs.",
             ),
         ),
+    }
+    yield "Saving and reusing work", {
         "Profiles and defaults": _Article(
             "Reuse patterns and options", ("Analyze all tabs", "Sessions and exports"),
             _section(
@@ -646,6 +677,8 @@ def _articles() -> dict[str, _Article]:
                 "lines, select and copy them.",
             ),
         ),
+    }
+    yield None, {
         "Troubleshooting": _Article(
             "Missing matches or files", ("Exclusive and Exclude", "Context and scan limits"),
             _section(
