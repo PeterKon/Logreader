@@ -228,7 +228,7 @@ class LogreaderQtTests(unittest.TestCase):
         view = page.results_view
         page.filter_panel._select_editor(3)
         self.app.processEvents()
-        for widget in (view._search_input, view._maximize_button, page.filter_panel._limit_spin):
+        for widget in (view._maximize_button, page.filter_panel._limit_spin):
             with self.subTest(control=widget.objectName()):
                 tip = hover_tip(widget, QPoint(5, 5))
                 self.assertIs(hover_tip(widget, widget.rect().bottomRight() - QPoint(5, 5)), tip)

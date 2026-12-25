@@ -31,16 +31,9 @@ stroke(EXPAND_PATH, (13, 1), (8, 6))
 stroke(EXPAND_PATH, (5.5, 13), (1, 13), (1, 8.5))
 stroke(EXPAND_PATH, (1, 13), (6, 8))
 
-RESULTS_PATH = QPainterPath()
-for y, x in ((3.5, 1), (7.5, 3), (11.5, 5)):
-    stroke(RESULTS_PATH, (x, y), (14 - x, y))
-
 SEARCH_PATH = QPainterPath()
 SEARCH_PATH.addEllipse(QPointF(6, 6), 5, 5)
 stroke(SEARCH_PATH, (9.5, 9.5), (13, 13))
-
-UP_PATH = QPainterPath()
-stroke(UP_PATH, (3, 8.5), (7, 4.5), (11, 8.5))
 
 WRAP_PATH = QPainterPath()
 stroke(WRAP_PATH, (1, 2), (13, 2))

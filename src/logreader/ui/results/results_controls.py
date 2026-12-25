@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..bookmarks import ResultsBookmarks
-from ..menu_icons import DOWN_PATH, FILE_PATH, PROFILE_PATH
+from ..menu_icons import PROFILE_PATH
 from ..source_view import SourceView
 from ..theme import (
     THEME_COLORS,
@@ -35,7 +35,7 @@ from ..theme import (
     configure_clear_button,
     diagonal_resize_icon,
 )
-from ..tip_icons import EXPAND_PATH, RESULTS_PATH, SEARCH_PATH, UP_PATH, WRAP_PATH
+from ..tip_icons import EXPAND_PATH, WRAP_PATH
 from ..tooltips import set_tip
 from ..view_menu import toolbar_navigation_icons
 from ..widgets.input_menus import InputContextMenu, ScrollbarContextMenu
@@ -129,17 +129,8 @@ class ResultsControls(QWidget):
         header_layout.addStretch()
         self._add_search_counts(header_layout)
         header_layout.addWidget(self._build_search_controls(header), 1)
-        self._update_view_tips()
         self._add_wrapping_controls(header_layout, checkbox_factory)
         return header
-
-    def _update_view_tips(self):
-        if self._source_active:
-            set_tip(self._source_button, "Return to results", RESULTS_PATH, shortcut="Mouse Back")
-            set_tip(self._search_input, "Search all loaded lines", SEARCH_PATH, shortcut="Ctrl+F")
-        else:
-            set_tip(self._source_button, "View the original file", FILE_PATH, shortcut="Mouse Forward")
-            set_tip(self._search_input, "Search within results", SEARCH_PATH, shortcut="Ctrl+F")
 
     def _add_view_buttons(self, header_layout: QHBoxLayout) -> None:
         self._expand_icon = diagonal_resize_icon()
@@ -209,12 +200,7 @@ class ResultsControls(QWidget):
         button = QPushButton()
         configure_action_button(button)
         button.setObjectName(f"{direction}MatchButton")
-        label = f"{direction.capitalize()} match"
-        button.setAccessibleName(label)
-        if direction == "previous":
-            set_tip(button, label, UP_PATH, shortcut="Shift+Wheel ↑")
-        else:
-            set_tip(button, label, DOWN_PATH, shortcut="Shift+Wheel ↓")
+        button.setAccessibleName(f"{direction.capitalize()} match")
         button.setIcon(self._navigation_icons[direction])
         button.setIconSize(QSize(16, 16))
         button.setFixedSize(30, 28)
