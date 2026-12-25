@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QDialog,
     QDialogButtonBox,
+    QLabel,
     QLineEdit,
     QMenu,
     QTabBar,
@@ -27,6 +28,7 @@ from logreader.ui.bookmarks import (
     BookmarkNameDialog,
     BookmarkNotesDialog,
 )
+from logreader.ui.dialog_widgets import TextBlock
 from logreader.ui.document_page import DocumentPage
 from logreader.ui.results.results_model import SourceLocation
 from logreader.ui.results.results_view import ResultsView
@@ -282,13 +284,15 @@ class BookmarkTests(unittest.TestCase):
 
         def respond(dialog, response, note_only, warning):
             self.assertEqual(dialog.windowTitle(), "Delete note" if note_only else "Delete bookmark")
-            self.assertEqual(dialog.message.text(), warning)
-            self.assertEqual(dialog.target.text(), "A < B (Line 1,001)")
+            self.assertEqual(dialog.message.toPlainText() if dialog.message else "", warning)
+            self.assertEqual(dialog.target.toPlainText(), "A < B")
+            labels = [label.toPlainText() for label in dialog.findChildren(TextBlock)]
+            self.assertIn("Line 1,001", labels)
+            self.assertEqual("Keep my note" in labels, bool(bookmark.note))
             self.assertTrue(dialog.buttons.button(QDialogButtonBox.StandardButton.No).isDefault())
-            if not note_only:
-                self.assertEqual(dialog.buttons.button(QDialogButtonBox.StandardButton.No).text(), "Cancel")
-                self.assertEqual(dialog.buttons.button(QDialogButtonBox.StandardButton.Yes).text(), "Delete")
-            self.assertEqual(dialog.message.textFormat(), Qt.TextFormat.PlainText)
+            self.assertEqual(dialog.buttons.button(QDialogButtonBox.StandardButton.No).text(), "Cancel")
+            action = "Delete note" if note_only else "Delete bookmark and note" if bookmark.note else "Delete"
+            self.assertEqual(dialog.buttons.button(QDialogButtonBox.StandardButton.Yes).text(), action)
             if response == "close":
                 dialog.close()
             elif response in ("enter", "escape"):
@@ -298,9 +302,9 @@ class BookmarkTests(unittest.TestCase):
                 QTest.mouseClick(dialog.buttons.button(button), Qt.MouseButton.LeftButton)
 
         for note_only, note, warning in (
-                (True, "Keep my note", "This will delete the note."),
-                (False, "", "This will remove the bookmark."),
-                (False, "Keep my note", "This will remove the bookmark and delete its note.")):
+                (True, "Keep my note", "The bookmark will stay on line 1,001."),
+                (False, "", ""),
+                (False, "Keep my note", "The note will also be deleted.")):
             for response in ("no", "escape", "close", "enter", "yes"):
                 with self.subTest(note_only=note_only, note=note, response=response):
                     self.bookmarks.clear()
@@ -928,6 +932,9 @@ class BookmarkTests(unittest.TestCase):
 
         def edit_dialog(dialog, title, initial, name, accept):
             self.assertEqual(dialog.windowTitle(), title)
+            labels = [label.text() for label in dialog.findChildren(QLabel)]
+            self.assertIn("1,001", labels)
+            self.assertIn("ERROR: needle", labels)
             self.assertEqual(dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).text(),
                              "Add" if title == "Add bookmark" else "Rename")
             editor = dialog.findChild(QLineEdit)

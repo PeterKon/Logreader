@@ -1471,7 +1471,9 @@ class TabTests(unittest.TestCase):
                     # An active-tab failure still displays its own dialog.
                     self.window._select_document(second)
                     workers[1].signals.failed.emit(workers[1].request_id, "second failure")
-                    warning.assert_called_once_with(self.window, "Invalid filters", "second failure")
+                    warning.assert_called_once()
+                    self.assertEqual(warning.call_args.args, (self.window, "Analysis failed", "second failure"))
+                    self.assertEqual(warning.call_args.kwargs["subject"], second.session.path.name)
                     self.assertIn("second failure", second.status_message)
 
     def test_open_dialog_uses_active_directory_even_with_maximized_results(self):

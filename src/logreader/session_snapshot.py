@@ -135,6 +135,10 @@ class SessionTab:
         )
 
 
+class SessionNameError(ValueError):
+    pass
+
+
 @dataclass(frozen=True, slots=True)
 class SavedSession:
     name: str
@@ -148,7 +152,7 @@ class SavedSession:
                 or re.search(r'[<>:"/\\|?*\x00-\x1f\u2028\u2029]', name)
                 or re.fullmatch(r"(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9¹²³])",
                                 name.split(".")[0].rstrip(), flags=re.IGNORECASE)):
-            raise ValueError("Session name must be valid for a filename")
+            raise SessionNameError("Session name must be valid for a filename")
         object.__setattr__(self, "saved_at", utc_timestamp(self.saved_at))
         if not isinstance(self.tabs, (tuple, list)) or not self.tabs or any(
             not isinstance(tab, SessionTab) for tab in self.tabs

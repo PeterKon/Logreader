@@ -28,22 +28,49 @@ from PySide6.QtGui import (
     QPainterPath,
     QPen,
 )
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QMenu, QWidget
+from PySide6.QtWidgets import (
+    QDialog,
+    QDialogButtonBox,
+    QHBoxLayout,
+    QLabel,
+    QMenu,
+    QVBoxLayout,
+    QWidget,
+)
 
 from ..builtin_profiles import BUILTIN_PROFILES
 from ..filter_snapshot import FilterSnapshot
-from ..profiles import Profile, ProfileError, ProfileStore
-from .dialogs import CompactDialog, NameDialog, show_warning
+from ..profiles import (
+    InvalidProfileRegex,
+    Profile,
+    ProfileChanged,
+    ProfileError,
+    ProfileNameInUse,
+    ProfileStore,
+    ProfileUnavailable,
+)
+from .dialog_icons import OVERWRITE_PATH, REGEX_PATH
+from .dialog_messages import (
+    access_denied,
+    pattern_counts,
+    regex_advice,
+    settings_rows,
+    with_reason,
+)
+from .dialog_widgets import divider, file_line, label
+from .dialogs import ConfirmationDialog, NameDialog, show_warning
 from .document_page import DocumentPage
 from .menu_icons import (
     DELETE_PATH,
     FOLDER_PATH,
     MENU_ICON_COLOR,
     MENU_ICON_STROKE,
+    NAME_TAG_PATH,
     PROFILE_PATH,
     SAVE_PATH,
     menu_icon,
 )
+from .profile_errors import ProfileLoadDialog
 from .theme import THEME_COLORS, paint_selection_bar
 from .title_bar import TITLE_MENU_WIDTH, TitleMenu
 from .widgets.menu_style import add_menu_heading
@@ -255,48 +282,54 @@ class _ProfileRowOptions(QObject):
 class ProfileNameDialog(NameDialog):
     def __init__(
         self, parent: QWidget, save: Callable[[str], None], *, initial_name: str = "",
+        snapshot: FilterSnapshot | None = None, filename: str = "",
     ) -> None:
         super().__init__(parent, "Rename profile" if initial_name else "Save as new profile",
-                         "profile", save, initial_name=initial_name)
+                         "profile", save, initial_name=initial_name, icon=NAME_TAG_PATH if initial_name else PROFILE_PATH)
         if initial_name:
             self.buttons.button(QDialogButtonBox.StandardButton.Save).setText("Rename")
+        elif snapshot is not None:
+            self.body_layout.addWidget(divider())
+            summary = QVBoxLayout()
+            summary.setSpacing(7)
+            header = QHBoxLayout()
+            header.addWidget(label("Patterns and options", "heading"))
+            header.addLayout(file_line(filename, right=True), 1)
+            summary.addLayout(header)
+            summary.addWidget(label(pattern_counts(snapshot), "secondary", wrap=True))
+            self.body_layout.addLayout(summary)
+
+    def show_error(self, error):
+        if isinstance(error, ProfileNameInUse):
+            self.feedback.set_message("This name is in use. Choose another profile name.")
+        elif isinstance(error, (ProfileChanged, ProfileUnavailable)):
+            message = ("This profile changed on disk. Reopen Profiles to review the changes before renaming it."
+                       if isinstance(error, ProfileChanged) else str(error))
+            self.feedback.set_message(message, invalid=False)
+            self.name_input.setReadOnly(True)
+            button = QDialogButtonBox.StandardButton
+            self.set_buttons(button.Close, default=button.Close, primary=button.NoButton)
+            self.buttons.button(button.Close).setFocus()
+        elif access_denied(error):
+            self.feedback.set_message("Access denied. Check that you can save in the profiles folder.",
+                                      invalid=False)
+        else:
+            self.feedback.set_message(str(error), invalid=str(error).startswith("Profile name"))
 
 
-class _ProfileConfirmationDialog(CompactDialog):
-    def __init__(self, parent: QWidget, name: str, action: str, message: str) -> None:
-        super().__init__(f"{action} profile", parent)
-        self.setFixedWidth(420)
-        self.body_layout.setContentsMargins(14, 12, 14, 12)
-        self.buttons.setContentsMargins(14, 0, 14, 12)
-        self.target = QLabel(name)
-        self.target.setStyleSheet("font-weight: 600;")
-        self.message = QLabel(message)
-        for label in (self.target, self.message):
-            label.setTextFormat(Qt.TextFormat.PlainText)
-            label.setWordWrap(True)
-            self.body_layout.addWidget(label)
-        self.set_buttons(
-            QDialogButtonBox.StandardButton.Yes | QDialogButtonBox.StandardButton.No,
-            default=QDialogButtonBox.StandardButton.No,
-            destructive=QDialogButtonBox.StandardButton.Yes,
+class ProfileDeletionDialog(ConfirmationDialog):
+    def __init__(self, parent: QWidget, name: str) -> None:
+        super().__init__(parent, "Delete profile", "Delete", icon=DELETE_PATH, target=name, target_icon=PROFILE_PATH,
+                         message="Open tabs will keep the patterns and options from this profile.")
+
+
+class ProfileOverwriteDialog(ConfirmationDialog):
+    def __init__(self, parent: QWidget, name: str, filename: str, snapshot: FilterSnapshot) -> None:
+        super().__init__(
+            parent, "Overwrite profile", "Overwrite", icon=OVERWRITE_PATH, target=name, target_icon=PROFILE_PATH,
+            message=f"Replace the saved patterns and options with those from {filename}?",
+            rows=settings_rows(snapshot), width=476,
         )
-        self.buttons.button(QDialogButtonBox.StandardButton.Yes).setText(action)
-        cancel = self.buttons.button(QDialogButtonBox.StandardButton.No)
-        cancel.setText("Cancel")
-        cancel.setFocus()
-        self.fit_content()
-
-
-class ProfileDeletionDialog(_ProfileConfirmationDialog):
-    def __init__(self, parent: QWidget, name: str) -> None:
-        super().__init__(parent, name, "Delete",
-                         "Delete this saved profile? Settings already applied to open tabs will be kept.")
-
-
-class ProfileOverwriteDialog(_ProfileConfirmationDialog):
-    def __init__(self, parent: QWidget, name: str) -> None:
-        super().__init__(parent, name, "Overwrite",
-                         "Overwrite this saved profile with the current tab's settings?")
 
 
 class ProfileMenuController(QObject):
@@ -311,8 +344,8 @@ class ProfileMenuController(QObject):
         self.all_pages = all_pages
         self._store: ProfileStore | None = None
         self._profiles: tuple[Profile, ...] = ()
-        self._load_errors = ""
-        self._folder_available = True
+        self._load_errors = ()
+        self._folder_error = ""
         menu.setStyleSheet(f"""
             QMenu#profilesMenu::item {{ padding-left: 30px; padding-right: 40px; }}
             QMenu#savedProfilesMenu::item {{ padding-left: 20px; padding-right: 62px; }}
@@ -349,16 +382,20 @@ class ProfileMenuController(QObject):
             self._store = ProfileStore()
         return self._store
 
+    @property
+    def _folder_available(self) -> bool:
+        return not self._folder_error
+
     def refresh(self) -> None:
         try:
             result = self.store.load_all()
             self._profiles = result.profiles
-            self._load_errors = "\n\n".join(error.message for error in result.errors)
-            self._folder_available = True
+            self._load_errors = result.errors
+            self._folder_error = ""
         except (ValueError, OSError) as error:
             self._profiles = ()
-            self._load_errors = str(error)
-            self._folder_available = False
+            self._load_errors = ()
+            self._folder_error = str(error)
         saved = {profile.profile_id: profile for profile in self._profiles}
         for page in self.all_pages():
             if page.applied_profile is not None and page.applied_profile.profile_id not in _PRESET_IDS:
@@ -387,7 +424,7 @@ class ProfileMenuController(QObject):
             empty.setProperty("profileSymbol", "profile")
             empty.setEnabled(False)
         self.menu.addMenu(self._presets_menu)
-        if self._load_errors:
+        if self._load_errors or self._folder_error:
             self.menu.addAction("Show load errors…").triggered.connect(self.show_load_errors)
         folder = self.menu.addAction("Open profiles folder")
         folder.setProperty("profileSymbol", "folder")
@@ -503,6 +540,31 @@ class ProfileMenuController(QObject):
         if page is not None and page.applied_profile is not None and self._save_changes_action.isEnabled():
             self.update_profile(page.applied_profile)
 
+    def _profile_warning(self, operation: str, subject: str, error: Exception) -> None:
+        icon = PROFILE_PATH
+        details = True
+        if isinstance(error, InvalidProfileRegex):
+            icon = REGEX_PATH
+            subject = f"Regex matches · Entry {error.index}"
+            advice = f"{regex_advice(error.__cause__)} Then save the profile again."
+        elif isinstance(error, ProfileChanged):
+            action = "deleting" if operation == "delete" else "saving"
+            advice = f"This profile changed on disk. Reopen Profiles and review the changes before {action}."
+        elif isinstance(error, ProfileUnavailable):
+            advice = ("This profile is no longer available. Reopen Profiles to see the current list."
+                      if operation == "apply" else "This profile is no longer available. "
+                      "Reopen Profiles and check for load errors.")
+            details = "\n\n" in str(error)
+        elif access_denied(error):
+            verb = {"delete": "delete", "apply": "read"}.get(operation, "save")
+            advice = f"Access denied. Check that you can {verb} files in the profiles folder."
+        elif operation == "save":
+            advice = "Review the patterns and options for this tab, then save the profile again."
+        else:
+            advice = "Reopen Profiles and check the saved profile before trying again."
+        show_warning(self.window, f"Could not {operation} profile", str(error), subject=subject,
+                     icon=icon, advice=advice, details=details)
+
     def save_new(self) -> None:
         page = self._editable_page()
         if page is None:
@@ -512,10 +574,11 @@ class ProfileMenuController(QObject):
             # Validate filters before asking for a name.
             Profile("New profile", snapshot)
         except ValueError as error:
-            show_warning(self.window, "Could not save profile", str(error))
+            self._profile_warning("save", page.session.path.name, error)
             return
         dialog = ProfileNameDialog(
             self.window, lambda name: self._save_named(page, snapshot, name),
+            snapshot=snapshot, filename=page.session.path.name,
         )
         try:
             if dialog.exec() == QDialog.DialogCode.Accepted:
@@ -537,7 +600,7 @@ class ProfileMenuController(QObject):
             return
         try:
             snapshot = page.filter_panel.capture_snapshot()
-            dialog = ProfileOverwriteDialog(self.window, selected.name)
+            dialog = ProfileOverwriteDialog(self.window, selected.name, page.session.path.name, snapshot)
             try:
                 if dialog.exec() != QDialog.DialogCode.Accepted:
                     return
@@ -548,13 +611,13 @@ class ProfileMenuController(QObject):
             page._set_status(f"Profile updated: {updated.name}")
             self.refresh()
         except (ValueError, OSError) as error:
-            show_warning(self.window, "Could not update profile", str(error))
+            self._profile_warning("update", selected.name, error)
 
     def rename(self, selected: Profile) -> None:
         try:
             current = self.store.get(selected.profile_id)
         except (ValueError, OSError) as error:
-            show_warning(self.window, "Could not rename profile", str(error))
+            self._profile_warning("rename", selected.name, error)
             return
         dialog = ProfileNameDialog(
             self.window, lambda name: self.store.rename(current, name), initial_name=current.name,
@@ -581,7 +644,7 @@ class ProfileMenuController(QObject):
                     page._set_status(f"Profile deleted: {current.name}")
             self.refresh()
         except (ValueError, OSError) as error:
-            show_warning(self.window, "Could not delete profile", str(error))
+            self._profile_warning("delete", selected.name, error)
 
     def apply(self, selected: Profile) -> None:
         page = self._editable_page()
@@ -601,22 +664,36 @@ class ProfileMenuController(QObject):
                             if item.profile_id == selected.profile_id), None)
             if profile is None:
                 details = "\n\n".join(error.message for error in result.errors)
-                raise ProfileError(f"Profile '{selected.name}' is no longer available."
-                                   + (f"\n\n{details}" if details else ""))
+                raise ProfileUnavailable(f"Profile '{selected.name}' is no longer available."
+                                         + (f"\n\n{details}" if details else ""))
             page.apply_profile(profile)
         except (ValueError, OSError) as error:
-            show_warning(self.window, "Could not apply profile", str(error))
+            self._profile_warning("apply", selected.name, error)
         finally:
             self.update_state()
 
     def show_load_errors(self) -> None:
-        show_warning(self.window, "Could not load profiles", self._load_errors)
+        if self._folder_error:
+            show_warning(self.window, "Could not load profiles", self._folder_error, subject="Profiles folder",
+                         icon=FOLDER_PATH, advice="Check that you have permission to read the profiles folder, "
+                                                "then reopen Profiles.")
+        elif self._load_errors:
+            dialog = ProfileLoadDialog(self.window, self._load_errors)
+            try:
+                dialog.exec()
+            finally:
+                dialog.deleteLater()
 
     def open_folder(self) -> None:
+        directory = None
         try:
             directory = self.store.directory
             directory.mkdir(parents=True, exist_ok=True)
-            if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(directory))):
-                raise ProfileError(f"Could not open profiles folder: {directory}")
         except (ValueError, OSError) as error:
-            show_warning(self.window, "Could not open profiles folder", str(error))
+            show_warning(self.window, "Could not open profiles folder", str(error), icon=FOLDER_PATH,
+                         subject=str(directory or "Profiles folder"),
+                         advice=with_reason(error, "Check the profiles folder location and its permissions."))
+            return
+        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(directory))):
+            show_warning(self.window, "Could not open profiles folder", "Check that you can open this folder in File Explorer.",
+                         subject=str(directory), icon=FOLDER_PATH)

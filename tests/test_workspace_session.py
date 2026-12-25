@@ -64,9 +64,11 @@ class WorkspaceSessionTests(unittest.TestCase):
                 self.assertIs(self.window._document, page)
                 self.assertEqual(self.save_workspace().tabs, saved.tabs)
                 self.assertEqual(page.session.load_error, error)
-                self.assertTrue(page.file_warning.message.toPlainText().startswith(f"{tab.path}\n{error}"))
+                self.assertEqual(page.file_warning.path.toPlainText(), str(tab.path))
                 self.assertTrue(page.file_warning.retry.isEnabled())
                 if selected:
+                    self.assertFalse(page.file_warning.original.isHidden())
+                    self.assertIn(Path(selected).name, page.file_warning.message.toPlainText())
                     self.assertIn("another tab" if selected != str(unreadable) else "Invalid UTF-16",
                                   page.file_warning.message.toPlainText())
 
@@ -92,6 +94,8 @@ class WorkspaceSessionTests(unittest.TestCase):
                 wait_until(started.is_set)
                 self.assertEqual(self.save_workspace().tabs, (tab,))
                 self.assertFalse(page.file_warning.replace.isEnabled())
+                self.assertFalse(page.file_warning.retry.isEnabled())
+                self.assertEqual(page.file_warning.message.toPlainText(), f"Trying {candidate}")
                 with patch("logreader.ui.qt_app.QFileDialog.getOpenFileNames", return_value=([str(candidate)], "")):
                     self.window._open_button.click()
                 other = self.window._document

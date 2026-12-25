@@ -10,18 +10,30 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QHeaderView,
     QLabel,
     QPushButton,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QVBoxLayout,
 )
 
 from ..recent_files import recent_files
-from ..session_snapshot import SESSION_EXTENSION
+from ..session_snapshot import SESSION_EXTENSION, SessionNameError
 from ..sessions import SessionExistsError, SessionStore
 from ..workers.export_worker import ExportWorker
-from .dialogs import CompactDialog, NameDialog, confirm_action, show_warning
+from .bookmarks import BookmarkCaptureError
+from .dialog_icons import BOOKMARK_PATH, OVERWRITE_PATH, SWAP_PATH
+from .dialog_messages import access_denied, session_advice, with_reason
+from .dialog_widgets import ElidedLabel, TextBlock, divider, label
+from .dialogs import ActionDialog, NameDialog, confirm_action, show_warning
 from .file_labels import file_label
 from .menu_icons import (
+    DELETE_PATH,
     EXPORT_PATH,
+    FILE_PATH,
     FOLDER_PATH,
     RELOAD_PATH,
     SAVE_PATH,
@@ -37,6 +49,44 @@ from .widgets.menu_style import add_menu_heading
 Button = QDialogButtonBox.StandardButton
 
 
+def _tab_count(count: int, qualifier="") -> str:
+    return f"{count:,} {qualifier}tab{'s' if count != 1 else ''}"
+
+
+def _tab_list(paths, *, peers=None, bookmarks=None) -> QTreeWidget:
+    files = QTreeWidget()
+    files.setHeaderHidden(True)
+    files.setRootIsDecorated(False)
+    files.setUniformRowHeights(True)
+    files.setSelectionMode(QTreeWidget.SelectionMode.NoSelection)
+    files.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    files.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+    files.setStyleSheet(f"""
+        QTreeWidget {{ background: transparent; border: none; color: {C['body']}; font-size: 14px; outline: none; }}
+        QTreeWidget::item {{ height: 30px; padding: 0; border: none; }}
+    """)
+    files.setFixedHeight(30 * min(7, len(paths)))
+    if len(paths) <= 7:
+        files.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+    if bookmarks is not None:
+        files.setColumnCount(3)
+        files.header().setStretchLastSection(False)
+        files.header().setMinimumSectionSize(16)
+        files.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        files.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        files.setColumnWidth(2, 20)
+    file_icon = menu_icon(FILE_PATH, enabled_color=C["ui_muted"], stroke_width=1.3)
+    mark = menu_icon(BOOKMARK_PATH, enabled_color=C["ui_menu_number"], stroke_width=1.3)
+    for index, path in enumerate(paths):
+        item = QTreeWidgetItem(files, [file_label(path, peers or paths)])
+        item.setIcon(0, file_icon)
+        if bookmarks is not None:
+            item.setText(1, f"{bookmarks[index]:,}")
+            item.setTextAlignment(1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            item.setIcon(2, mark)
+    return files
+
+
 class SaveSessionDialog(NameDialog):
     def __init__(self, parent, store, tabs, selected_tab):
         self.store = store
@@ -44,14 +94,47 @@ class SaveSessionDialog(NameDialog):
         self.selected_tab = selected_tab
         self.saved_at = datetime.now(timezone.utc)
         self.suggestion = store.default_name(self.saved_at)
-        super().__init__(parent, "Save session", "session", self._write, initial_name=self.suggestion)
+        super().__init__(parent, "Save session", "session", self._write, icon=SESSION_PATH,
+                         initial_name=self.suggestion, width=494)
+        self.body_layout.addWidget(divider())
+        summary = QVBoxLayout()
+        summary.setSpacing(6)
+        titles = QHBoxLayout()
+        titles.addWidget(label(_tab_count(len(tabs), "open "), "heading"))
+        titles.addStretch()
+        titles.addWidget(label("Bookmarks", "heading"))
+        summary.addLayout(titles)
+        self.files = _tab_list(tuple(tab.path for tab in tabs), bookmarks=[len(tab.bookmarks) for tab in tabs])
+        self.files.setAccessibleName("Open tabs and bookmark counts")
+        summary.addWidget(self.files)
+        self.body_layout.addLayout(summary)
+
+    def show_error(self, error):
+        if access_denied(error):
+            self.feedback.set_message("Access denied. Check that you can save in the sessions folder.",
+                                      invalid=False)
+        elif isinstance(error.__cause__, SessionNameError):
+            self.feedback.set_message("Remove the colon from the session name." if ":" in self.name_input.text()
+                                      else "Choose a name that Windows can use for a filename.")
+        else:
+            self.feedback.set_message(str(error), invalid=False)
 
     def _write(self, name: str) -> bool:
         try:
             self.store.save(self.tabs, self.selected_tab, name=None if name == self.suggestion else name,
                             saved_at=self.saved_at)
         except SessionExistsError:
-            if not confirm_action(self, "Overwrite session", f'Overwrite “{name}” with the current tabs?', "Overwrite"):
+            try:
+                saved = self.store.load(self.store.directory / (name + SESSION_EXTENSION))
+                detail = _tab_count(len(saved.tabs), "saved ")
+            except (OSError, ValueError):
+                detail = "Could not load"
+            count = _tab_count(len(self.tabs), "open ")
+            if not confirm_action(
+                self, "Overwrite session", "Overwrite", icon=OVERWRITE_PATH, target=name, target_icon=SESSION_PATH,
+                detail=detail, cancel=Button.Cancel, message=f"Replace this session with your {count}? "
+                "This also replaces its patterns, options, bookmarks and notes.",
+            ):
                 return False
             self.store.save(self.tabs, self.selected_tab, name=name, saved_at=self.saved_at, overwrite=True)
         return True
@@ -128,12 +211,19 @@ class OpenSessionDialog(SplitDialog):
             return
         item = items[0]
         path = Path(item.data(0, Qt.ItemDataRole.UserRole))
-        if not confirm_action(self, "Delete session", f'Delete saved session “{item.text(0)}”?', "Delete"):
+        if not confirm_action(
+            self, "Delete session", "Delete" if item.paths else "Delete file", icon=DELETE_PATH,
+            target=item.text(0), target_icon=SESSION_PATH if item.paths else FILE_PATH, cancel=Button.Cancel,
+            detail=_tab_count(len(item.paths), "saved ") if item.paths else "Could not load",
+            message=("The saved bookmarks and notes will be deleted. Your log files will stay on disk." if item.paths
+                     else "Logreader can’t read this session. Deleting the session file will leave your log files on disk."),
+        ):
             return
         try:
             path.unlink(missing_ok=True)
         except OSError as error:
-            show_warning(self, "Could not delete session", str(error))
+            show_warning(self, "Could not delete session", str(error), subject=path.name, icon=SESSION_PATH,
+                         advice=with_reason(error, "Check that you can delete files in the sessions folder."))
             return
         # Stop fitting the list once the user has chosen a different height.
         previous_height = self.list.height()
@@ -161,29 +251,54 @@ class OpenSessionDialog(SplitDialog):
             # Re-read the selected file in case it changed while the list was open.
             self.selected_session = self.parentWidget().validate_session(SessionStore.load(path))
         except (OSError, ValueError) as error:
-            show_warning(self, "Could not open session", str(error))
+            show_warning(self, "Could not open session", str(error), subject=path.name,
+                         icon=SESSION_PATH, advice=session_advice(error))
             return
         super().accept()
 
 
-class ReplaceTabsDialog(CompactDialog):
-    def __init__(self, parent, session_name, tab_count):
-        super().__init__("Open session", parent)
+class ReplaceTabsDialog(ActionDialog):
+    def __init__(self, parent, session, current_paths):
+        single = len(current_paths) == 1
+        super().__init__("Replace the open tab?" if single else "Replace open tabs?", parent, SWAP_PATH)
         self.replace_tabs = False
-        self.setFixedWidth(480)
-        tabs = "the open tab" if tab_count == 1 else f"the {tab_count} open tabs"
-        message = QLabel(f'Opening “{session_name}” will replace {tabs}.')
-        message.setTextFormat(Qt.TextFormat.PlainText)
-        message.setWordWrap(True)
-        self.body_layout.addWidget(message)
-        self.set_buttons(Button.Save | Button.Discard | Button.Cancel,
-                         default=Button.Cancel, destructive=Button.Discard)
-        self.buttons.button(Button.Save).setText("Save current session")
+        self.setFixedWidth(588)
+        self.body_layout.setContentsMargins(0, 0, 0, 0)
+        self.body_layout.setSpacing(0)
+        columns = QHBoxLayout()
+        columns.setSpacing(0)
+        incoming = tuple(tab.path for tab in session.tabs)
+        peers = current_paths + incoming
+        for title, paths in (("Current session", current_paths), (session.name, incoming)):
+            pane = QFrame()
+            if paths is current_paths:
+                pane.setObjectName("currentSession")
+                pane.setStyleSheet(f"QFrame#currentSession {{ background: {C['ui_caption']}; "
+                                   f"border-right: 1px solid {C['ui_border']}; }}")
+            column = QVBoxLayout(pane)
+            column.setContentsMargins(20, 15, 20, 12)
+            column.setSpacing(5)
+            column.addWidget(ElidedLabel(title, "strong"))
+            column.addWidget(label(_tab_count(len(paths)), "detail"))
+            files = _tab_list(paths, peers=peers)
+            files.setAccessibleName(title)
+            column.addWidget(files)
+            column.addStretch()
+            columns.addWidget(pane, 1)
+        self.body_layout.addLayout(columns)
+        self.body_layout.addWidget(divider())
+        question = QVBoxLayout()
+        question.setContentsMargins(20, 14, 20, 15)
+        question.addWidget(TextBlock(f"Save your current session before opening “{session.name}”?"))
+        self.body_layout.addLayout(question)
+        self.set_buttons(Button.Save | Button.Discard | Button.Cancel, default=Button.Cancel,
+                         primary=Button.Save, destructive=Button.Discard)
+        self.buttons.button(Button.Save).setText("Save current session…")
         discard = self.buttons.button(Button.Discard)
-        discard.setText("Replace tabs")
+        discard.setText("Replace tab" if single else "Replace tabs")
+        self.buttons.layout().insertWidget(0, discard)
         discard.clicked.connect(self._replace)
         self.buttons.button(Button.Cancel).setFocus()
-        self.fit_content()
 
     def _replace(self):
         self.replace_tabs = True
@@ -264,10 +379,13 @@ class SessionMenuController(QObject):
             return
         try:
             path = Path(filename).resolve()
-            if os.path.normcase(str(path)) in self.window._documents_by_path:
-                raise ValueError("Choose a different name. This file is open in Logreader.")
         except (OSError, RuntimeError, ValueError) as error:
-            show_warning(self.window, "Could not export results", str(error))
+            show_warning(self.window, "Could not export results", str(error), subject=filename, icon=EXPORT_PATH,
+                         advice=with_reason(error, "Choose a folder where you can save files and export again."))
+            return
+        if os.path.normcase(str(path)) in self.window._documents_by_path:
+            show_warning(self.window, "Could not export results",
+                         "This file is open in Logreader. Export the results with a different name.", subject=path.name)
             return
         self._export_worker = ExportWorker(path, report.export_lines())
         self._export_worker.signals.finished.connect(self._export_finished)
@@ -290,7 +408,9 @@ class SessionMenuController(QObject):
             previous = page.active_status_message if page else "Ready"
             status.showMessage(previous if error else f"Results exported to {path}")
         if error:
-            show_warning(self.window, "Could not export results", f"{path}\n{error}")
+            show_warning(self.window, "Could not export results", f"{path}\n{error}", subject=str(path),
+                         icon=EXPORT_PATH, advice=with_reason(
+                             error, "Choose a folder where you can save files and export again."))
 
     def save_session(self) -> bool:
         try:
@@ -299,8 +419,15 @@ class SessionMenuController(QObject):
                 return dialog.exec() == QDialog.DialogCode.Accepted
             finally:
                 dialog.deleteLater()
+        except BookmarkCaptureError as error:
+            show_warning(self.window, "Could not save session", str(error), icon=BOOKMARK_PATH,
+                         subject=f"Line {error.line:,}", advice="Logreader couldn’t save this bookmark. "
+                         "Check the bookmarked line and save the session again.")
+            return False
         except (OSError, ValueError) as error:
-            show_warning(self.window, "Could not save session", str(error))
+            show_warning(self.window, "Could not save session", str(error), icon=SESSION_PATH,
+                         subject="Current session", advice=with_reason(
+                             error, "Check the open tabs and the sessions folder, then save the session again."))
             return False
 
     def open_session(self):
@@ -314,7 +441,8 @@ class SessionMenuController(QObject):
 
         count = self.window._tabs.count()
         if count:
-            prompt = ReplaceTabsDialog(self.window, session.name, count)
+            current_paths = tuple(self.window._pages.widget(i).session.path for i in range(count))
+            prompt = ReplaceTabsDialog(self.window, session, current_paths)
             try:
                 if prompt.exec() != QDialog.DialogCode.Accepted:
                     return
@@ -326,4 +454,5 @@ class SessionMenuController(QObject):
         try:
             self.window.restore_session(session)
         except (OSError, ValueError, RuntimeError) as error:
-            show_warning(self.window, "Could not open session", str(error))
+            show_warning(self.window, "Could not open session", str(error), subject=session.name,
+                         icon=SESSION_PATH, advice=session_advice(error))

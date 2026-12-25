@@ -114,6 +114,9 @@ class MultiFileWorkTests(unittest.TestCase):
         with patch("logreader.ui.qt_app.show_warning") as warning:
             window.analyze_all(True)
         warning.assert_called_once()
+        self.assertEqual(warning.call_args.args[1], "Invalid filters")
+        self.assertEqual(warning.call_args.kwargs["subject"], "[")
+        self.assertIn("closing bracket", warning.call_args.kwargs["advice"])
         for page, original in zip((first, second), results, strict=True):
             self.assertIs(page.session.analysis, original)
             self.assertIsNone(page._analysis_worker)

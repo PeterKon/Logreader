@@ -10,7 +10,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel
 
 from logreader.ui.bookmarks import Bookmark, BookmarkNameDialog, BookmarkNotesDialog
-from logreader.ui.dialogs import show_warning
+from logreader.ui.dialogs import WarningDialog, show_warning
 from logreader.ui.filter_panel import PatternEditDialog
 from logreader.ui.results.results_model import SourceLocation
 from qt_helpers import qt_application, retire_window
@@ -110,6 +110,26 @@ class CompactDialogTests(unittest.TestCase):
         self.assertLessEqual(dialog.editor.geometry().bottom(), dialog.body_layout.parentWidget().height())
         self.assertLess(dialog.buttons.button(QDialogButtonBox.StandardButton.Cancel).x(),
                         dialog.buttons.button(QDialogButtonBox.StandardButton.Save).x())
+
+    def test_warning_details_preserve_diagnostics_without_displacing_the_actions(self):
+        diagnostic = "Can’t open <a> & <b>\n" * 80
+        dialog = self.show(WarningDialog(
+            None, "Could not open session", diagnostic, subject="sessions/" + "x" * 220 + ".lrsess",
+            advice="Choose a different session.",
+        ))
+        collapsed = dialog.size()
+        self.assertFalse(dialog.details.isVisible())
+        dialog.toggle.click()
+        self.app.processEvents()
+        self.assertTrue(dialog.details.isVisible())
+        self.assertEqual(dialog.details.toPlainText(), diagnostic)
+        self.assertGreater(dialog.details.verticalScrollBar().maximum(), 0)
+        self.assertGreater(dialog.height(), collapsed.height())
+        self.assertEqual(dialog.width(), collapsed.width())
+        dialog.toggle.click()
+        self.app.processEvents()
+        self.assertFalse(dialog.details.isVisible())
+        self.assertEqual(dialog.size(), collapsed)
 
     def test_warning_is_plain_text_and_close_rejects(self):
         observed = []

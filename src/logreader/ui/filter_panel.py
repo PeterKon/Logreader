@@ -23,7 +23,6 @@ from PySide6.QtGui import (
     QColor,
     QCursor,
     QFont,
-    QFontDatabase,
     QMouseEvent,
     QPainter,
     QPainterPath,
@@ -80,7 +79,11 @@ from ..config import (
 from ..file_loader import DEFAULT_MAX_LINES_SCANNED
 from ..filter_snapshot import FilterSnapshot, PatternSnapshot
 from ..regex_presets import REGEX_PRESET_NAMES, REGEX_PRESETS
-from .dialogs import CompactDialog, NameDialog
+from .dialog_icons import REGEX_PATH, TEXT_PATH
+from .dialog_messages import regex_advice
+from .dialog_widgets import ElidedLabel, FieldError, TextBlock
+from .dialog_widgets import label as dialog_label
+from .dialogs import ActionDialog, NameDialog
 from .menu_icons import NAME_TAG_PATH, PLUS_PATH, menu_icon
 from .theme import (
     THEME_COLORS,
@@ -122,31 +125,41 @@ class PatternEditor(QPlainTextEdit):
             super().insertFromMimeData(source)
 
 
-class PatternEditDialog(CompactDialog):
-    def __init__(self, pattern: str, *, is_regex: bool, parent: QWidget) -> None:
-        super().__init__("Edit regex" if is_regex else "Edit pattern", parent, resizable=True)
+def _pattern_heading(is_regex: bool) -> str:
+    return "Regular expression" if is_regex else "Text to match"
+
+
+class PatternEditDialog(ActionDialog):
+    def __init__(self, pattern: str, *, is_regex: bool, parent: QWidget, name: str = "") -> None:
+        super().__init__("Edit regex" if is_regex else "Edit pattern", parent,
+                         REGEX_PATH if is_regex else TEXT_PATH, resizable=True)
         self._is_regex = is_regex
         self.setObjectName("patternEditDialog")
-        self.resize(620, 300)
-        self.setMinimumSize(400, 240)
+        self.resize(578, 286)
+        self.setMinimumWidth(400)
         layout = self.body_layout
+        header = QHBoxLayout()
+        header.addWidget(dialog_label(_pattern_heading(is_regex), "heading"))
+        if name and name != pattern:
+            caption = ElidedLabel(name, "detail")
+            caption.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            header.addWidget(caption, 1)
+        layout.addLayout(header)
         self.editor = PatternEditor(pattern)
-        self.editor.setAccessibleName("Regex" if is_regex else "Pattern")
-        font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
-        font.setPointSizeF(self.font().pointSizeF())
-        self.editor.setFont(font)
+        self.editor.setObjectName("patternEditor")
+        self.editor.setMinimumHeight(56)
+        self.editor.setAccessibleName(_pattern_heading(is_regex))
         self.editor.setTabChangesFocus(True)
         layout.addWidget(self.editor, 1)
-        self.error_label = QLabel()
-        self.error_label.setWordWrap(True)
-        self.error_label.setTextFormat(Qt.TextFormat.PlainText)
-        self.error_label.setStyleSheet(f"color: {THEME_COLORS['ui_excluded']};")
-        self.error_label.hide()
-        layout.addWidget(self.error_label)
+        self.feedback = FieldError(self.editor)
+        self.error_label = self.feedback.label
+        layout.addWidget(self.feedback)
+        self.editor.textChanged.connect(self.feedback.clear)
         self.set_buttons(
             QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel,
             default=QDialogButtonBox.StandardButton.Save,
         )
+        self.buttons.layout().insertWidget(0, dialog_label("One line only", "detail"))
         self.editor.setFocus()
 
     def pattern(self) -> str:
@@ -154,17 +167,18 @@ class PatternEditDialog(CompactDialog):
 
     def accept(self) -> None:
         pattern = self.pattern()
-        error = "Pattern cannot be empty." if not pattern else ""
+        error = ""
         if self.editor.has_line_break(self.editor.toPlainText()):
             error = "Pattern must be on one line."
-        if not error and self._is_regex:
+        elif not pattern:
+            error = "Enter a regular expression." if self._is_regex else "Enter the text to match."
+        elif self._is_regex:
             try:
                 re.compile(pattern)
-            except re.error as exc:
-                error = f"Invalid regex: {exc}"
+            except (re.error, OverflowError, RecursionError) as exc:
+                error = regex_advice(exc)
         if error:
-            self.error_label.setText(error)
-            self.error_label.show()
+            self.feedback.set_message(error)
             self.editor.setFocus()
             return
         super().accept()
@@ -1640,7 +1654,7 @@ class FilterPanel(QGroupBox):
         pattern_list.setItemWidget(item, row)
 
     def _edit_pattern(self, row: SearchPatternRow) -> None:
-        dialog = PatternEditDialog(row.pattern, is_regex=row.is_regex, parent=self)
+        dialog = PatternEditDialog(row.pattern, is_regex=row.is_regex, parent=self, name=row.label)
         try:
             if dialog.exec() != QDialog.DialogCode.Accepted:
                 return
@@ -1668,8 +1682,15 @@ class FilterPanel(QGroupBox):
             if key := item.data(RESULT_KEY_ROLE):
                 self.result_label_changed.emit(key, pattern_result_label(row.pattern, name, is_regex=row.is_regex))
 
-        dialog = NameDialog(self, "Rename pattern", "pattern", save, initial_name=row.label, allow_empty=True)
+        dialog = NameDialog(self, "Rename pattern", "pattern", save, initial_name=row.label, allow_empty=True,
+                            field_title="Display name", width=482)
+        context = QVBoxLayout()
+        context.setSpacing(5)
+        context.addWidget(dialog_label(_pattern_heading(row.is_regex), "heading"))
+        context.addWidget(TextBlock(row.pattern, "code", lines=3))
+        dialog.body_layout.insertLayout(0, context)
         dialog.name_input.setPlaceholderText(row.pattern)
+        dialog.body_layout.addWidget(dialog_label("Leave the name blank to use the pattern itself.", "detail"))
         dialog.buttons.button(QDialogButtonBox.StandardButton.Save).setText("Rename")
         try:
             dialog.exec()

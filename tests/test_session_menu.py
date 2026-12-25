@@ -10,12 +10,19 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QMenu, QWidgetAction
+from PySide6.QtWidgets import (
+    QDialog,
+    QDialogButtonBox,
+    QMenu,
+    QTreeWidget,
+    QWidgetAction,
+)
 
 from logreader.filter_snapshot import FilterSnapshot, PatternSnapshot
 from logreader.profiles import Profile, ProfileStore
 from logreader.session_snapshot import SessionTab
 from logreader.sessions import SessionError, SessionStore
+from logreader.ui.dialog_widgets import TextBlock
 from logreader.ui.dialogs import CompactDialog
 from logreader.ui.qt_app import LogreaderWindow
 from logreader.ui.results.results_model import SourceLocation
@@ -71,6 +78,9 @@ class SessionMenuTests(unittest.TestCase):
     def test_save_restart_recover_and_reopen_through_file_menu(self):
         def save_as(name):
             def save(dialog):
+                rows = [dialog.files.topLevelItem(i) for i in range(dialog.files.topLevelItemCount())]
+                self.assertEqual([row.text(1) for row in rows], ["2", "2", "0"])
+                self.assertEqual(rows[1].text(0), moved.session.path.name)
                 dialog.name_input.setText(name)
                 dialog.buttons.button(Button.Save).click()
             with respond_to_dialog(SaveSessionDialog, save):
@@ -402,8 +412,9 @@ class SessionMenuTests(unittest.TestCase):
         def choose_name(dialog):
             dialog.name_input.setText("../invalid")
             dialog.accept()
-            self.assertIn("filename", dialog.error_label.text())
+            self.assertIn("filename", dialog.error_label.toPlainText())
             dialog.name_input.setText("Incident")
+            self.assertFalse(dialog.name_input.property("invalid"))
             with patch.object(CompactDialog, "exec", self.click(Button.Cancel)):
                 dialog.accept()
             self.assertEqual(dialog.result(), QDialog.DialogCode.Rejected)
@@ -537,7 +548,9 @@ class SessionMenuTests(unittest.TestCase):
         dialog.list.setCurrentItem(row)
 
         def cancel(prompt):
-            self.assertIn('Delete saved session “Investigation”?', [label.text() for label in prompt.findChildren(QLabel)])
+            self.assertEqual(prompt.target.toPlainText(), "Investigation")
+            self.assertIn("1 saved tab", [label.toPlainText() for label in prompt.findChildren(TextBlock)])
+            self.assertIn("Your log files will stay on disk", prompt.message.toPlainText())
             self.assertTrue(prompt.buttons.button(Button.Cancel).isDefault())
             return self.click(Button.Cancel)(prompt)
 
@@ -548,7 +561,9 @@ class SessionMenuTests(unittest.TestCase):
         with patch.object(CompactDialog, "exec", self.click(Button.Yes)), \
                 patch.object(Path, "unlink", side_effect=PermissionError("File in use")):
             dialog.delete_button.click()
-        self.warning.assert_called_once_with(dialog, "Could not delete session", "File in use")
+        self.warning.assert_called_once()
+        self.assertEqual(self.warning.call_args.args, (dialog, "Could not delete session", "File in use"))
+        self.assertEqual(self.warning.call_args.kwargs["subject"], target.name)
         self.assertTrue(target.exists())
         self.assertIs(dialog.list.currentItem(), row)
 
@@ -605,11 +620,21 @@ class SessionMenuTests(unittest.TestCase):
             with patch.object(SessionStore, "save", side_effect=SessionError("Disk full")):
                 dialog.accept()
             self.assertEqual(dialog.result(), QDialog.DialogCode.Rejected)
-            self.assertIn("Disk full", dialog.error_label.text())
+            self.assertIn("Disk full", dialog.error_label.toPlainText())
+            self.assertFalse(dialog.name_input.property("invalid"))
             return self.click(Button.Cancel)(dialog)
 
+        def cancel_replace(dialog):
+            current, incoming = dialog.findChildren(QTreeWidget)
+            self.assertEqual(current.topLevelItem(0).text(0), self.original.name)
+            self.assertEqual(incoming.topLevelItem(0).text(0), self.incoming.path.name)
+            self.assertTrue(dialog.buttons.button(Button.Cancel).isDefault())
+            self.assertTrue(dialog.buttons.button(Button.Save).property("primary"))
+            self.assertEqual(dialog.buttons.button(Button.Discard).text(), "Replace tab")
+            QTest.keyClick(dialog, Qt.Key.Key_Return)
+
         with patch.object(OpenSessionDialog, "exec", self.click(Button.Open)):
-            with patch.object(ReplaceTabsDialog, "exec", self.click(Button.Cancel)), \
+            with respond_to_dialog(ReplaceTabsDialog, cancel_replace), \
                     patch.object(SaveSessionDialog, "exec", side_effect=AssertionError("Save after cancel")):
                 self.open.trigger()
             self.assertIs(self.window._document, original)

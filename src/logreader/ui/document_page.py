@@ -21,7 +21,7 @@ from ..workers.work_queue import WorkScheduler
 from .filter_panel import FilterPanel, VisibleCheckBox
 from .results.presentation import display_counts
 from .results.results_view import ResultsView
-from .unavailable_file import UnavailableFileWarning
+from .unavailable_file import ALREADY_OPEN, UnavailableFileWarning
 
 ANALYSIS_BUSY_DELAY_MS = 40
 
@@ -36,6 +36,7 @@ class DocumentPage(QWidget):
     """Own one document independently of the window presenting its status."""
 
     analysis_finished = Signal()
+    filters_invalid = Signal(object)
     analysis_failed = Signal(str)
     analysis_requested = Signal()
     status_changed = Signal(str)
@@ -260,6 +261,7 @@ class DocumentPage(QWidget):
     def _show_loaded_log(self, path: Path, loaded: LoadedLog) -> None:
         self.file_warning.hide()
         self.match_count = None
+        self.results_view.bookmarks.filename = path.name
         self.results_view.set_source(
             loaded.lines, loaded.total_line_count, snapshot_id=self.session.snapshot_id,
         )
@@ -338,7 +340,7 @@ class DocumentPage(QWidget):
             return
         limit = self.filter_panel.capture_snapshot().max_lines_scanned
         request_id = self.session.begin_loading(path, replacement=True)
-        self.file_warning.set_detail(f"Trying {path}", busy=True)
+        self.file_warning.set_replacement(path)
         self._queue_load(request_id, path, limit)
         self.busy_changed.emit()
 
@@ -385,7 +387,7 @@ class DocumentPage(QWidget):
             # Include any note edits made while the file was being read.
             records = self._capture_bookmarks()
             if replacing and self._claim_replacement is not None and not self._claim_replacement(self, candidate):
-                self._fail_load(request_id, "This file is already open in another tab.")
+                self._fail_load(request_id, ALREADY_OPEN)
                 return
             self._pending_bookmarks = records
         if not self.session.complete_loading(request_id, loaded):
@@ -417,7 +419,7 @@ class DocumentPage(QWidget):
         elif self.unavailable_session_file:
             self.file_warning.show_failure(self.session.path, self.session.load_error)
             if attempted != self.session.path:
-                self.file_warning.set_detail(f"Could not use {attempted}\n{message}")
+                self.file_warning.set_replacement(attempted, message)
             self._set_status(f"File unavailable: {self.session.path.name}")
         else:
             self._set_status(f"Could not load {self.session.path.name}: {message}. Press Analyze to retry.")
@@ -434,9 +436,9 @@ class DocumentPage(QWidget):
         try:
             config = self.build_config()
             config.search_patterns()  # Validate before discarding the loaded snapshot.
-        except ValueError as error:
+        except (ValueError, RecursionError, OverflowError) as error:
             self._set_status(f"Analysis failed: {error}")
-            self.analysis_failed.emit(str(error))
+            self.filters_invalid.emit(error)
             return None
 
         return config

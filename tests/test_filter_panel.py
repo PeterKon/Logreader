@@ -738,12 +738,18 @@ class FilterPanelTests(unittest.TestCase):
 
         def cancel(dialog):
             dialog.show()
+            dialog.resize(dialog.minimumSize())
             buttons = dialog.findChild(QDialogButtonBox)
-            for invalid, message in (("  ", "Pattern cannot be empty."), ("[", "Invalid regex:")):
+            for invalid, message in (("  ", "Enter a regular expression."), ("[", "Add a closing bracket"),
+                                     ("status=(500", "Add a closing parenthesis for the group at position 7.")):
                 dialog.editor.setPlainText(invalid)
+                self.assertFalse(dialog.error_label.isVisible())
                 buttons.button(QDialogButtonBox.StandardButton.Save).click()
+                self.app.processEvents()
                 self.assertTrue(dialog.isVisible())
-                self.assertTrue(dialog.error_label.text().startswith(message))
+                self.assertGreaterEqual(dialog.editor.viewport().height(), dialog.editor.fontMetrics().height())
+                self.assertTrue(dialog.editor.property("invalid"))
+                self.assertTrue(dialog.error_label.toPlainText().startswith(message))
                 self.assertEqual(self.panel.build_config(), before)
             dialog.editor.setPlainText("changed")
             buttons.button(QDialogButtonBox.StandardButton.Cancel).click()
@@ -788,7 +794,7 @@ class FilterPanelTests(unittest.TestCase):
                     editor.setPlainText("first" + line_break + "second")
                     dialog.accept()
                     self.assertTrue(dialog.isVisible())
-                    self.assertEqual(dialog.error_label.text(), "Pattern must be on one line.")
+                    self.assertEqual(dialog.error_label.toPlainText(), "Pattern must be on one line.")
                     editor.setPlainText("original")
             editor.selectAll()
             clipboard.setText(r"first\nsecond")

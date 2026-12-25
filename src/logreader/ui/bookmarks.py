@@ -13,19 +13,21 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QHBoxLayout,
-    QLabel,
-    QLineEdit,
     QMenu,
     QPlainTextEdit,
     QPushButton,
     QStyle,
     QTabBar,
     QToolTip,
+    QVBoxLayout,
     QWidget,
 )
 
 from ..session_snapshot import BookmarkSnapshot
-from .dialogs import CompactDialog
+from .dialog_icons import BOOKMARK_PATH, NOTE_PATH
+from .dialog_widgets import ElidedLabel, file_line, label, preview
+from .dialogs import ActionDialog, ConfirmationDialog
+from .menu_icons import DELETE_PATH, NAME_TAG_PATH
 from .results.results_model import ResultLocation, SourceLocation
 from .theme import THEME_COLORS, configure_action_button
 from .widgets.input_menus import InputContextMenu
@@ -33,6 +35,12 @@ from .widgets.menu_style import style_checkbox_menu, style_menu
 
 if TYPE_CHECKING:
     from .results.results_view import ResultsView
+
+
+class BookmarkCaptureError(ValueError):
+    def __init__(self, line: int):
+        super().__init__(f"Could not capture bookmark on line {line:,}")
+        self.line = line
 
 
 @dataclass(slots=True)
@@ -96,105 +104,77 @@ class BookmarkNoteIcon(QWidget):
         painter.end()
 
 
-class BookmarkNameDialog(CompactDialog):
-    def __init__(self, title, name, parent=None):
-        super().__init__(title, parent)
-        self.setFixedWidth(420)
-        label = QLabel("Name", self)
-        self.body_layout.addWidget(label)
-        self.editor = QLineEdit(name, self)
-        self.editor.setAccessibleName("Name")
-        label.setBuddy(self.editor)
+class BookmarkNameDialog(ActionDialog):
+    def __init__(self, title, name, parent=None, *, filename="", line=None, excerpt=None):
+        action = title.removesuffix(" bookmark")
+        super().__init__(title, parent, BOOKMARK_PATH if action == "Add" else NAME_TAG_PATH)
+        self.setFixedWidth(480)
+        context = QVBoxLayout()
+        context.setSpacing(8)
+        if filename:
+            context.addLayout(file_line(filename))
+        if excerpt is not None:
+            context.addWidget(preview(excerpt, line=line))
+        elif line is not None:
+            context.addWidget(label(f"Line {line:,}", "detail"))
+        if context.count():
+            self.body_layout.addLayout(context)
+        self.editor = self.add_name_field("Bookmark name", name)
+        if line is not None:
+            self.editor.setPlaceholderText(f"Line {line:,}")
         InputContextMenu(self.editor, undo=True)
-        self.body_layout.addWidget(self.editor)
-        self.set_buttons(
-            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,
-            default=QDialogButtonBox.StandardButton.Ok,
-        )
-        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText(title.removesuffix(" bookmark"))
-        self.editor.selectAll()
-        self.editor.setFocus()
+        button = QDialogButtonBox.StandardButton
+        self.set_buttons(button.Ok | button.Cancel, default=button.Ok)
+        self.buttons.button(button.Ok).setText(action)
 
 
-class BookmarkNotesDialog(CompactDialog):
-    def __init__(self, bookmark: Bookmark, source: SourceLocation, parent=None) -> None:
-        super().__init__("Bookmark note", parent, resizable=True)
+class BookmarkNotesDialog(ActionDialog):
+    def __init__(self, bookmark: Bookmark, source: SourceLocation, parent=None, *, filename="") -> None:
+        super().__init__("Bookmark note", parent, NOTE_PATH, resizable=True)
         self.setObjectName("bookmarkNotesDialog")
-        self.resize(520, 370)
+        self.resize(548, 416)
         self.setMinimumSize(360, 260)
-        layout = self.body_layout
         line = f"Line {source.line:,}"
-        context = QHBoxLayout()
-        context.setSpacing(14)
-        heading = QLabel(bookmark.name)
-        heading.setTextFormat(Qt.TextFormat.PlainText)
-        heading.setWordWrap(True)
-        font = heading.font()
-        font.setBold(True)
-        heading.setFont(font)
-        context.addWidget(heading, 1)
+        context = QVBoxLayout()
+        context.setSpacing(6)
+        heading = QHBoxLayout()
+        heading.addWidget(ElidedLabel(bookmark.name, "strong"), 1)
         if bookmark.name != line:
-            line_label = QLabel(line)
-            line_label.setProperty("secondary", True)
-            context.addWidget(line_label, 0, Qt.AlignmentFlag.AlignTop)
-        layout.addLayout(context)
+            heading.addWidget(label(line, "detail"))
+        context.addLayout(heading)
+        if filename:
+            context.addLayout(file_line(filename))
+        self.body_layout.addLayout(context)
         self.editor = QPlainTextEdit(self)
         self.editor.setObjectName("bookmarkNoteEditor")
         self.editor.setAccessibleName("Bookmark note")
         self.editor.setPlaceholderText("Write a note…")
         self.editor.setTabChangesFocus(True)
         self.editor.setPlainText(bookmark.note)
-        layout.addWidget(self.editor, 1)
-        self.set_buttons(
-            QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel,
-            default=QDialogButtonBox.StandardButton.Save,
-        )
+        self.body_layout.addWidget(self.editor, 1)
+        button = QDialogButtonBox.StandardButton
+        self.set_buttons(button.Save | button.Cancel, default=button.Save)
         self.editor.setFocus()
 
 
-class BookmarkDeletionDialog(CompactDialog):
-    def __init__(self, bookmark: Bookmark, source: SourceLocation, parent=None, *, note_only=False) -> None:
-        title = "Delete note" if note_only else "Delete bookmark"
-        super().__init__(title, parent)
-        self.setFixedWidth(420)
-        layout = self.body_layout
-        layout.setContentsMargins(14, 12, 14, 12)
-        self.buttons.setContentsMargins(14, 0, 14, 12)
-
+class BookmarkDeletionDialog(ConfirmationDialog):
+    def __init__(self, bookmark: Bookmark, source: SourceLocation, parent=None, *, note_only=False, filename=""):
         line = f"Line {source.line:,}"
-        target = line if bookmark.name == line else f"{bookmark.name} ({line})"
-        self.target = QLabel(target, self)
+        detail = " · ".join(part for part in (filename, line if bookmark.name != line else "") if part)
+        action = "Delete"
+        message = ""
         if note_only:
-            layout.setSpacing(6)
-            heading = QLabel("Delete note?", self)
-            font = heading.font()
-            font.setBold(True)
-            heading.setFont(font)
-            layout.addWidget(heading)
-            self.target.setStyleSheet(f"color: {THEME_COLORS['ui_muted']};")
-        else:
-            self.target.setStyleSheet("font-weight: 600;")
-
-        message = "This will delete the note." if note_only else (
-            "This will remove the bookmark and delete its note." if bookmark.note
-            else "This will remove the bookmark.")
-        self.message = QLabel(message, self)
-        for label in (self.target, self.message):
-            label.setTextFormat(Qt.TextFormat.PlainText)
-            label.setWordWrap(True)
-            layout.addWidget(label)
-
-        self.set_buttons(
-            QDialogButtonBox.StandardButton.Yes | QDialogButtonBox.StandardButton.No,
-            default=QDialogButtonBox.StandardButton.No,
-            destructive=QDialogButtonBox.StandardButton.Yes,
+            action = "Delete note"
+            message = f"The bookmark will stay on line {source.line:,}."
+        elif bookmark.note:
+            action = "Delete bookmark and note"
+            message = "The note will also be deleted."
+        super().__init__(
+            parent, "Delete note" if note_only else "Delete bookmark", action,
+            icon=DELETE_PATH, target=bookmark.name, target_icon=BOOKMARK_PATH, detail=detail, message=message,
         )
-        cancel = self.buttons.button(QDialogButtonBox.StandardButton.No)
-        if not note_only:
-            self.buttons.button(QDialogButtonBox.StandardButton.Yes).setText("Delete")
-            cancel.setText("Cancel")
-        cancel.setFocus()
-        self.fit_content()
+        if bookmark.note:
+            self.body_layout.insertWidget(1, preview(bookmark.note_preview))
 
 
 class BookmarkStrip(QTabBar):
@@ -344,6 +324,7 @@ class ResultsBookmarks(QObject):
     def __init__(self, view: ResultsView) -> None:
         super().__init__(view)
         self.view = view
+        self.filename = ""
         self.items: dict[SourceLocation, Bookmark] = {}
         self.bar = QWidget(view)
         self.bar.setObjectName("bookmarkBar")
@@ -394,7 +375,7 @@ class ResultsBookmarks(QObject):
         for source, bookmark in self.items.items():
             digest = bookmark.unresolved_sha256 or self._line_digest(source)
             if digest is None:
-                raise ValueError(f"Could not capture bookmark on line {source.line:,}")
+                raise BookmarkCaptureError(source.line)
             location = bookmark.location
             records.append(BookmarkSnapshot(
                 line=source.line, line_sha256=digest, name=bookmark.name, note=bookmark.note,
@@ -435,8 +416,13 @@ class ResultsBookmarks(QObject):
         self._select(source)
         return True
 
-    def _prompt_name(self, title: str, name: str) -> tuple[str, bool]:
-        dialog = BookmarkNameDialog(title, name, self.view)
+    def _prompt_name(self, title: str, name: str, source: SourceLocation) -> tuple[str, bool]:
+        excerpt = None
+        bookmark = self.items.get(source)
+        if self._retained(source) and (bookmark is None or bookmark.unresolved_sha256 is None):
+            view = self.view.source_view
+            excerpt = view.lines[source.line - view.first_line][:512]
+        dialog = BookmarkNameDialog(title, name, self.view, filename=self.filename, line=source.line, excerpt=excerpt)
         try:
             accepted = dialog.exec() == QDialog.DialogCode.Accepted
             return dialog.editor.text(), accepted
@@ -448,7 +434,7 @@ class ResultsBookmarks(QObject):
         if source in self.items:
             self.rename(source)
             return
-        name, accepted = self._prompt_name("Add bookmark", f"Line {source.line:,}")
+        name, accepted = self._prompt_name("Add bookmark", f"Line {source.line:,}", source)
         if accepted:
             # A modal dialog can process a completed load/render in the meantime.
             self.add(location, name)
@@ -457,7 +443,7 @@ class ResultsBookmarks(QObject):
         bookmark = self.items.get(source)
         if bookmark is None:
             return
-        name, accepted = self._prompt_name("Rename bookmark", bookmark.name)
+        name, accepted = self._prompt_name("Rename bookmark", bookmark.name, source)
         if accepted and self.items.get(source) is bookmark:
             bookmark.name = self._name(name, source)
             self.refresh()
@@ -466,7 +452,7 @@ class ResultsBookmarks(QObject):
         bookmark = self.items.get(source)
         if bookmark is None:
             return
-        dialog = BookmarkNotesDialog(bookmark, source, self.view)
+        dialog = BookmarkNotesDialog(bookmark, source, self.view, filename=self.filename)
         if dialog.exec() == QDialog.DialogCode.Accepted and self.items.get(source) is bookmark:
             note = dialog.editor.toPlainText()
             if not note.strip() and bookmark.note:
@@ -491,7 +477,7 @@ class ResultsBookmarks(QObject):
             self.remove(source)
 
     def _confirm_deletion(self, source: SourceLocation, bookmark: Bookmark, *, note_only=False) -> bool:
-        dialog = BookmarkDeletionDialog(bookmark, source, self.view, note_only=note_only)
+        dialog = BookmarkDeletionDialog(bookmark, source, self.view, note_only=note_only, filename=self.filename)
         accepted = dialog.exec() == QDialog.DialogCode.Accepted
         dialog.deleteLater()
         return accepted

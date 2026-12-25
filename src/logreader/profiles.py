@@ -19,6 +19,24 @@ class ProfileError(ValueError):
     """A profile could not be validated, read, or saved."""
 
 
+class ProfileNameInUse(ProfileError):
+    pass
+
+
+class ProfileChanged(ProfileError):
+    pass
+
+
+class ProfileUnavailable(ProfileError):
+    pass
+
+
+class InvalidProfileRegex(ProfileError):
+    def __init__(self, index: int, error: Exception):
+        super().__init__(f"Invalid regex in entry {index}: {error}")
+        self.index = index
+
+
 def _validate_profile_filters(filters: FilterSnapshot) -> None:
     if not isinstance(filters, FilterSnapshot):
         raise ProfileError("Profile filters must be a filter snapshot")
@@ -28,7 +46,7 @@ def _validate_profile_filters(filters: FilterSnapshot) -> None:
             try:
                 re.compile(entry.text, 0 if entry.match_case else re.IGNORECASE)
             except (re.error, OverflowError, RecursionError) as error:
-                raise ProfileError(f"Invalid regex in entry {index}: {error}") from error
+                raise InvalidProfileRegex(index, error) from error
 
 
 def default_profile_path() -> Path:
@@ -161,7 +179,7 @@ class ProfileStore:
     def _check_name(self, profile: Profile) -> None:
         if any(saved.profile_id != profile.profile_id and saved.name.casefold() == profile.name.casefold()
                for saved in self.load_all().profiles):
-            raise ProfileError("A profile with this name already exists. Choose another name.")
+            raise ProfileNameInUse("A profile with this name already exists. Choose another name.")
 
     def _find(self, profile_id: str) -> tuple[Path, Profile]:
         matches = []
@@ -173,7 +191,7 @@ class ProfileStore:
             if profile.profile_id == profile_id:
                 matches.append((path, profile))
         if not matches:
-            raise ProfileError("This profile is no longer available. Reopen Profiles to check for load errors.")
+            raise ProfileUnavailable("This profile is no longer available. Reopen Profiles to check for load errors.")
         if len(matches) != 1:
             raise ProfileError("Multiple files have this profile's ID. Remove the duplicate file before continuing.")
         return matches[0]
@@ -181,7 +199,7 @@ class ProfileStore:
     def _require_unchanged(self, expected: Profile) -> Path:
         path, current = self._find(expected.profile_id)
         if current != expected:
-            raise ProfileError("This profile has changed. Reopen Profiles and review it before trying again.")
+            raise ProfileChanged("This profile has changed. Reopen Profiles and review it before trying again.")
         return path
 
     def _write(self, profile: Profile, path: Path) -> Path:

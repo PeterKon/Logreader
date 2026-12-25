@@ -18,6 +18,7 @@ from logreader.profiles import Profile, ProfileError, default_profile_path
 from logreader.regex_presets import REGEX_PRESET_NAMES
 from logreader.sessions import SessionStore
 from logreader.ui.dialogs import CompactDialog
+from logreader.ui.profile_errors import ProfileLoadDialog
 from logreader.ui.profile_menu import (
     ProfileDeletionDialog,
     ProfileNameDialog,
@@ -91,6 +92,7 @@ class ProfileMenuTests(unittest.TestCase):
             action.trigger()
         dialog, = dialogs
         self.assertTrue(dialog.buttons.button(QDialogButtonBox.StandardButton.No).isDefault())
+        return dialog
 
     def default_actions(self, title):
         settings = self.window.title_menus.findChild(QMenu, "settingsMenu")
@@ -117,7 +119,10 @@ class ProfileMenuTests(unittest.TestCase):
         page.filter_panel._context_spin.setValue(21)
         page.filter_panel.set_pattern_drafts("unfinished", "")
         expected = page.filter_panel.capture_snapshot()
-        self.answer(overwrite, button.No)
+        prompt = self.answer(overwrite, button.No)
+        self.assertTrue(prompt.buttons.button(button.Yes).property("primary"))
+        self.assertEqual(prompt.target.toPlainText(), "first.log")
+        self.assertIn("21 lines before and after", [item.text() for item in prompt.findChildren(QLabel)])
         self.assertFalse(default_profile_path().exists())
         self.answer(overwrite, button.Yes)
         self.assertTrue(restore.isEnabled())
@@ -183,7 +188,8 @@ class ProfileMenuTests(unittest.TestCase):
         view._line_wrap_check.setChecked(True)
         saved_size = view.source_view.editor.font().pointSizeF()
         self.assertGreater(saved_size, factory_size)
-        self.answer(overwrite, button.No)
+        prompt = self.answer(overwrite, button.No)
+        self.assertIn(f"{saved_size:g} pt", [item.text() for item in prompt.findChildren(QLabel)])
         self.assertFalse(default_appearance_path().exists())
         self.answer(overwrite, button.Yes)
         self.assertTrue(restore.isEnabled())
@@ -748,10 +754,11 @@ class ProfileMenuTests(unittest.TestCase):
 
         def name_profile(dialog):
             dialog.accept()
-            self.assertEqual(dialog.error_label.text(), "Enter a profile name.")
+            self.assertEqual(dialog.error_label.toPlainText(), "Enter a profile name.")
             dialog.name_input.setText(" database ")
             dialog.accept()
-            self.assertIn("already exists", dialog.error_label.text())
+            self.assertIn("name is in use", dialog.error_label.toPlainText())
+            self.assertTrue(dialog.name_input.property("invalid"))
             self.assertEqual(dialog.result(), QDialog.DialogCode.Rejected)
             self.assertEqual(original_path.read_bytes(), original_bytes)
             dialog.name_input.setText(" Investigation ")
@@ -851,7 +858,7 @@ class ProfileMenuTests(unittest.TestCase):
             with patch.object(self.controller.store, "save", side_effect=ProfileError("Disk full")):
                 dialog.accept()
             self.assertEqual(dialog.name_input.text(), "Retain name")
-            self.assertEqual(dialog.error_label.text(), "Disk full")
+            self.assertEqual(dialog.error_label.toPlainText(), "Disk full")
             self.assertEqual(dialog.result(), QDialog.DialogCode.Rejected)
             self.assertIsNone(page.applied_profile)
             return QDialog.DialogCode.Rejected
@@ -872,10 +879,22 @@ class ProfileMenuTests(unittest.TestCase):
         path = self.controller.store.save(profile)
         bad = self.controller.store.directory / "damaged.lrprof"
         bad.write_text("{")
+        missing = self.controller.store.directory / "incomplete.lrprof"
+        missing.write_text("{}")
         self.controller.refresh()
         self.warning.assert_not_called()
-        self.menu_action("Show load errors…").trigger()
-        self.assertIn(bad.name, self.warning.call_args.args[2])
+
+        def inspect(dialog):
+            self.assertEqual(dialog.filename.toPlainText(), bad.name)
+            self.assertIn("line 1", dialog.details.toPlainText())
+            QTest.keyClick(dialog.files, Qt.Key.Key_Down)
+            self.assertEqual(dialog.filename.toPlainText(), missing.name)
+            self.assertIn("filters", dialog.details.toPlainText())
+            self.assertIn("no filter settings", dialog.reason.text())
+            dialog.accept()
+
+        with respond_to_dialog(ProfileLoadDialog, inspect):
+            self.menu_action("Show load errors…").trigger()
         action = self.profile_action(profile)
         updated = replace(profile, filters=FilterSnapshot(context=34))
         self.controller.store.save(updated)
@@ -900,7 +919,8 @@ class ProfileMenuTests(unittest.TestCase):
         self.assertTrue((self.root / "profiles").is_dir())
         with patch("logreader.ui.profile_menu.QDesktopServices.openUrl", return_value=False):
             self.controller.open_folder()
-        self.assertIn("Could not open profiles folder", self.warning.call_args.args[2])
+        self.assertEqual(self.warning.call_args.args[1], "Could not open profiles folder")
+        self.assertEqual(self.warning.call_args.kwargs["subject"], str(self.root / "profiles"))
         self.controller._store = None
         with patch.dict(os.environ, {"LOGREADER_PROFILE_DIR": " "}):
             self.controller.refresh()
@@ -1056,9 +1076,9 @@ class ProfileMenuTests(unittest.TestCase):
 
         def respond(dialog, response):
             self.assertEqual(dialog.windowTitle(), "Overwrite profile")
-            self.assertEqual(dialog.target.text(), target.name)
-            self.assertEqual(dialog.target.textFormat(), Qt.TextFormat.PlainText)
-            self.assertIn("current tab's settings", dialog.message.text())
+            self.assertEqual(dialog.target.toPlainText(), target.name)
+            self.assertIn(page.session.path.name, dialog.message.toPlainText())
+            self.assertIn("42 lines before and after", [item.text() for item in dialog.findChildren(QLabel)])
             self.assertTrue(dialog.buttons.button(QDialogButtonBox.StandardButton.No).isDefault())
             self.assertEqual(path.read_bytes(), before)
             if response in ("enter", "escape"):
@@ -1113,7 +1133,7 @@ class ProfileMenuTests(unittest.TestCase):
             dialog.name_input.setText(" TAKEN ")
             dialog.accept()
             self.assertEqual(dialog.result(), QDialog.DialogCode.Rejected)
-            self.assertIn("already exists", dialog.error_label.text())
+            self.assertIn("name is in use", dialog.error_label.toPlainText())
             dialog.name_input.setText("New <name> & label")
             dialog.buttons.button(QDialogButtonBox.StandardButton.Save).click()
             return dialog.result()
@@ -1149,9 +1169,8 @@ class ProfileMenuTests(unittest.TestCase):
         snapshots = [page.filter_panel.capture_snapshot() for page in (first, second)]
 
         def respond(dialog, response):
-            self.assertEqual(dialog.target.text(), profile.name)
-            self.assertEqual(dialog.target.textFormat(), Qt.TextFormat.PlainText)
-            self.assertIn("open tabs will be kept", dialog.message.text())
+            self.assertEqual(dialog.target.toPlainText(), profile.name)
+            self.assertIn("Open tabs will keep the patterns and options", dialog.message.toPlainText())
             self.assertTrue(dialog.buttons.button(QDialogButtonBox.StandardButton.No).isDefault())
             if response in ("enter", "escape"):
                 QTest.keyClick(dialog, Qt.Key.Key_Return if response == "enter" else Qt.Key.Key_Escape)
@@ -1212,7 +1231,9 @@ class ProfileMenuTests(unittest.TestCase):
             self.controller.store.save(external)
             dialog.name_input.setText("Attempted rename")
             dialog.accept()
-            self.assertIn("has changed", dialog.error_label.text())
+            self.assertIn("changed on disk", dialog.error_label.toPlainText())
+            self.assertTrue(dialog.name_input.isReadOnly())
+            self.assertEqual(dialog.buttons.standardButtons(), QDialogButtonBox.StandardButton.Close)
             return dialog.result()
 
         with patch.object(ProfileNameDialog, "exec", rename):

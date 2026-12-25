@@ -182,7 +182,9 @@ class SessionTabTests(unittest.TestCase):
         self.assertEqual(self.bookmarks.strip.tabText(0), "Unresolved - Expected")
         warning = self.page.file_warning
         self.assertTrue(warning.isVisible())
-        self.assertEqual(warning.message.toPlainText(), f"{self.path}\n{self.page.session.load_error}")
+        self.assertEqual(warning.path.toPlainText(), str(self.path))
+        self.assertIn("retry", warning.message.toPlainText().lower())
+        self.assertFalse(warning.original.isVisible())
         self.path.write_text("first\nsecond\nexpected\n", encoding="utf-8")
         warning.retry.click()
         wait_for_load(self.page)

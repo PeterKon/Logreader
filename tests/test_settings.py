@@ -8,16 +8,23 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QMenu
+from PySide6.QtWidgets import QDialogButtonBox, QMenu
 
 from logreader.filter_snapshot import FilterSnapshot
 from logreader.preferences import preferences_path
 from logreader.profiles import save_default_profile
 from logreader.recent_files import recent_files
 from logreader.sessions import SessionStore, previous_session_path
+from logreader.ui.dialogs import ConfirmationDialog
 from logreader.ui.qt_app import LogreaderWindow
 from logreader.ui.results.results_model import SourceLocation
-from qt_helpers import qt_application, retire_window, wait_for_load, wait_until
+from qt_helpers import (
+    qt_application,
+    respond_to_dialog,
+    retire_window,
+    wait_for_load,
+    wait_until,
+)
 
 
 class SettingsTests(unittest.TestCase):
@@ -115,6 +122,18 @@ class SettingsTests(unittest.TestCase):
         self.new_window()
         self.assertEqual(self.window._document.session.path, self.first)
         self.window.close_tab(0)
+
+        def cancel(dialog):
+            self.assertEqual(dialog.windowTitle(), "Could not remove previous session")
+            self.assertEqual(dialog.target.toPlainText(), previous_session_path().name)
+            self.assertIn("may reopen", dialog.message.toPlainText())
+            self.assertEqual(dialog.buttons.button(QDialogButtonBox.StandardButton.Yes).text(), "Close anyway")
+            QTest.keyClick(dialog, Qt.Key.Key_Escape)
+
+        with patch.object(Path, "unlink", side_effect=PermissionError("Access is denied.")), \
+                respond_to_dialog(ConfirmationDialog, cancel):
+            self.assertFalse(self.window.close())
+        self.assertTrue(previous_session_path().exists())
         self.window.close()
         self.new_window()
         self.assertIsNone(self.window._document)
@@ -123,8 +142,14 @@ class SettingsTests(unittest.TestCase):
         self.actions["Reopen previous session on startup"].trigger()
         self.window.load_file(self.first)
         page = self.window._document
+
+        def cancel(dialog):
+            self.assertEqual(dialog.target.toPlainText(), "1 open tab")
+            self.assertEqual(dialog.buttons.button(QDialogButtonBox.StandardButton.Yes).text(), "Close without saving")
+            QTest.keyClick(dialog, Qt.Key.Key_Return)
+
         with patch("logreader.ui.qt_app.save_previous_session", side_effect=OSError("Disk full")), \
-                patch("logreader.ui.qt_app.confirm_action", return_value=False):
+                respond_to_dialog(ConfirmationDialog, cancel):
             self.assertFalse(self.window.close())
         self.assertIs(self.window._document, page)
         wait_for_load(page)

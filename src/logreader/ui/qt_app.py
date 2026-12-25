@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
@@ -62,7 +63,12 @@ from ..config import APP_VERSION, LogreaderConfig
 from ..document_session import AnalysisPhase, FileStatus, LoadPhase
 from ..filter_snapshot import FilterSnapshot
 from ..preferences import Preferences, load_preferences, save_preferences
-from ..profiles import default_profile_path, load_default_profile, save_default_profile
+from ..profiles import (
+    InvalidProfileRegex,
+    default_profile_path,
+    load_default_profile,
+    save_default_profile,
+)
 from ..recent_files import clear_recent_files, recent_files, record_recent_file
 from ..session_snapshot import SavedSession, SessionTab
 from ..sessions import SessionStore, previous_session_path, save_previous_session
@@ -76,15 +82,26 @@ from .app_icon import (
     application_logo,
     set_windows_app_id,
 )
-from .dialogs import confirm_action, show_warning
+from .dialog_icons import ALERT_PATH, CLOCK_PATH, REGEX_PATH, RESET_PATH, ZOOM_PATH
+from .dialog_messages import (
+    access_denied,
+    regex_advice,
+    session_advice,
+    settings_rows,
+    with_reason,
+)
+from .dialogs import Button, confirm_action, show_warning
 from .document_page import DocumentPage
 from .file_labels import TabLabel, tab_labels
 from .menu_icons import (
     BOOK_PATH,
     ERASER_PATH,
+    FILE_PATH,
+    FOLDER_PATH,
     KEYBOARD_PATH,
     PROFILE_PATH,
     SAVE_PATH,
+    SESSION_PATH,
     menu_icon,
 )
 from .profile_menu import ProfileMenuController
@@ -92,6 +109,7 @@ from .session_menu import SessionMenuController
 from .shortcut_reference import SHORTCUTS_TITLE, ShortcutReference
 from .theme import THEME_COLORS, analyze_icon, configure_action_button
 from .title_bar import TitleBarWindow, TitleMenu
+from .unavailable_file import ALREADY_OPEN
 from .user_guide import GUIDE_TITLE, UserGuideDialog
 from .view_menu import view_menu_icons
 from .widgets.menu_style import MenuCheckbox, MenuTheme, add_menu_heading
@@ -861,7 +879,11 @@ class LogreaderWindow(TitleBarWindow):
             self.preferences = load_preferences()
         except (ValueError, OSError) as error:
             self.preferences = Preferences(remember_recent_files=False)
-            show_warning(self, "Could not load settings", f"Recent file history is off.\n\n{error}")
+            advice = ("The saved settings use an unsupported format. " if str(error).startswith("Unsupported")
+                      else "The saved settings couldn’t be read. ")
+            show_warning(self, "Could not load settings", str(error), icon=CLOCK_PATH,
+                         subject="Recent file history is off",
+                         advice=advice + "Logreader will use defaults for the other settings.")
         self._session_menu = SessionMenuController(self, self.title_menus.findChild(QMenu, "fileMenu"))
         self._build_view_menu()
         self._build_settings_menu()
@@ -917,11 +939,11 @@ class LogreaderWindow(TitleBarWindow):
         add_menu_heading(settings, "Defaults for new files")
         self._default_actions = []
         self._add_default_menu(
-            settings, "Patterns and options", menu_icon(PROFILE_PATH), path=default_profile_path,
+            settings, "Patterns and options", menu_icon(PROFILE_PATH), dialog_icon=PROFILE_PATH, path=default_profile_path,
             capture=lambda page: page.filter_panel.capture_snapshot(), save=save_default_profile,
         )
         self._add_default_menu(
-            settings, "Zoom and line wrapping", self._view_icons["zoom"], path=default_appearance_path,
+            settings, "Zoom and line wrapping", self._view_icons["zoom"], dialog_icon=ZOOM_PATH, path=default_appearance_path,
             capture=lambda page: page.results_view.capture_appearance(), save=save_default_appearance,
         )
         self._update_default_actions()
@@ -946,7 +968,9 @@ class LogreaderWindow(TitleBarWindow):
         except (ValueError, OSError) as error:
             action.setChecked(getattr(self.preferences, key))
             self._settings_menu.close()
-            show_warning(self, "Could not save settings", str(error))
+            show_warning(self, "Could not save settings", str(error), subject=action.text(), icon=PROFILE_PATH,
+                         advice=with_reason(error, "Logreader kept the previous setting. "
+                                                  "Check that you can write to the settings folder."))
             return
         self.preferences = updated
         if key == "remember_recent_files" and not checked:
@@ -956,28 +980,38 @@ class LogreaderWindow(TitleBarWindow):
                 previous_session_path().unlink(missing_ok=True)
             except (ValueError, OSError) as error:
                 self._settings_menu.close()
-                show_warning(self, "Could not remove previous session", str(error))
+                show_warning(self, "Could not remove previous session", str(error), icon=SESSION_PATH,
+                             subject="Previous session.lrsess", advice=with_reason(
+                                 error, "Reopening at startup is off. The previous session file remains on disk."))
 
     @Slot()
     def _clear_recent_files(self) -> None:
-        question = "Clear the list? Your files and saved sessions will be kept."
-        if not confirm_action(self, "Clear recent files", question, action="Clear"):
+        count = len(recent_files())
+        if not confirm_action(
+            self, "Clear recent files", "Clear list", icon=ERASER_PATH, target_icon=CLOCK_PATH, cancel=Button.Cancel,
+            target=f"{count} recent file{'s' if count != 1 else ''}",
+            message="Remove these entries from the File menu? Your files and saved sessions will be kept.",
+        ):
             return
         try:
             clear_recent_files()
         except (ValueError, OSError) as error:
-            show_warning(self, "Could not clear recent files", str(error))
+            advice = ("The history is in use. Wait a moment and try clearing the list again."
+                      if "locked" in str(error).lower() else with_reason(
+                          error, "Check that you can write to the history folder, then try clearing the list again."))
+            show_warning(self, "Could not clear recent files", str(error), icon=CLOCK_PATH,
+                         subject="Recent files", advice=advice)
             return
         self._pending_file_opens.clear()
 
-    def _add_default_menu(self, settings, title, icon, *, path, capture, save):
+    def _add_default_menu(self, settings, title, icon, *, dialog_icon, path, capture, save):
         submenu = TitleMenu(title, settings)
         submenu.setIcon(icon)
         settings.addMenu(submenu)
         overwrite = submenu.addAction(menu_icon(SAVE_PATH), "Use settings from current tab")
-        overwrite.triggered.connect(lambda: self._save_defaults(title, capture, save))
+        overwrite.triggered.connect(lambda: self._save_defaults(title, dialog_icon, capture, save))
         restore = submenu.addAction(self._view_icons["reset"], "Restore factory defaults")
-        restore.triggered.connect(lambda: self._restore_factory_defaults(title, path))
+        restore.triggered.connect(lambda: self._restore_factory_defaults(title, dialog_icon, path))
         self._default_actions.append((overwrite, restore, path))
         submenu.aboutToShow.connect(self._update_default_actions)
 
@@ -990,30 +1024,44 @@ class LogreaderWindow(TitleBarWindow):
                 has_override = False
             restore.setEnabled(has_override)
 
-    def _save_defaults(self, title, capture, save) -> None:
+    def _save_defaults(self, title, icon, capture, save) -> None:
         page = self._document
         if page is None:
             return
         try:
             settings = capture(page)
-            question = f"Use this tab's {title.lower()} for new files?"
-            if not confirm_action(self, "Set defaults for new files", question):
+            if not confirm_action(
+                self, "Set defaults for new files", "Set defaults", destructive=False, width=486,
+                icon=icon,
+                target=page.session.path.name, target_icon=FILE_PATH, detail=title, rows=settings_rows(settings),
+                consequence="Only newly opened files will use these settings.",
+            ):
                 return
             save(settings)
         except (ValueError, OSError) as error:
-            show_warning(self, f"Could not save {title.lower()}", str(error))
+            if isinstance(error, InvalidProfileRegex):
+                advice = f"{regex_advice(error.__cause__)} Check entry {error.index} in Regex matches and try again."
+            else:
+                advice = with_reason(error, "The defaults for new files haven’t changed. "
+                                            "Check that you can write to the settings folder.")
+            show_warning(self, "Could not save defaults", str(error), subject=title, advice=advice, icon=icon)
             return
         self._update_default_actions()
         self.statusBar().showMessage(f"{title} saved for new files")
 
-    def _restore_factory_defaults(self, title, path) -> None:
-        question = f"Restore the factory {title.lower()} for new files?"
-        if not confirm_action(self, "Restore factory defaults", question):
+    def _restore_factory_defaults(self, title, icon, path) -> None:
+        if not confirm_action(
+            self, "Restore factory defaults", "Restore defaults", icon=RESET_PATH, target=title, target_icon=icon,
+            message="Replace your saved defaults for new files with the factory settings? "
+                    "Open tabs will keep their settings.",
+        ):
             return
         try:
             path().unlink(missing_ok=True)
         except (ValueError, OSError) as error:
-            show_warning(self, "Could not restore factory default settings", str(error))
+            show_warning(self, "Could not restore factory defaults", str(error), subject=title, icon=icon,
+                         advice=with_reason(error, "New files will still use your saved defaults. "
+                                                   "Check the permissions on the settings file."))
             return
         self._update_default_actions()
         self.statusBar().showMessage("Factory default settings restored for new files")
@@ -1435,9 +1483,14 @@ class LogreaderWindow(TitleBarWindow):
             # Explorer treats unquoted commas as separators even in paths without spaces.
             explorer.setNativeArguments(f'/select,"{path}"')
             if not explorer.startDetached():
-                show_warning(self, "Could not open File Explorer", explorer.errorString())
+                show_warning(self, "Could not open File Explorer", explorer.errorString(),
+                             subject=str(path), icon=FOLDER_PATH,
+                             advice="Windows could not start File Explorer. "
+                                    "Use Copy file path from the tab menu to locate the file.")
         elif not os.path.isdir(path.parent) or not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.parent))):
-            show_warning(self, "Could not open folder", str(path.parent))
+            show_warning(self, "Could not open folder", str(path.parent),
+                         subject=str(path.parent), icon=FOLDER_PATH, details=False,
+                         advice="Check that the folder still exists and you have access to it.")
 
     def close_tab(self, index: int) -> None:
         """Remove a tab atomically, then dispose its document's pending work."""
@@ -1485,16 +1538,34 @@ class LogreaderWindow(TitleBarWindow):
         try:
             self._save_session_on_exit()
         except (ValueError, OSError) as error:
-            title = "Could not save previous session"
-            if not can_cancel:
-                show_warning(self, title, str(error))
-            elif not confirm_action(self, title, f"{error}\n\nClose without saving this session?", action="Close"):
+            if not self._confirm_exit_failure(error, can_cancel):
                 self._shutting_down = False
                 return False
         self._scheduler.shutdown()
         while self._tabs.count():
             self.close_tab(self._tabs.count() - 1)
         return True
+
+    def _confirm_exit_failure(self, error, can_cancel: bool) -> bool:
+        count = self._tabs.count()
+        if count:
+            title = "Could not save session" if can_cancel else "Could not save previous session"
+            action = "Close without saving"
+            subject = f"{count:,} open tab{'s' if count != 1 else ''}" if can_cancel else "Automatic save"
+            message = ("If you close Logreader now, these tabs won’t be saved for the next time you open it."
+                       if can_cancel else "These tabs won’t be saved for the next time you open Logreader.")
+        else:
+            title = "Could not remove previous session"
+            action = "Close anyway"
+            subject = "Previous session.lrsess"
+            message = "All tabs are closed. The previous session may reopen the next time you start Logreader."
+        if not can_cancel:
+            show_warning(self, title, str(error), subject=subject, icon=SESSION_PATH, advice=with_reason(error, message))
+            return True
+        return confirm_action(
+            self, title, action, icon=ALERT_PATH, target=subject, target_icon=SESSION_PATH, width=488,
+            detail="Access denied" if access_denied(error) else str(error), message=message, cancel=Button.Cancel,
+        )
 
     def closeEvent(self, event) -> None:  # noqa: N802
         if not self._shutdown_documents(can_cancel=True):
@@ -1739,9 +1810,13 @@ class LogreaderWindow(TitleBarWindow):
         if first is not None:
             self._select_document(first)
         if default_error is not None:
-            show_warning(self, "Could not load patterns and options",
-                         f"New files use the factory settings.\n\n{default_error}")
+            self._show_default_failure("Patterns and options", PROFILE_PATH, default_error)
         return first is not None
+
+    def _show_default_failure(self, title, icon, message):
+        show_warning(self, "Could not load defaults", message, subject=title, icon=icon,
+                     advice="New files will use the factory settings. "
+                            "You can change them in Settings under Defaults for new files.")
 
     def capture_session(self) -> tuple[tuple[SessionTab, ...], int]:
         """Capture the tabs in display order and the selected index for SessionStore.save."""
@@ -1766,7 +1841,8 @@ class LogreaderWindow(TitleBarWindow):
                 self.restore_session(SessionStore.load(path), record_recent=False)
                 self._reopened_previous_session = True
         except (ValueError, OSError, RuntimeError) as error:
-            show_warning(self, "Could not reopen previous session", str(error))
+            show_warning(self, "Could not reopen previous session", str(error), subject="Previous session",
+                         icon=SESSION_PATH, advice=session_advice(error, previous=True))
 
     def restore_session(self, session: SavedSession | dict, *, record_recent: bool = True) -> None:
         """Prepare the saved tabs before disposing the workspace they will replace."""
@@ -1815,7 +1891,7 @@ class LogreaderWindow(TitleBarWindow):
         try:
             return load_default_appearance()
         except (ValueError, OSError) as error:
-            show_warning(self, "Could not load zoom and line wrapping", f"New files use the factory settings.\n\n{error}")
+            self._show_default_failure("Zoom and line wrapping", ZOOM_PATH, str(error))
             return None
 
     def _new_document(self, appearance: AppearanceSettings | None) -> DocumentPage:
@@ -1850,6 +1926,7 @@ class LogreaderWindow(TitleBarWindow):
         page.analysis_requested.connect(self._reset_analysis_batch)
         page.profile_state_changed.connect(self._profiles_menu.update_state)
         page.replace_file_requested.connect(self._choose_replacement)
+        page.filters_invalid.connect(self._present_filter_error)
         page.analysis_failed.connect(self._present_analysis_failure)
         page.analysis_finished.connect(self.analysis_finished.emit)
         self._documents_by_path[os.path.normcase(str(path))] = page
@@ -1886,7 +1963,7 @@ class LogreaderWindow(TitleBarWindow):
         path = _document_path(filename)
         owner = self._documents_by_path.get(os.path.normcase(str(path)))
         if owner is not None and owner is not page:
-            page.file_warning.set_detail(f"{path}\nThis file is already open in another tab.")
+            page.file_warning.set_replacement(path, ALREADY_OPEN)
             return
         page.try_replacement(path)
         self._note_file_open(page)
@@ -1967,11 +2044,26 @@ class LogreaderWindow(TitleBarWindow):
         if hasattr(self, "_profiles_menu"):
             self._profiles_menu.update_state()
 
+    @Slot(object)
+    def _present_filter_error(self, error) -> None:
+        if self.sender() is not self._document:
+            return
+        cause = error.__cause__
+        if isinstance(cause, re.error):
+            advice = regex_advice(cause)
+            show_warning(self, "Invalid filters", str(error), icon=REGEX_PATH,
+                         subject=cause.pattern or "Regex matches",
+                         advice=f"{advice} Check Regex matches, then analyze again.")
+        else:
+            show_warning(self, "Invalid filters", str(error), icon=PROFILE_PATH, subject="Patterns and options",
+                         advice="Review the patterns and options for this tab, then analyze again.")
+
     @Slot(str)
     def _present_analysis_failure(self, message: str) -> None:
         page = self.sender()
         if page is self._document:
-            show_warning(self, "Invalid filters", message)
+            show_warning(self, "Analysis failed", message, subject=page.session.path.name,
+                         advice="Analysis stopped before the results were ready. Try analyzing the file again.")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
