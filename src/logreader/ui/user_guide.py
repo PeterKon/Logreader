@@ -466,8 +466,8 @@ class UserGuideDialog(SplitDialog):
 
 def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
     yield "Getting started", {
-        "Find errors in a file": _Article(
-            "Find errors in a file", ("Understand the results", "Words and error types"),
+        "Analyze a log": _Article(
+            "Analyze your first log", ("Reading results", "Built-in patterns"),
             "A log file contains messages that a program writes while it runs. These messages can help you "
             "understand what happened when something went wrong.",
             "Logreader helps you find these messages without having to read the entire file yourself.",
@@ -484,8 +484,8 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
             "Logreader will look for the selected words and show you where it found them. You can change "
             "which words it looks for at any time.",
         ),
-        "Understand the results": _Article(
-            "Understand the results", ("Explore the results", "Lines around a match"),
+        "Reading results": _Article(
+            "Understand matches and counts", ("Results and source", "Context and layout"),
             "The number next to each word at the top of the results tells you how many times Logreader "
             "found it. Each time counts as one <b>match</b>.",
             _section(
@@ -506,8 +506,8 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
                 "The program may have described the problem using other words.",
             ),
         ),
-        "Explore the results": _Article(
-            "Find your way around the results", ("Find a word or phrase", "Bookmarks and notes"),
+        "Results and source": _Article(
+            "Navigate between results and the original file", ("Text search", "Bookmarks and notes"),
             _section(
                 "Find the next match",
                 "Click a word or its number at the top of the results. Logreader will take you to where it "
@@ -529,8 +529,8 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
                 "Click <b>Go to source</b>, enter the line number and click <b>Go to line</b>.",
             ),
         ),
-        "Find a word or phrase": _Article(
-            "Search for a word or phrase", ("Add your own words", "Explore the results"),
+        "Text search": _Article(
+            "Search for a word or phrase", ("Plain text", "Results and source"),
             "If you already know what you’re looking for, you can search for it directly.",
             _steps(
                 "Press <b>Ctrl+F</b>.",
@@ -552,9 +552,9 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
             ),
         ),
     }
-    yield "Choose what to look for", {
-        "Words and error types": _Article(
-            "Choose words and types of problems", ("Add your own words", "Ignore messages"),
+    yield "Search patterns", {
+        "Built-in patterns": _Article(
+            "Choose built-in patterns", ("Plain text", "Line filters"),
             "Logreader calls each item it can look for a <b>pattern</b>. Check the boxes next to the items "
             "you want to find, then click <b>Analyze</b>.",
             _section(
@@ -581,8 +581,8 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
                 "<b>Analyze</b> uses your selections from all three pattern tabs.",
             ),
         ),
-        "Add your own words": _Article(
-            "Add your own words", ("Find text that changes", "Ignore messages"),
+        "Plain text": _Article(
+            "Add your own words and phrases", ("Regex and presets", "Line filters"),
             "You can add your own words and phrases, such as <code>Paper jam</code>.",
             _steps(
                 "Open <b>Text and Regex</b>.",
@@ -608,8 +608,8 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
                 "Right-click the item and turn on <b>Case sensitive</b> to match the capital letters exactly.",
             ),
         ),
-        "Find text that changes": _Article(
-            "Find text that changes", ("Ignore messages", "Add your own words"),
+        "Regex and presets": _Article(
+            "Find text that changes", ("Line filters", "Plain text"),
             "Sometimes part of a message changes each time. For example, you might want to find order "
             "numbers without knowing the numbers in advance.",
             "Open <b>Text and Regex</b> and look under <b>Regex matches</b>.",
@@ -633,8 +633,8 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
                 ),
             ),
         ),
-        "Ignore messages": _Article(
-            "Ignore messages you’re not interested in", ("Lines around a match", "Add your own words"),
+        "Line filters": _Article(
+            "Require or exclude text on a line", ("Context and layout", "Plain text"),
             "Imagine you’re looking for printer errors. You want to ignore other equipment and messages "
             "from a test printer.",
             _section(
@@ -673,9 +673,9 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
             ),
         ),
     }
-    yield "Change how much you see", {
-        "Lines around a match": _Article(
-            "Show more or fewer lines", ("How much to check", "Explore the results"),
+    yield "Analysis options", {
+        "Context and layout": _Article(
+            "Adjust how results are displayed", ("Scan limit", "Results and source"),
             "Click <b>Options</b> to change how Logreader displays your results.",
             _section(
                 "Show the lines before and after a match",
@@ -696,8 +696,8 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
             ),
             "Click <b>Analyze</b> after changing your options.",
         ),
-        "How much to check": _Article(
-            "Choose how much of the file to check", ("Lines around a match", "Check all open files"),
+        "Scan limit": _Article(
+            "Choose how many lines to scan", ("Context and layout", "Analyze all tabs"),
             "Some log files contain millions of lines. You may only be interested in what happened towards "
             "the end of the file.",
             "Open <b>Options</b> and use <b>Max lines scanned</b> to choose how many lines Logreader should "
@@ -715,10 +715,8 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
             "Click <b>Analyze</b> to apply the change. At the bottom of the window, you can see how many "
             "lines Logreader checked.",
         ),
-    }
-    yield "Work with several files", {
-        "Check all open files": _Article(
-            "Check several files at once", ("Reuse your settings", "How much to check"),
+        "Analyze all tabs": _Article(
+            "Analyze multiple files at once", ("Profiles and defaults", "Scan limit"),
             "You can open several files at once. Each file gets its own tab showing its name. Click a tab "
             "to switch to that file.",
             "Clicking <b>Analyze</b> checks the file you’re looking at. To check all your open files, click "
@@ -744,9 +742,9 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
             ),
         ),
     }
-    yield "Keep and share your work", {
+    yield "Saving and sharing", {
         "Bookmarks and notes": _Article(
-            "Mark a line and add a note", ("Save your work", "If something goes wrong"),
+            "Bookmark a line and add a note", ("Sessions", "Troubleshooting"),
             "A bookmark helps you return to a line. Add a note to remember why it matters.",
             _section(
                 "Add a bookmark",
@@ -775,8 +773,8 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
                 "it only in the original file.",
             ),
         ),
-        "Save your work": _Article(
-            "Save your work for later", ("Save or share results", "Bookmarks and notes"),
+        "Sessions": _Article(
+            "Save and reopen a session", ("Export results", "Bookmarks and notes"),
             "If you want to close Logreader and continue another day, save a <b>session</b>.",
             "A session remembers your open files, patterns, options, bookmarks and notes. It also keeps "
             "text you typed in <b>Text and Regex</b> but haven’t added yet.",
@@ -806,8 +804,8 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
                 "automatically when they open.",
             ),
         ),
-        "Save or share results": _Article(
-            "Save or share your results", ("Save your work", "Check all open files"),
+        "Export results": _Article(
+            "Save results as a text file", ("Sessions", "Analyze all tabs"),
             "You can save your results as a text file that others can open without Logreader.",
             _steps(
                 "Select the tab containing the results you want to save.",
@@ -821,8 +819,8 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
                 "Select the lines with your mouse and press <b>Ctrl+C</b> to copy them.",
             ),
         ),
-        "Reuse your settings": _Article(
-            "Use the same settings again", ("Check all open files", "Save your work"),
+        "Profiles and defaults": _Article(
+            "Reuse patterns and settings", ("Analyze all tabs", "Sessions"),
             "If you often look for the same things, you can save your choices as a <b>profile</b>. "
             "It remembers what to look for and how to display the results. You can use it with different files.",
             _section(
@@ -862,10 +860,10 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
         ),
     }
     yield None, {
-        "If something goes wrong": _Article(
-            "If something goes wrong", ("Ignore messages", "How much to check"),
+        "Troubleshooting": _Article(
+            "Troubleshooting", ("Line filters", "Scan limit"),
             _section(
-                "I can’t find the message I’m looking for",
+                "Missing matches",
                 "Check the following, then click <b>Analyze</b> again.",
                 _steps(
                     "Check that the word you want is selected under <b>Common patterns</b>. If you entered "
@@ -879,27 +877,27 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
                 "<b>Advanced patterns</b>, or a search set to <b>Normal</b> in <b>Text and Regex</b>.",
             ),
             _section(
-                "I can’t see the patterns or options",
+                "Hidden patterns and options",
                 "Open <b>View</b> and select <b>Show patterns and options</b>.",
             ),
             _section(
-                "The beginning of my file is missing",
+                "Missing lines",
                 "Look at the bottom of the window to see how many lines Logreader checked. If it only checked "
                 "part of the file, open <b>Options</b>, increase <b>Max lines scanned</b> and click <b>Analyze</b>.",
             ),
             _section(
-                "My file has changed since I opened it",
+                "File changed on disk",
                 "Move your mouse over the file’s tab to see where the file is and whether it has changed.",
                 "Press <b>F5</b> or choose <b>Reload file</b> under <b>File</b> to read the latest version. "
                 "If Logreader can’t open the file again, you may still see the previous contents.",
             ),
             _section(
-                "My saved session can’t find a file",
+                "Missing session files",
                 "If the file is available again in its original location, click <b>Retry</b>. If the file "
                 "has moved, click <b>Replace file…</b> and select it in its new location.",
             ),
             _section(
-                "My bookmark says “Unresolved”",
+                "Unresolved bookmarks",
                 "Logreader can’t confirm that the bookmarked line is still the same. The file may have changed, "
                 "or the line may be in a part of the file that Logreader hasn’t loaded.",
                 "Check that you opened the correct file and that <b>Max lines scanned</b> includes the "

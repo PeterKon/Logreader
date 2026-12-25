@@ -449,12 +449,12 @@ class TabTests(unittest.TestCase):
         dialog = window.findChild(UserGuideDialog)
         self.assertTrue(dialog.isVisible())
         self.assertFalse(dialog.isModal())
-        self.assertEqual(dialog.topics.currentItem().text(), "Find errors in a file")
-        self.assertEqual(dialog.pages.currentWidget().accessibleName(), "Find errors in a file")
+        self.assertEqual(dialog.topics.currentItem().text(), "Analyze a log")
+        self.assertEqual(dialog.pages.currentWidget().accessibleName(), "Analyze your first log")
 
         QTest.mouseClick(dialog.related.buttons[0], Qt.MouseButton.LeftButton)
-        self.assertEqual(dialog.topics.currentItem().text(), "Understand the results")
-        self.assertEqual(dialog.pages.currentWidget().accessibleName(), "Understand the results")
+        self.assertEqual(dialog.topics.currentItem().text(), "Reading results")
+        self.assertEqual(dialog.pages.currentWidget().accessibleName(), "Understand matches and counts")
         QTest.keyClick(dialog.windowHandle(), Qt.Key.Key_Escape)
         self.assertFalse(dialog.isVisible())
         window.activateWindow()
@@ -462,7 +462,7 @@ class TabTests(unittest.TestCase):
         QTest.keyClick(window.windowHandle(), Qt.Key.Key_F1)
         wait_until(dialog.isActiveWindow)
         self.assertEqual(window.findChildren(UserGuideDialog), [dialog])
-        self.assertEqual(dialog.topics.currentItem().text(), "Understand the results")
+        self.assertEqual(dialog.topics.currentItem().text(), "Reading results")
         window.close()
         self.assertFalse(dialog.isVisible())
 
@@ -484,20 +484,19 @@ class TabTests(unittest.TestCase):
         dialog = self.window.findChild(UserGuideDialog)
         topics = dialog.topics
         self.assertEqual(topics.verticalScrollBar().maximum(), 0)
-        for title in ("Getting started", "Choose what to look for", "Change how much you see",
-                      "Work with several files", "Keep and share your work"):
+        for title in ("Getting started", "Search patterns", "Analysis options", "Saving and sharing"):
             heading, = topics.findItems(title, Qt.MatchFlag.MatchExactly)
             QTest.mouseClick(topics.viewport(), Qt.MouseButton.LeftButton,
                              pos=topics.visualItemRect(heading).center())
-            self.assertEqual(topics.currentItem().text(), "Find errors in a file")
+            self.assertEqual(topics.currentItem().text(), "Analyze a log")
 
         QTest.keyClick(topics, Qt.Key.Key_End)
-        self.assertEqual(topics.currentItem().text(), "If something goes wrong")
+        self.assertEqual(topics.currentItem().text(), "Troubleshooting")
         QTest.keyClick(topics, Qt.Key.Key_Up)
-        self.assertEqual(topics.currentItem().text(), "Reuse your settings")
+        self.assertEqual(topics.currentItem().text(), "Profiles and defaults")
         QTest.keyClick(topics, Qt.Key.Key_Home)
-        self.assertEqual(topics.currentItem().text(), "Find errors in a file")
-        for title in ("Understand the results", "Explore the results", "Find a word or phrase", "Words and error types"):
+        self.assertEqual(topics.currentItem().text(), "Analyze a log")
+        for title in ("Reading results", "Results and source", "Text search", "Built-in patterns"):
             QTest.keyClick(topics, Qt.Key.Key_Down)
             self.assertEqual(topics.currentItem().text(), title)
 
@@ -509,12 +508,12 @@ class TabTests(unittest.TestCase):
         dialog.resize(420, 400)
         self.assertFalse(dialog.topics.isVisible())
         self.assertTrue(dialog.picker.isVisible())
-        self.assertEqual(dialog.picker.currentText(), "Understand the results")
+        self.assertEqual(dialog.picker.currentText(), "Reading results")
         QTest.keyClick(dialog.picker, Qt.Key.Key_Down)
-        self.assertEqual(dialog.pages.currentWidget().accessibleName(), "Find your way around the results")
+        self.assertEqual(dialog.pages.currentWidget().accessibleName(), "Navigate between results and the original file")
         dialog.resize(826, 580)
         self.assertTrue(dialog.topics.isVisible())
-        self.assertEqual(dialog.topics.currentItem().text(), "Explore the results")
+        self.assertEqual(dialog.topics.currentItem().text(), "Results and source")
 
     def test_guide_example_switches_and_clears_matches_without_changing_the_log_search(self):
         self.window.show()
