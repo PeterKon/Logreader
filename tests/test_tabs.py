@@ -15,12 +15,11 @@ try:
         QCheckBox,
         QLineEdit,
         QMenu,
-        QPlainTextEdit,
         QPushButton,
         QSpinBox,
         QStyleOptionTab,
         QTabBar,
-        QTabWidget,
+        QTextEdit,
     )
 
     from logreader.config import APP_VERSION, LogreaderConfig
@@ -653,52 +652,84 @@ class TabTests(unittest.TestCase):
         dialog = window.findChild(AboutDialog)
         self.assertTrue(dialog.isVisible())
         self.assertFalse(dialog.isModal())
-        tabs = dialog.findChild(QTabWidget)
-        self.assertEqual([tabs.tabText(i) for i in range(tabs.count())],
-                         ["About", "License", "Third-party notices"])
+        self.assertEqual(dialog.topics.currentItem().text(), "Overview")
         root = Path(__file__).resolve().parents[1]
-        documents = (root / "LICENSE", root / "packaging/windows-x64/THIRD-PARTY-NOTICES.txt")
-        for index, path in enumerate(documents, 1):
-            tabs.setCurrentIndex(index)
-            reader = tabs.currentWidget().findChild(QPlainTextEdit)
-            self.assertEqual(reader.toPlainText(), path.read_text(encoding="utf-8"))
+        for name, path in (("License", root / "LICENSE"),
+                           ("Third-party notices", root / "packaging/windows-x64/THIRD-PARTY-NOTICES.txt")):
+            QTest.keyClick(dialog.topics, Qt.Key.Key_Down)
+            self.assertEqual(dialog.topics.currentItem().text(), name)
+            reader = dialog.pages.currentWidget().findChild(QTextEdit)
+            self.assertTrue(reader.isReadOnly())
+            source = path.read_text(encoding="utf-8")
+            body = source.lstrip().removeprefix("GNU GENERAL PUBLIC LICENSE\n")
+            paragraphs = (line for line in body.splitlines() if not line.startswith("---"))
+            self.assertEqual(reader.toPlainText().split(), " ".join(paragraphs).split())
+            reader.selectAll()
+            self.assertEqual(reader.createMimeDataFromSelection().text(), source)
         self.open_log("about.log")
         window.activateWindow()
         action.trigger()
         wait_until(dialog.isActiveWindow)
         self.assertEqual(window.findChildren(AboutDialog), [dialog])
-        self.assertEqual(tabs.currentIndex(), 2)
+        self.assertEqual(dialog.topics.currentItem().text(), "Third-party notices")
         dialog.close()
         action.trigger()
-        self.assertEqual(tabs.currentIndex(), 0)
+        self.assertEqual(dialog.topics.currentItem().text(), "Overview")
         window.close()
         self.assertFalse(dialog.isVisible())
 
-    def test_about_tabs_restore_default_size_on_selection_and_reopening(self):
+    def test_about_folder_link_requires_focus_and_stays_available_in_narrow_notices(self):
+        self.window.show()
+        self.window._show_about()
+        dialog = self.window.findChild(AboutDialog)
+        with patch("logreader.ui.about.QDesktopServices.openUrl") as open_url:
+            QTest.keyClick(dialog.topics, Qt.Key.Key_End)
+            QTest.keyClick(dialog.topics, Qt.Key.Key_Return)
+            open_url.assert_not_called()
+            dialog.resize(420, 480)
+            self.assertEqual(dialog.picker.currentText(), "Third-party notices")
+            link, = (b for b in dialog.findChildren(QPushButton, "licensesLink") if b.isVisible())
+            link.setFocus()
+            QTest.keyClick(link, Qt.Key.Key_Return)
+            open_url.assert_called_once()
+            self.assertEqual(Path(open_url.call_args.args[0].toLocalFile()),
+                             Path(__file__).resolve().parents[1] / "packaging/windows-x64/licenses")
+
+    def test_about_sections_restore_their_size_and_keep_the_sidebar_fixed(self):
         self.window.show()
         menu = self.window.title_menus.findChild(QMenu, "helpMenu")
         action = next(action for action in menu.actions() if action.text() == "About Logreader")
         action.trigger()
         dialog = self.window.findChild(AboutDialog)
-        tabs = dialog.findChild(QTabWidget)
-        bar = tabs.tabBar()
+        topics = dialog.topics
         about_size = dialog.size()
+        sidebar_width = dialog.sidebar.width()
+        bounds = dialog.screen().availableGeometry()
         manual_size = about_size + QSize(100, 40)
-        for index in range(tabs.count()):
-            with self.subTest(tab=tabs.tabText(index)):
-                size = QSize(about_size.width(), about_size.height() * (1 if index == 0 else 3))
-                tabs.setCurrentIndex((index + 1) % tabs.count())
-                dialog.resize(manual_size)
-                tabs.setCurrentIndex(index)
-                self.assertEqual(dialog.size(), size)
+        for name in ("License", "Third-party notices", "Overview"):
+            with self.subTest(section=name):
+                if name == "Overview":
+                    dialog._select_topic("License")
+                dialog.move(bounds.bottomRight() - QPoint(dialog.width() - 1, dialog.height() - 1))
+                item, = topics.findItems(name, Qt.MatchFlag.MatchExactly)
+                QTest.mouseClick(topics.viewport(), Qt.MouseButton.LeftButton, pos=topics.visualItemRect(item).center())
+                size = dialog.size()
+                if name == "Overview":
+                    self.assertEqual(size, about_size)
+                else:
+                    self.assertGreater(size.width(), about_size.width())
+                    self.assertGreater(size.height(), about_size.height())
+                self.assertTrue(bounds.contains(dialog.geometry()))
+                self.assertEqual(dialog.sidebar.width(), sidebar_width)
 
                 dialog.resize(manual_size)
-                QTest.mouseClick(bar, Qt.MouseButton.LeftButton, pos=bar.tabRect(index).center())
+                self.assertEqual(dialog.sidebar.width(), sidebar_width)
+                QTest.mouseClick(topics.viewport(), Qt.MouseButton.LeftButton, pos=topics.visualItemRect(item).center())
                 self.assertEqual(dialog.size(), size)
 
                 dialog.resize(manual_size)
                 action.trigger()
-                self.assertEqual(tabs.currentIndex(), index)
+                self.assertEqual(topics.currentItem().text(), name)
                 self.assertEqual(dialog.size(), size)
 
                 dialog.resize(manual_size)
@@ -707,7 +738,7 @@ class TabTests(unittest.TestCase):
                 action.trigger()
                 self.app.processEvents()
                 self.assertTrue(dialog.isVisible())
-                self.assertEqual(tabs.currentIndex(), 0)
+                self.assertEqual(topics.currentItem().text(), "Overview")
                 self.assertEqual(dialog.size(), about_size)
 
     def test_view_toggles_keep_menu_open_and_update_labels(self):

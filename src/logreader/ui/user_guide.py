@@ -2,53 +2,29 @@
 
 from collections.abc import Iterator
 
-from PySide6.QtCore import QItemSelectionModel, QSize, Qt
-from PySide6.QtGui import QColor, QFont
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import (
     QBoxLayout,
-    QComboBox,
     QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
     QLayout,
-    QListWidget,
-    QListWidgetItem,
     QPushButton,
     QScrollArea,
-    QStackedWidget,
-    QStyledItemDelegate,
     QVBoxLayout,
     QWidget,
 )
 
 from .menu_icons import BOOK_PATH
-from .split_dialog import DialogSplitter, SplitDialog
+from .split_dialog import DialogSplitter
 from .theme import THEME_COLORS as C
+from .topic_dialog import TopicDialog
 
 GUIDE_TITLE = "User guide"
 
 _GUIDE_STYLE = f"""
     QLabel {{ color: {C['ui_menu_text']}; font-size: 14px; }}
-    QListWidget#guideTopics {{
-        background: {C['ui_caption']}; color: {C['ui_text']}; font-size: 14px;
-        border: none; outline: none; padding: 0;
-    }}
-    QListWidget#guideTopics::item {{ height: 28px; padding: 0 6px 0 14px; border-radius: 5px; }}
-    QListWidget#guideTopics::item:disabled {{ padding: 4px 3px 0 5px; }}
-    QListWidget#guideTopics::item:enabled:hover {{ background: {C['ui_button']}; }}
-    QListWidget#guideTopics::item:enabled:selected {{ background: {C['selection']}; color: {C['ui_text']}; }}
-    QFrame#pickerRow {{ border-bottom: 1px solid {C['ui_border']}; }}
-    QComboBox {{
-        color: {C['ui_text']}; background: {C['ui_canvas']}; font-size: 14px;
-        border: 1px solid {C['ui_border_strong']}; border-radius: 4px; padding: 7px; combobox-popup: 0;
-    }}
-    QComboBox:focus {{ border-color: {C['ui_accent']}; }}
-    QComboBox QAbstractItemView {{
-        color: {C['ui_text']}; background: {C['ui_caption']}; font-size: 14px; outline: none;
-        border: 1px solid {C['ui_border_strong']}; selection-background-color: {C['selection']};
-    }}
-    QComboBox QAbstractItemView::item {{ min-height: 30px; padding: 0 6px; }}
     QFrame#guideReading {{ background: {C['ui_canvas']}; border-bottom-right-radius: 7px; }}
     QScrollArea, QWidget#article {{ background: transparent; border: none; }}
     QLabel#articleTitle {{ color: {C['ui_text']}; font-size: 17px; font-weight: 600; }}
@@ -322,79 +298,11 @@ class _RelatedTopics(QFrame):
             layout.setSpacing(gap if fits else 2)
 
 
-class _TopicDivider(QStyledItemDelegate):
-    def paint(self, painter, option, index):
-        rect = option.rect.adjusted(8, 0, -8, 0)
-        painter.fillRect(rect.left(), rect.center().y(), rect.width(), 1, QColor(C["ui_border"]))
-
-
-class _TopicList(QListWidget):
-    def __init__(self):
-        super().__init__()
-        self.setObjectName("guideTopics")
-        self.setAccessibleName("Guide topics")
-        self.setWordWrap(True)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
-
-    def add_heading(self, title: str | None):
-        item = QListWidgetItem(title or "", self)
-        item.setFlags(Qt.ItemFlag.NoItemFlags)
-        if title is None:
-            item.setSizeHint(QSize(0, 16))
-            self.setItemDelegateForRow(self.row(item), _TopicDivider(self))
-            return
-        font = self.font()
-        font.setPixelSize(13)
-        font.setWeight(QFont.Weight.DemiBold)
-        item.setFont(font)
-        item.setForeground(QColor(C["ui_pattern_heading"]))
-        item.setSizeHint(QSize(0, 30))
-
-    def moveCursor(self, action, modifiers):  # noqa: N802
-        index = super().moveCursor(action, modifiers)
-        # Home and Page Up/Down can land on a disabled heading.
-        if index.isValid() and not index.flags() & Qt.ItemFlag.ItemIsEnabled:
-            return index.siblingAtRow(index.row() + 1)
-        return index
-
-    def scrollTo(self, index, hint=QListWidget.ScrollHint.EnsureVisible):  # noqa: N802
-        previous = index.siblingAtRow(index.row() - 1)
-        if previous.isValid() and not previous.flags() & Qt.ItemFlag.ItemIsEnabled:
-            super().scrollTo(previous, hint)
-        super().scrollTo(index, hint)
-
-    def selectionCommand(self, index, event=None):  # noqa: N802
-        # The displayed article always has a selected topic, even after a Ctrl-click.
-        flags = QItemSelectionModel.SelectionFlag
-        return flags.ClearAndSelect if index.isValid() else flags.NoUpdate
-
-    def resizeEvent(self, event):  # noqa: N802
-        super().resizeEvent(event)
-        if self.currentItem() is not None:
-            self.scrollToItem(self.currentItem())
-
-
-class UserGuideDialog(SplitDialog):
+class UserGuideDialog(TopicDialog):
     def __init__(self, parent):
-        super().__init__(GUIDE_TITLE, parent, BOOK_PATH)
-        self.buttons.hide()
-        self.setMinimumSize(320, 320)
+        super().__init__(GUIDE_TITLE, parent, BOOK_PATH, topics_name="Guide topics",
+                         picker_name="Choose a guide topic", style=_GUIDE_STYLE)
         self.resize(QSize(self.DEFAULT_WIDTH, 680).boundedTo(self.screen().availableSize()))
-        self.body_layout.setSpacing(0)
-        self.body_layout.parentWidget().setStyleSheet(_GUIDE_STYLE)
-
-        self.topics = _TopicList()
-        self.picker_row = QFrame()
-        self.picker_row.setObjectName("pickerRow")
-        picker_layout = QHBoxLayout(self.picker_row)
-        picker_layout.setContentsMargins(14, 9, 14, 11)
-        self.picker = QComboBox()
-        self.picker.setAccessibleName("Choose a guide topic")
-        self.picker.textActivated.connect(self._select_topic)
-        picker_layout.addWidget(self.picker)
-        self.picker_row.hide()
-        self.body_layout.addWidget(self.picker_row)
 
         reading = QFrame()
         reading.setObjectName("guideReading")
@@ -402,13 +310,10 @@ class UserGuideDialog(SplitDialog):
         layout = QVBoxLayout(reading)
         layout.setContentsMargins(15, 0, 21, 0)
         layout.setSpacing(0)
-        self.pages = QStackedWidget()
         for heading, articles in _article_groups():
             self.topics.add_heading(heading)
             for name, article in articles.items():
-                item = QListWidgetItem(name, self.topics)
-                item.setData(Qt.ItemDataRole.UserRole, self.pages.addWidget(article))
-                self.picker.addItem(name)
+                self._add_topic(name, article)
         self.picker.setMaxVisibleItems(self.picker.count())
         layout.addWidget(self.pages, 1)
         self.related = _RelatedTopics()
@@ -418,50 +323,26 @@ class UserGuideDialog(SplitDialog):
 
         self.splitter = DialogSplitter(self.topics, reading, handle_name="Topic list width", proportions=(1, 2))
         self.body_layout.addWidget(self.splitter, 1)
-        self.topics.currentItemChanged.connect(self._show_topic)
+        self.sidebar = self.splitter.widget(0)
         self._select_topic(self.picker.currentText())
 
     def _show_topic(self, current, previous):
-        for item in (previous, current):
-            if item is not None:
-                font = self.topics.font()
-                font.setWeight(QFont.Weight.DemiBold if item is current else QFont.Weight.Normal)
-                item.setFont(font)
-        row = current.data(Qt.ItemDataRole.UserRole)
-        self.picker.setCurrentIndex(row)
-        self.pages.setCurrentIndex(row)
+        super()._show_topic(current, previous)
         page = self.pages.currentWidget()
         page.verticalScrollBar().setValue(0)
         self.related.set_topics(page.related)
 
-    def _select_topic(self, name):
-        item, = self.topics.findItems(name, Qt.MatchFlag.MatchExactly)
-        self.topics.setCurrentItem(item)
-        (self.picker if self.picker.isVisible() else self.topics).setFocus()
-
     def keyPressEvent(self, event):  # noqa: N802
-        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            target = self.focusWidget()
-            if target is self.splitter.handle(1):
-                self.splitter.reset_sizes()
-                return
-            if isinstance(target, QPushButton):
-                target.click()
-                return
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.focusWidget() is self.splitter.handle(1):
+            self.splitter.reset_sizes()
+            return
         super().keyPressEvent(event)
 
     def resizeEvent(self, event):  # noqa: N802
         super().resizeEvent(event)
-        compact = self.width() <= 530
-        move_focus = self.topics.hasFocus() if compact else self.picker.hasFocus()
-        left = self.splitter.widget(0)
-        if not compact:
-            left.setMinimumWidth(max(230, round(self.width() * .26)))
-            left.setMaximumWidth(round(self.width() * .48))
-        left.setVisible(not compact)
-        self.picker_row.setVisible(compact)
-        if move_focus:
-            (self.picker if compact else self.topics).setFocus()
+        if not self.sidebar.isHidden():
+            self.sidebar.setMinimumWidth(max(230, round(self.width() * .26)))
+            self.sidebar.setMaximumWidth(round(self.width() * .48))
 
 
 def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:

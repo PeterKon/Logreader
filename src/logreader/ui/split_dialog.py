@@ -1,7 +1,7 @@
 """Shared frame and resizable list for two-pane dialogs."""
 
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QColor, QPainter, QPainterPath
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath
 from PySide6.QtWidgets import QFrame, QSplitter, QSplitterHandle, QVBoxLayout, QWidget
 
 from .dialogs import CompactDialog
@@ -12,7 +12,7 @@ from .theme import THEME_COLORS as C
 class SplitDialog(CompactDialog):
     DEFAULT_WIDTH = 826
 
-    def __init__(self, title: str, parent: QWidget, icon_path: QPainterPath):
+    def __init__(self, title: str, parent: QWidget, icon: QPainterPath | QIcon):
         super().__init__(title, parent, resizable=True)
         self.frame.layout().setContentsMargins(0, 0, 0, 0)
         self.body_layout.setContentsMargins(0, 0, 0, 0)
@@ -27,7 +27,8 @@ class SplitDialog(CompactDialog):
         self.close_button.setFixedSize(30, 30)
         self.caption_icon.setFixedSize(20, 20)
         self.caption_icon.setScaledContents(True)
-        icon = menu_icon(icon_path, enabled_color=C["ui_text"], stroke_width=1.3)
+        if isinstance(icon, QPainterPath):
+            icon = menu_icon(icon, enabled_color=C["ui_text"], stroke_width=1.3)
         self.caption_icon.setPixmap(icon.pixmap(QSize(16, 16), 3))
         layout = self.caption.layout()
         layout.setContentsMargins(21, 0, 12, 0)
