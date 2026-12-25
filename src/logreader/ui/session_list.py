@@ -12,7 +12,6 @@ from PySide6.QtWidgets import (
     QSplitterHandle,
     QStyle,
     QStyledItemDelegate,
-    QToolTip,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -299,7 +298,7 @@ class SessionPreview(QFrame):
             self.files.addItem(item.toolTip(0))
             return
         count = len(item.paths)
-        self.heading.setText("1 tab" if count == 1 else f"{count} tabs")
+        self.heading.setText("1 tab open" if count == 1 else f"{count} tabs open")
         for path in item.paths:
             row = QListWidgetItem(self.file_icon, file_label(path, item.paths), self.files)
             row.setToolTip(str(path))
@@ -348,15 +347,9 @@ class SessionSplitter(QSplitter):
         self.addWidget(left)
         self.addWidget(preview)
         self.reset_sizes()
-        self.splitterMoved.connect(self._show_ratio)
 
     def createHandle(self):  # noqa: N802
         return _SessionHandle(self)
 
     def reset_sizes(self):
-        self.setSizes([630, 370])
-
-    def _show_ratio(self, position, index):
-        percent = round(100 * (position + self.handleWidth() / 2) / self.width())
-        handle = self.handle(index)
-        QToolTip.showText(handle.mapToGlobal(handle.rect().topLeft()), f"{percent}% / {100 - percent}%", self)
+        self.setSizes([550, 450])

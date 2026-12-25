@@ -100,7 +100,7 @@ class OpenSessionDialog(CompactDialog):
         self.list.itemSelectionChanged.connect(self._update_selection)
         self.list.itemActivated.connect(self.accept)
         self._fill_list()
-        self.resize(688, self.sizeHint().height())
+        self.resize(826, self.sizeHint().height())
         self.list.setFocus()
 
     def _setup_caption(self):
