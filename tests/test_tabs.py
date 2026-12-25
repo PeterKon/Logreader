@@ -31,6 +31,7 @@ try:
     from logreader.ui.about import AboutDialog
     from logreader.ui.qt_app import LogreaderWindow
     from logreader.ui.shortcut_reference import ShortcutReference
+    from logreader.ui.user_guide import UserGuideDialog
     from qt_helpers import (
         capture_analysis,
         click_summary_count,
@@ -436,15 +437,76 @@ class TabTests(unittest.TestCase):
         reset.trigger()
         self.assertEqual(second.results_view.editor.font().pointSizeF(), second_size)
 
+    def test_help_menu_and_f1_open_the_same_guide_and_keep_the_selected_topic(self):
+        window = self.window
+        window.show()
+        window.activateWindow()
+        menu = window.title_menus.findChild(QMenu, "helpMenu")
+        self.assertEqual(menu.actions()[0].text(), "User guide")
+        QTest.keyClick(window.windowHandle(), Qt.Key.Key_H, Qt.KeyboardModifier.AltModifier)
+        QTest.keyClick(menu, Qt.Key.Key_Return)
+        dialog = window.findChild(UserGuideDialog)
+        self.assertTrue(dialog.isVisible())
+        self.assertFalse(dialog.isModal())
+        self.assertEqual(dialog.topics.currentItem().text(), "Analyze a log")
+        self.assertEqual(dialog.pages.currentWidget().accessibleName(), "Find errors in a log")
+
+        QTest.mouseClick(dialog.related.buttons[1], Qt.MouseButton.LeftButton)
+        self.assertEqual(dialog.topics.currentItem().text(), "Results and source")
+        self.assertEqual(dialog.pages.currentWidget().accessibleName(), "Trace a result to its source")
+        QTest.keyClick(dialog.windowHandle(), Qt.Key.Key_Escape)
+        self.assertFalse(dialog.isVisible())
+        window.activateWindow()
+        wait_until(window.isActiveWindow)
+        QTest.keyClick(window.windowHandle(), Qt.Key.Key_F1)
+        wait_until(dialog.isActiveWindow)
+        self.assertEqual(window.findChildren(UserGuideDialog), [dialog])
+        self.assertEqual(dialog.topics.currentItem().text(), "Results and source")
+        window.close()
+        self.assertFalse(dialog.isVisible())
+
+    def test_guide_keeps_topic_navigation_in_sync_at_narrow_widths(self):
+        self.window.show()
+        self.window._show_user_guide()
+        dialog = self.window.findChild(UserGuideDialog)
+        QTest.keyClick(dialog.topics, Qt.Key.Key_Down)
+        dialog.resize(420, 400)
+        self.assertFalse(dialog.topics.isVisible())
+        self.assertTrue(dialog.picker.isVisible())
+        self.assertEqual(dialog.picker.currentText(), "Built-in patterns")
+        QTest.keyClick(dialog.picker, Qt.Key.Key_Down)
+        self.assertEqual(dialog.pages.currentWidget().accessibleName(), "Add text or a regular expression")
+        dialog.resize(826, 580)
+        self.assertTrue(dialog.topics.isVisible())
+        self.assertEqual(dialog.topics.currentItem().text(), "Text and Regex")
+
+    def test_guide_example_switches_and_clears_matches_without_changing_the_log_search(self):
+        self.window.show()
+        view = self.open_log("example.log").results_view
+        view._search_input.setText("database")
+        self.window._show_user_guide()
+        dialog = self.window.findChild(UserGuideDialog)
+        error, refused = dialog.findChildren(QPushButton, "samplePattern")
+        QTest.mouseClick(error, Qt.MouseButton.LeftButton)
+        self.assertTrue(error.isChecked())
+        refused.setFocus()
+        QTest.keyClick(refused, Qt.Key.Key_Return)
+        self.assertFalse(error.isChecked())
+        self.assertTrue(refused.isChecked())
+        QTest.keyClick(refused, Qt.Key.Key_Space)
+        self.assertFalse(refused.isChecked())
+        self.assertEqual(view._search_input.text(), "database")
+
     def test_help_menu_reuses_the_reference_while_the_log_stays_usable(self):
         window = self.window
         window.show()
         window.activateWindow()
         menu = window.title_menus.findChild(QMenu, "helpMenu")
-        action = menu.actions()[0]
+        action = menu.actions()[1]
         self.assertEqual(action.text(), "Keyboard and mouse shortcuts")
         QTest.keyClick(window.windowHandle(), Qt.Key.Key_H, Qt.KeyboardModifier.AltModifier)
         self.assertTrue(menu.isVisible())
+        QTest.keyClick(menu, Qt.Key.Key_Down)
         QTest.keyClick(menu, Qt.Key.Key_Return)
         dialog = window.findChild(ShortcutReference)
         self.assertTrue(dialog.isVisible())

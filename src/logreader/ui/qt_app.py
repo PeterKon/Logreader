@@ -79,12 +79,20 @@ from .app_icon import (
 from .dialogs import confirm_action, show_warning
 from .document_page import DocumentPage
 from .file_labels import TabLabel, tab_labels
-from .menu_icons import ERASER_PATH, KEYBOARD_PATH, PROFILE_PATH, SAVE_PATH, menu_icon
+from .menu_icons import (
+    BOOK_PATH,
+    ERASER_PATH,
+    KEYBOARD_PATH,
+    PROFILE_PATH,
+    SAVE_PATH,
+    menu_icon,
+)
 from .profile_menu import ProfileMenuController
 from .session_menu import SessionMenuController
 from .shortcut_reference import SHORTCUTS_TITLE, ShortcutReference
 from .theme import THEME_COLORS, analyze_icon, configure_action_button
 from .title_bar import TitleBarWindow, TitleMenu
+from .user_guide import GUIDE_TITLE, UserGuideDialog
 from .view_menu import view_menu_icons
 from .widgets.menu_style import MenuCheckbox, MenuTheme, add_menu_heading
 from .window_frame import TitleBarShadow, apply_title_bar_colors
@@ -861,16 +869,26 @@ class LogreaderWindow(TitleBarWindow):
             self, self.title_menus.findChild(QMenu, "profilesMenu"), lambda: self._document,
             lambda: tuple(self._pages.widget(index) for index in range(self._pages.count())),
         )
+        self._user_guide: UserGuideDialog | None = None
         self._shortcut_reference: ShortcutReference | None = None
         self._about_dialog: AboutDialog | None = None
         help_menu = self.title_menus.findChild(QMenu, "helpMenu")
         help_menu.clear()
+        help_menu.addAction(menu_icon(BOOK_PATH), GUIDE_TITLE).triggered.connect(self._show_user_guide)
+        self._guide_shortcut = QShortcut(QKeySequence("F1"), self)
+        self._guide_shortcut.activated.connect(self._show_user_guide)
         help_menu.addAction(menu_icon(KEYBOARD_PATH), SHORTCUTS_TITLE).triggered.connect(
             self._show_shortcut_reference
         )
         help_menu.addAction(about_menu_icon(), ABOUT_TITLE).triggered.connect(self._show_about)
         if self.preferences.reopen_previous_session:
             self._reopen_previous_session()
+
+    @Slot()
+    def _show_user_guide(self) -> None:
+        if self._user_guide is None:
+            self._user_guide = UserGuideDialog(self)
+        self._user_guide.show_and_activate()
 
     @Slot()
     def _show_shortcut_reference(self) -> None:
@@ -1482,6 +1500,8 @@ class LogreaderWindow(TitleBarWindow):
         if not self._shutdown_documents(can_cancel=True):
             event.ignore()
             return
+        if self._user_guide is not None:
+            self._user_guide.close()
         if self._shortcut_reference is not None:
             self._shortcut_reference.close()
         if self._about_dialog is not None:

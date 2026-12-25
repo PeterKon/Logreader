@@ -4,7 +4,7 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QSize, Qt, QThreadPool, Slot
+from PySide6.QtCore import QObject, Qt, QThreadPool, Slot
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
     QDialog,
@@ -29,7 +29,8 @@ from .menu_icons import (
     menu_icon,
     recent_file_icon,
 )
-from .session_list import SessionList, SessionPreview, SessionSplitter
+from .session_list import SessionList, SessionPreview
+from .split_dialog import DialogSplitter, SplitDialog
 from .theme import THEME_COLORS as C
 from .widgets.menu_style import add_menu_heading
 
@@ -56,21 +57,15 @@ class SaveSessionDialog(NameDialog):
         return True
 
 
-class OpenSessionDialog(CompactDialog):
+class OpenSessionDialog(SplitDialog):
     def __init__(self, window):
-        super().__init__("Open session", window, resizable=True)
+        super().__init__("Open session", window, SESSION_PATH)
         self.selected_session = None
         self.directory = None
         self._fit_rows = True
         self.setMinimumSize(480, 395)
-        self.frame.layout().setContentsMargins(0, 0, 0, 0)
-        self.frame.setStyleSheet(f"""
-            QFrame#compactDialogFrame {{ background: {C['ui_caption']}; border-radius: 8px; }}
-            QWidget#compactDialogCaption {{ background: transparent; border-bottom: 1px solid {C['ui_border']}; }}
-            QLabel#compactDialogTitle {{ font-size: 17px; }}
+        self.frame.setStyleSheet(self.frame.styleSheet() + f"""
             QPushButton {{ padding: 0 10px; min-height: 0; font-size: 13px; }}
-            QPushButton#compactDialogClose {{ color: {C['ui_menu_text']}; border-radius: 5px; padding: 0; }}
-            QPushButton#compactDialogClose:hover {{ background: {C['ui_button_hover']}; }}
             QDialogButtonBox {{ background: {C['ui_canvas']}; border-top: 1px solid {C['ui_border']};
                 border-bottom-left-radius: 7px; border-bottom-right-radius: 7px; }}
             QDialogButtonBox QPushButton {{ min-height: 33px; }}
@@ -80,11 +75,11 @@ class OpenSessionDialog(CompactDialog):
             QPushButton#deleteSession {{ background: transparent; border: none; padding: 0; min-width: 0; }}
             QPushButton#deleteSession:hover, QPushButton#deleteSession:focus {{ background: {C['ui_button']}; }}
         """)
-        self._setup_caption()
-        self.body_layout.setContentsMargins(0, 0, 0, 0)
         self.list = SessionList()
         self.preview = SessionPreview()
-        self.splitter = SessionSplitter(self.list, self.preview)
+        self.splitter = DialogSplitter(
+            self.list, self.preview, handle_name="Session list width", proportions=(55, 45)
+        )
         self.body_layout.addWidget(self.splitter)
         self.set_buttons(Button.Open | Button.Cancel, default=Button.Open)
         self.buttons.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
@@ -100,19 +95,8 @@ class OpenSessionDialog(CompactDialog):
         self.list.itemSelectionChanged.connect(self._update_selection)
         self.list.itemActivated.connect(self.accept)
         self._fill_list()
-        self.resize(826, self.sizeHint().height())
+        self.resize(self.DEFAULT_WIDTH, self.sizeHint().height())
         self.list.setFocus()
-
-    def _setup_caption(self):
-        self.caption.setFixedHeight(48)
-        self.close_button.setFixedSize(30, 30)
-        self.caption_icon.setFixedSize(20, 20)
-        self.caption_icon.setScaledContents(True)
-        icon = menu_icon(SESSION_PATH, enabled_color=C["ui_text"], stroke_width=1.3)
-        self.caption_icon.setPixmap(icon.pixmap(QSize(16, 16), 3))
-        layout = self.caption.layout()
-        layout.setContentsMargins(21, 0, 12, 0)
-        layout.setSpacing(10)
 
     def _fill_list(self, selected_row=0):
         try:

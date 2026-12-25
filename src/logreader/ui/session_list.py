@@ -8,8 +8,6 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QPushButton,
     QSizePolicy,
-    QSplitter,
-    QSplitterHandle,
     QStyle,
     QStyledItemDelegate,
     QTreeWidget,
@@ -303,53 +301,3 @@ class SessionPreview(QFrame):
             row = QListWidgetItem(self.file_icon, file_label(path, item.paths), self.files)
             row.setToolTip(str(path))
         self.saved.setText(f"Saved {item.text(1)}")
-
-
-class _SessionHandle(QSplitterHandle):
-    def __init__(self, splitter):
-        super().__init__(Qt.Orientation.Horizontal, splitter)
-        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self.setAccessibleName("Session list width")
-
-    def paintEvent(self, event):  # noqa: N802
-        painter = QPainter(self)
-        x = self.width() // 2
-        active = self.underMouse() or self.hasFocus()
-        painter.fillRect(x, 0, self.width() - x, self.height(), QColor(C["ui_canvas"]))
-        painter.fillRect(x, 0, 1, self.height(), QColor(C["ui_accent" if active else "ui_border"]))
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(C["ui_accent" if active else "ui_border_strong"]))
-        painter.drawRoundedRect(x - 1, (self.height() - 23) // 2, 3, 23, 1, 1)
-
-    def mouseDoubleClickEvent(self, event):  # noqa: N802
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.splitter().reset_sizes()
-
-    def keyPressEvent(self, event):  # noqa: N802
-        if event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right):
-            step = max(1, round(self.splitter().width() / 100))
-            self.moveSplitter(self.x() + (step if event.key() == Qt.Key.Key_Right else -step))
-        elif event.key() == Qt.Key.Key_Space:
-            self.splitter().reset_sizes()
-        else:
-            super().keyPressEvent(event)
-
-
-class SessionSplitter(QSplitter):
-    def __init__(self, sessions, preview):
-        super().__init__(Qt.Orientation.Horizontal)
-        self.setHandleWidth(9)
-        self.setChildrenCollapsible(False)
-        left = QFrame()
-        layout = QVBoxLayout(left)
-        layout.setContentsMargins(10, 0, 6, 12)
-        layout.addWidget(sessions)
-        self.addWidget(left)
-        self.addWidget(preview)
-        self.reset_sizes()
-
-    def createHandle(self):  # noqa: N802
-        return _SessionHandle(self)
-
-    def reset_sizes(self):
-        self.setSizes([550, 450])

@@ -81,6 +81,16 @@ FILTER_PATH.closeSubpath()
 DOWN_PATH = QPainterPath()
 stroke(DOWN_PATH, (3, 5.5), (7, 9.5), (11, 5.5))
 
+BOOK_PATH = QPainterPath(QPointF(7, 3))
+BOOK_PATH.cubicTo(5.3, 1.8, 2.8, 1.5, 0.5, 2)
+BOOK_PATH.lineTo(0.5, 11.5)
+BOOK_PATH.cubicTo(2.8, 11, 5.3, 11.3, 7, 12.5)
+BOOK_PATH.cubicTo(8.7, 11.3, 11.2, 11, 13.5, 11.5)
+BOOK_PATH.lineTo(13.5, 2)
+BOOK_PATH.cubicTo(11.2, 1.5, 8.7, 1.8, 7, 3)
+BOOK_PATH.closeSubpath()
+stroke(BOOK_PATH, (7, 3), (7, 12.5))
+
 KEYBOARD_PATH = QPainterPath()
 KEYBOARD_PATH.addRoundedRect(0.5, 2.5, 13, 9, 1.5, 1.5)
 for x in (3, 5.5, 8, 10.5):
