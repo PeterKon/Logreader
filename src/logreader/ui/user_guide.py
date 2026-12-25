@@ -34,7 +34,7 @@ _GUIDE_STYLE = f"""
         background: {C['ui_caption']}; color: {C['ui_text']}; font-size: 14px;
         border: none; outline: none; padding: 0;
     }}
-    QListWidget#guideTopics::item {{ height: 34px; padding: 0 8px 0 17px; border-radius: 5px; }}
+    QListWidget#guideTopics::item {{ height: 28px; padding: 0 6px 0 14px; border-radius: 5px; }}
     QListWidget#guideTopics::item:disabled {{ padding: 4px 3px 0 5px; }}
     QListWidget#guideTopics::item:enabled:hover {{ background: {C['ui_button']}; }}
     QListWidget#guideTopics::item:enabled:selected {{ background: {C['selection']}; color: {C['ui_text']}; }}
@@ -134,7 +134,7 @@ def _steps(*steps):
 
 def _comparison(*rows):
     grid = QGridLayout()
-    grid.setVerticalSpacing(9)
+    grid.setVerticalSpacing(6)
     grid.setHorizontalSpacing(12)
     grid.setColumnStretch(0, 24)
     grid.setColumnStretch(1, 76)
@@ -206,9 +206,9 @@ class _ExampleResults(QFrame):
         self.line = _label("", "log")
         self._highlight()
         for i, line in enumerate((
-            _label("12:04:01 &nbsp;Connecting to database", "log"),
+            _label("12:04:01 &nbsp;Connecting to printer", "log"),
             self.line,
-            _label("12:04:03 &nbsp;Retrying in 5 s", "log"),
+            _label("12:04:03 &nbsp;Trying again in 5 seconds", "log"),
         )):
             log.addWidget(_label(str(i + 41), "lineNumber"), i, 0, Qt.AlignmentFlag.AlignTop)
             log.addWidget(line, i, 1)
@@ -228,18 +228,21 @@ class _ExampleResults(QFrame):
 def _rule_examples():
     frame = QFrame()
     frame.setObjectName("example")
-    frame.setAccessibleName("Outcomes for three log lines")
+    frame.setAccessibleName("Which printer errors count as matches?")
     grid = QGridLayout(frame)
     grid.setContentsMargins(12, 10, 12, 10)
     grid.setSpacing(6)
-    grid.setColumnStretch(0, 1)
+    grid.setColumnStretch(0, 3)
+    grid.setColumnStretch(1, 2)
     for i, (line, result) in enumerate((
-        ('api <span class="match">ERROR</span> /orders', '<span class="matched">Match</span>'),
-        ("web ERROR /orders", "Missing api"),
-        ("api ERROR /health", "Excluded"),
+        ('<span class="match">ERROR:</span> Printer offline', '<span class="matched">Counted</span>'),
+        ("ERROR: Scanner offline", "Skipped (no “Printer”)"),
+        ("ERROR: Test printer offline", "Skipped (has “Test”)"),
     )):
         grid.addWidget(_label(line, "log"), i, 0)
-        grid.addWidget(_label(result, "caption"), i, 1, Qt.AlignmentFlag.AlignRight)
+        caption = _label(result, "caption")
+        caption.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        grid.addWidget(caption, i, 1)
     return frame
 
 
@@ -255,8 +258,10 @@ def _scan_range():
         bar.addWidget(segment, width)
     layout.addLayout(bar)
     captions = QHBoxLayout()
+    captions.setSpacing(6)
     captions.addWidget(_label("1 - 4,000 skipped", "caption"))
-    scanned = _label('<span class="accent">4,001 - 5,000 scanned</span>', "caption")
+    scanned = _label('<span class="accent">4,001 - 5,000 checked</span>', "caption")
+    scanned.setWordWrap(False)
     scanned.setAlignment(Qt.AlignmentFlag.AlignRight)
     captions.addWidget(scanned)
     layout.addLayout(captions)
@@ -344,7 +349,7 @@ class _TopicList(QListWidget):
         font.setWeight(QFont.Weight.DemiBold)
         item.setFont(font)
         item.setForeground(QColor(C["ui_pattern_heading"]))
-        item.setSizeHint(QSize(0, 32))
+        item.setSizeHint(QSize(0, 30))
 
     def moveCursor(self, action, modifiers):  # noqa: N802
         index = super().moveCursor(action, modifiers)
@@ -375,7 +380,7 @@ class UserGuideDialog(SplitDialog):
         super().__init__(GUIDE_TITLE, parent, BOOK_PATH)
         self.buttons.hide()
         self.setMinimumSize(320, 320)
-        self.resize(self.DEFAULT_WIDTH, 580)
+        self.resize(QSize(self.DEFAULT_WIDTH, 680).boundedTo(self.screen().availableSize()))
         self.body_layout.setSpacing(0)
         self.body_layout.parentWidget().setStyleSheet(_GUIDE_STYLE)
 
@@ -447,11 +452,11 @@ class UserGuideDialog(SplitDialog):
 
     def resizeEvent(self, event):  # noqa: N802
         super().resizeEvent(event)
-        compact = self.width() <= 510
+        compact = self.width() <= 530
         move_focus = self.topics.hasFocus() if compact else self.picker.hasFocus()
         left = self.splitter.widget(0)
         if not compact:
-            left.setMinimumWidth(max(210, round(self.width() * .26)))
+            left.setMinimumWidth(max(230, round(self.width() * .26)))
             left.setMaximumWidth(round(self.width() * .48))
         left.setVisible(not compact)
         self.picker_row.setVisible(compact)
@@ -460,247 +465,445 @@ class UserGuideDialog(SplitDialog):
 
 
 def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
-    yield "Analyzing logs", {
-        "Analyze a log": _Article(
-            "Find errors in a log", ("Built-in patterns", "Results and source"),
-            _steps(
-                "Choose <b>Open file</b> or drop a log into Logreader.",
-                "Under <b>Common patterns</b>, select <b>Error:</b> and <b>Refused</b>.",
-                "Click <b>Analyze</b>.",
-            ),
-            _ExampleResults(),
+    yield "Getting started", {
+        "Find errors in a file": _Article(
+            "Find errors in a file", ("Understand the results", "Words and error types"),
+            "A log file contains messages that a program writes while it runs. These messages can help you "
+            "understand what happened when something went wrong.",
+            "Logreader helps you find these messages without having to read the entire file yourself.",
             _section(
-                "Why are there two matches?",
-                "Logreader counts each occurrence. Line 42 contains two matches, shown in red. Lines 41 and 43 "
-                "provide context.",
+                "Open your first file",
+                _steps(
+                    "Click <b>Open file</b> and choose the file you want to check. You can also drag the file "
+                    "into Logreader.",
+                    "Under <b>Common patterns</b>, you’ll see a list of words. Some boxes are already checked. "
+                    "Leave them as they are for now.",
+                    "Click <b>Analyze</b>.",
+                ),
+            ),
+            "Logreader will look for the selected words and show you where it found them. You can change "
+            "which words it looks for at any time.",
+        ),
+        "Understand the results": _Article(
+            "Understand the results", ("Explore the results", "Lines around a match"),
+            "The number next to each word at the top of the results tells you how many times Logreader "
+            "found it. Each time counts as one <b>match</b>.",
+            _section(
+                "Why are there two matches on one line?",
+                "In this example, <b>Error:</b> and <b>Refused</b> are both checked. Logreader found both "
+                "words on line 42 and highlighted them in red. Both matches describe the same problem.",
+                _ExampleResults(),
+                "Click <b>ERROR:</b> or <b>REFUSED</b> in the example to find that word on line 42.",
             ),
             _section(
-                "Follow a match",
-                "Select a pattern in the summary to find its matches. To see the original line, right-click the "
-                "result and choose <b>Show in source</b>.",
+                "Why are there lines without any red text?",
+                "The lines above and below a match show what happened before and after it. Line 41 shows "
+                "what the program tried to do. Line 43 tells you it will try again.",
+            ),
+            _section(
+                "What does “No matches found” mean?",
+                "Logreader couldn’t find any of the words you selected in the part of the file it checked. "
+                "The program may have described the problem using other words.",
             ),
         ),
-        "Analyze all tabs": _Article(
-            "Analyze several files at once", ("Profiles and defaults", "Context and scan limits"),
-            "Open or drop two or more logs. Each file opens in its own tab. <b>Analyze</b> scans the current tab.",
-            "Click the arrow next to <b>Analyze</b> to see the two choices under <b>Analyze all tabs</b>.",
+        "Explore the results": _Article(
+            "Find your way around the results", ("Find a word or phrase", "Bookmarks and notes"),
             _section(
-                "Use this tab's filters",
-                "Apply the current tab’s patterns, including its exclusive rules and exclusions, to every file "
-                "for one run. Each tab keeps its own context, scan limit and display options.",
+                "Find the next match",
+                "Click a word or its number at the top of the results. Logreader will take you to where it "
+                "found that word. Use the arrows next to the search box to move between matches.",
+                "To keep the numbers visible while you scroll, open <b>View</b> and select "
+                "<b>Pin match summary</b>.",
             ),
             _section(
-                "Use each tab's filters",
-                "Run each file with its own patterns and options. For example, look for HTTP errors in a web log "
-                "and database issues in a server log.",
+                "See a message in the original file",
+                "If you need to see more of what happened before or after a message, you can open the "
+                "original file at that line.",
+                _steps(
+                    "Right-click the line in the results and choose <b>Show in source</b>.",
+                    "When you’re finished reading, click <b>Go to results</b> to return to where you were.",
+                ),
             ),
             _section(
-                "Review the results",
-                "The status bar shows totals across files. Select a tab to read its results. A shared run leaves "
-                "each tab’s pattern selections intact.",
+                "Go to a particular line",
+                "Click <b>Go to source</b>, enter the line number and click <b>Go to line</b>.",
+            ),
+        ),
+        "Find a word or phrase": _Article(
+            "Search for a word or phrase", ("Add your own words", "Explore the results"),
+            "If you already know what you’re looking for, you can search for it directly.",
+            _steps(
+                "Press <b>Ctrl+F</b>.",
+                "Enter the word or phrase.",
+                "Press <b>Enter</b>.",
+            ),
+            "Use the arrows next to the search box to move between the places where the text appears.",
+            _section(
+                "Where does Logreader search?",
+                "In the results, Logreader searches the lines shown there, including the lines before and "
+                "after each match.",
+                "To search beyond the results, click <b>Go to source</b> first. Logreader will search all "
+                "the lines it has loaded from the original file.",
+                "Logreader remembers your search separately in each view.",
+            ),
+            _section(
+                "Want to include this word in your results?",
+                "Add it under <b>Text and Regex</b>, then click <b>Analyze</b>.",
             ),
         ),
     }
-    yield "Patterns and options", {
-        "Built-in patterns": _Article(
-            "Choose built-in patterns", ("Text and Regex", "Profiles and defaults"),
+    yield "Choose what to look for", {
+        "Words and error types": _Article(
+            "Choose words and types of problems", ("Add your own words", "Ignore messages"),
+            "Logreader calls each item it can look for a <b>pattern</b>. Check the boxes next to the items "
+            "you want to find, then click <b>Analyze</b>.",
             _section(
                 "Common patterns",
-                "Look for words such as <b>Failed</b> or <b>Timeout</b>. Select both <b>Error:</b> and "
-                "<b>Error</b> to cover messages with and without a colon.",
-            ),
-            _comparison(
-                ("Error:", '<span class="sample"><span class="match">ERROR:</span> Connection refused</span>'),
-                ("Error", '<span class="sample">An <span class="match">error</span> occurred</span>'),
+                "A pattern can be a single word such as <b>Failed</b>, <b>Timeout</b> or <b>Denied</b>.",
+                "Some words appear twice. For example, <b>Error:</b> looks for the word followed by a colon. "
+                "<b>Error</b> looks for the word without a colon.",
+                _comparison(
+                    ("Error:", '<span class="sample"><span class="match">ERROR:</span> Printer offline</span>'),
+                    ("Error", '<span class="sample">An <span class="match">error</span> occurred</span>'),
+                ),
+                "Select both to find both types of messages.",
             ),
             _section(
                 "Advanced patterns",
-                "Choose a category under <b>Network</b>, <b>Application</b>, <b>Database</b> or <b>System</b>. "
-                "For example, use <b>HTTP 5xx</b> to find server errors in HTTP responses.",
+                "Choose a type of problem. For example, select <b>Connection failures</b> under <b>Network</b> "
+                "to find different ways a program might describe a connection problem.",
             ),
             _section(
                 "What does 9/22 mean?",
-                "Nine of 22 common patterns are selected. Use the tab’s checkbox to select or clear all 22. "
-                "Click a group heading to change only that group.",
-                "<b>Analyze</b> uses enabled patterns from all three pattern tabs.",
+                "You’ve selected 9 of the 22 choices. Use the checkbox next to <b>Common patterns</b> or "
+                "<b>Advanced patterns</b> to select or clear everything in that tab. Click a group heading "
+                "to change only the choices in that group.",
+                "<b>Analyze</b> uses your selections from all three pattern tabs.",
             ),
         ),
-        "Text and Regex": _Article(
-            "Add text or a regular expression", ("Exclusive and Exclude", "Built-in patterns"),
-            "Open <b>Text and Regex</b>. Use plain text for a phrase or a regular expression for text that "
-            "varies.",
-            _comparison(
-                ("Plain text matches", "<code>request=42</code> finds that sequence."),
-                ("Regex matches", "<code>request=[0-9]+</code> finds a request number, "
-                 "such as <code>request=875</code>."),
-            ),
+        "Add your own words": _Article(
+            "Add your own words", ("Find text that changes", "Ignore messages"),
+            "You can add your own words and phrases, such as <code>Paper jam</code>.",
             _steps(
-                "Type a pattern and click <b>Add</b> or press <b>Enter</b>. Text left in the input box is a "
-                "draft.",
-                "You can also use <b>Add preset</b> for common formats such as <b>IPv4 addresses</b>.",
-                "Click <b>Analyze</b> to apply the enabled patterns.",
+                "Open <b>Text and Regex</b>.",
+                "Under <b>Plain text matches</b>, enter <code>Paper jam</code>.",
+                "Click <b>Add</b> or press <b>Enter</b>. The phrase will appear in the list.",
+                "Click <b>Analyze</b>.",
             ),
+            "Logreader looks for <code>Paper jam</code> along with everything else you selected. Text still "
+            "in the box won’t be included until you add it to the list.",
             _section(
-                "Change one pattern",
-                "Right-click a row to turn on <b>Case sensitive</b> or choose <b>Disable</b> to skip it. "
-                "<b>Edit…</b> changes the pattern. <b>Rename…</b> changes the label of a custom pattern.",
-            ),
-        ),
-        "Exclusive and Exclude": _Article(
-            "Require or exclude text on a line", ("Text and Regex", "Context and scan limits"),
-            "Right-click a pattern in <b>Text and Regex</b> to set its role. These three rules find API errors "
-            "and skip health checks.",
-            _comparison(
-                ("Normal", "<code>ERROR</code> produces a match."),
-                ('<span class="exclusive">Exclusive</span>', "Require <code>api</code> on the same line. "
-                 "With several exclusive patterns, the line must match at least one."),
-                ('<span class="excluded">Exclude</span>', "Skip all matches on lines containing <code>health</code>."),
-            ),
-            _rule_examples(),
-            _section(
-                "Why can an excluded line still appear?",
-                "It can appear as context for a nearby match. Only built-in and <b>Normal</b> patterns create "
-                "matches.",
-            ),
-        ),
-        "Context and scan limits": _Article(
-            "Set the scan range and context", ("Results and source", "Troubleshooting"),
-            "Open <b>Options</b> in the current tab. After changing a value, click <b>Analyze</b> to update the "
-            "results.",
-            _section(
-                "Max lines scanned",
-                "Logreader scans the end of the file. With a limit of 1,000 lines in a file of 5,000, the scan "
-                "starts at line 4,001.",
-            ),
-            _scan_range(),
-            _section(
-                "Context around matches",
-                "Set how many lines to show before and after a match. Use <b>0</b> for matching lines only. "
-                "Nearby matches can share the same context.",
-            ),
-            _section(
-                "Combined view and Line spacing",
-                "Keep <b>Combined view</b> on for one list in file order. Turn it off to group results by "
-                "pattern. <b>Line spacing</b> adds a gap between separate groups of lines.",
-            ),
-        ),
-    }
-    yield "Reviewing results", {
-        "Results and source": _Article(
-            "Trace a result to its source", ("Context and scan limits", "Bookmarks and notes"),
-            _section(
-                "Find more matches for a pattern",
-                "Select its name or count in the match summary. Use the arrows beside the search box to move "
-                "between its matches. Choose <b>View</b> › <b>Pin match summary</b> to keep the counts visible "
-                "as you scroll.",
-            ),
-            _section(
-                "Open the original line",
-                _steps(
-                    "Right-click a result and choose <b>Show in source</b>.",
-                    "To jump to another line, enter its original number and click <b>Go to line</b>.",
-                    "Click <b>Go to results</b> to return to your place.",
+                "Change something you’ve added",
+                "Right-click an item in the list to see your choices.",
+                _comparison(
+                    ("Edit…", "Change what Logreader looks for."),
+                    ("Rename…", "Give your search a different name."),
+                    ("Disable", "Temporarily stop looking for this item."),
+                    ("Enable", "Start looking for it again."),
                 ),
             ),
             _section(
-                "Where does Ctrl+F search?",
-                "In results, it searches the displayed log text, including context. Choose <b>Go to source</b> "
-                "to search all loaded lines. Enter the text and press <b>Enter</b>. Each view remembers its own "
-                "search.",
-                "Use <b>Analyze</b> when you want new results from your patterns.",
+                "Do capital letters matter?",
+                "Normally, <code>Printer</code>, <code>printer</code> and <code>PRINTER</code> all match. "
+                "Right-click the item and turn on <b>Case sensitive</b> to match the capital letters exactly.",
             ),
         ),
-        "Bookmarks and notes": _Article(
-            "Bookmark a line and add a note", ("Results and source", "Sessions and exports"),
-            _steps(
-                "Right-click a line in results or source and choose <b>Add bookmark</b>. Give it a name.",
-                "Right-click the bookmark and choose <b>Add note</b>. Use <b>Open note</b> to read or edit it "
-                "later.",
-                "Select the bookmark to revisit the line. <b>Reorder</b> sorts bookmarks by source line number.",
+        "Find text that changes": _Article(
+            "Find text that changes", ("Ignore messages", "Add your own words"),
+            "Sometimes part of a message changes each time. For example, you might want to find order "
+            "numbers without knowing the numbers in advance.",
+            "Open <b>Text and Regex</b> and look under <b>Regex matches</b>.",
+            _section(
+                "Use a ready-made search",
+                "Click <b>Add preset</b> and choose what you want to find. For example, choose "
+                "<b>Email addresses</b> to find email addresses without entering each one yourself.",
+                "Click <b>Analyze</b> to see the results.",
             ),
             _section(
-                "Why does a bookmark only work in source?",
-                "A bookmark made in source stays there unless you choose <b>Convert when shown in results</b>. A "
-                "<b>(c)</b> prefix means a previously bookmarked result now appears only in source.",
+                "Create your own search",
+                "Suppose your file contains <code>Order 42</code> and <code>Order 875</code>.",
+                _comparison(
+                    ("Plain text matches", "<code>Order 42</code> finds the first example."),
+                    ("Regex matches", "<code>Order [0-9]+</code> finds both examples."),
+                ),
+                "The <code>[0-9]+</code> part stands for one or more digits after the space.",
+                _steps(
+                    "Under <b>Regex matches</b>, enter <code>Order [0-9]+</code>.",
+                    "Click <b>Add</b>, then click <b>Analyze</b>.",
+                ),
+            ),
+        ),
+        "Ignore messages": _Article(
+            "Ignore messages you’re not interested in", ("Lines around a match", "Add your own words"),
+            "Imagine you’re looking for printer errors. You want to ignore other equipment and messages "
+            "from a test printer.",
+            _section(
+                "Only count matches on lines that mention the printer",
+                _steps(
+                    "Under <b>Common patterns</b>, make sure <b>Error:</b> is checked.",
+                    "Open <b>Text and Regex</b>. Under <b>Plain text matches</b>, enter <code>Printer</code> "
+                    "and click <b>Add</b>.",
+                    "Right-click <code>Printer</code> in the list and choose <b>Exclusive</b>.",
+                ),
             ),
             _section(
-                "What does Unresolved mean?",
-                "The saved line has changed or is outside the loaded range. Check the file and scan limit. You "
-                "can still open the bookmark’s note.",
-                "Use <b>File</b> › <b>Save session…</b> to keep bookmarks and notes with your tabs.",
+                "Skip messages from the test printer",
+                _steps(
+                    "In the same box, enter <code>Test</code> and click <b>Add</b>.",
+                    "Right-click <code>Test</code> in the list and choose <b>Exclude</b>.",
+                    "Click <b>Analyze</b>.",
+                ),
+                _rule_examples(),
+            ),
+            _section(
+                "What do the three choices mean?",
+                _comparison(
+                    ("Normal", "Count each match for this text."),
+                    ('<span class="exclusive">Exclusive</span>', "Only count matches on lines containing this text."),
+                    ('<span class="excluded">Exclude</span>', "Skip all matches on lines containing this text."),
+                ),
+                "<b>Exclusive</b> and <b>Exclude</b> affect all three pattern tabs. They don’t add matches "
+                "of their own. If you set several items to <b>Exclusive</b>, a line only needs to contain "
+                "one of them.",
+            ),
+            _section(
+                "Why can I still see a line I asked Logreader to skip?",
+                "The line may be close to another match. Logreader shows it to help you read the surrounding "
+                "messages, but counts no matches on that line.",
             ),
         ),
     }
-    yield "Saving and reusing work", {
-        "Profiles and defaults": _Article(
-            "Reuse patterns and options", ("Analyze all tabs", "Sessions and exports"),
+    yield "Change how much you see", {
+        "Lines around a match": _Article(
+            "Show more or fewer lines", ("How much to check", "Explore the results"),
+            "Click <b>Options</b> to change how Logreader displays your results.",
             _section(
-                "Start with a preset",
-                "Choose <b>Profiles</b> › <b>Presets</b> › <b>HTTP errors</b> to look for HTTP 4xx and 5xx "
-                "responses. A profile replaces the current tab’s patterns and options. Click <b>Analyze</b> to "
-                "update the results.",
+                "Show the lines before and after a match",
+                "Under <b>Context around matches</b>, enter how many lines you want to see on either side "
+                "of a match.",
+                "For example, enter <b>2</b> to see up to two lines before the match and two lines after it. "
+                "Nearby matches can share the same lines.",
+                "Enter <b>0</b> to see only the lines containing matches.",
             ),
+            _section(
+                "Change the order of the results",
+                "Leave <b>Combined view</b> checked to see messages in the same order as in the original file.",
+                "Uncheck it to see all the matches for each pattern together.",
+            ),
+            _section(
+                "Add space between results",
+                "Turn on <b>Line spacing</b> to add a small gap between separate groups of lines.",
+            ),
+            "Click <b>Analyze</b> after changing your options.",
+        ),
+        "How much to check": _Article(
+            "Choose how much of the file to check", ("Lines around a match", "Check all open files"),
+            "Some log files contain millions of lines. You may only be interested in what happened towards "
+            "the end of the file.",
+            "Open <b>Options</b> and use <b>Max lines scanned</b> to choose how many lines Logreader should "
+            "check. It takes these lines from the end of the file.",
+            _section(
+                "Which lines will Logreader check?",
+                "If your file contains 5,000 lines and you enter 1,000, Logreader will skip the first 4,000 "
+                "lines and check lines 4,001 through 5,000.",
+                _scan_range(),
+            ),
+            _section(
+                "Check the entire file",
+                "Enter a number at least as large as the number of lines in the file.",
+            ),
+            "Click <b>Analyze</b> to apply the change. At the bottom of the window, you can see how many "
+            "lines Logreader checked.",
+        ),
+    }
+    yield "Work with several files", {
+        "Check all open files": _Article(
+            "Check several files at once", ("Reuse your settings", "How much to check"),
+            "You can open several files at once. Each file gets its own tab showing its name. Click a tab "
+            "to switch to that file.",
+            "Clicking <b>Analyze</b> checks the file you’re looking at. To check all your open files, click "
+            "the arrow next to <b>Analyze</b>. You’ll see two choices under <b>Analyze all tabs</b>.",
+            _section(
+                "Use this tab's filters",
+                "Choose this to look for the same things in every file. For example, you might want to find "
+                "<code>Paper jam</code> in five different files.",
+                "Logreader uses the words and rules from the current tab for this check only. Each file "
+                "keeps its own settings for how many lines to check and how to display the results.",
+                "Your selections in the other tabs stay the same.",
+            ),
+            _section(
+                "Use each tab's filters",
+                "Choose this to look for different things in different files. For example, you might look "
+                "for printer problems in one file and connection problems in another.",
+                "Logreader checks each file using its own selections and options.",
+            ),
+            _section(
+                "See the results",
+                "The bottom of the window shows how many files Logreader checked, how many had matches and "
+                "how many matches it found in total. Click a file’s tab to read its results.",
+            ),
+        ),
+    }
+    yield "Keep and share your work", {
+        "Bookmarks and notes": _Article(
+            "Mark a line and add a note", ("Save your work", "If something goes wrong"),
+            "A bookmark helps you return to a line. Add a note to remember why it matters.",
+            _section(
+                "Add a bookmark",
+                _steps(
+                    "Right-click a line in the results or the original file.",
+                    "Choose <b>Add bookmark</b>.",
+                    "Give the bookmark a name and click <b>Add</b>.",
+                ),
+                "Click a bookmark to go back. <b>Reorder</b> sorts bookmarks by line number.",
+            ),
+            _section(
+                "Add a note",
+                _steps(
+                    "Right-click the bookmark and choose <b>Add note</b>.",
+                    "Write your note and click <b>Save</b>.",
+                ),
+                "Right-click the bookmark and choose <b>Open note</b> to read or change it later.",
+                "To keep your bookmarks and notes, choose <b>Save session…</b> from the <b>File</b> menu "
+                "before closing Logreader.",
+            ),
+            _section(
+                "Why does my bookmark only work in the original file?",
+                "A bookmark made in the original file stays there. Right-click it and select "
+                "<b>Convert when shown in results</b> to use it in the results when the line appears there.",
+                "A <b>(c)</b> before the name means the line used to be in your results. You can now visit "
+                "it only in the original file.",
+            ),
+        ),
+        "Save your work": _Article(
+            "Save your work for later", ("Save or share results", "Bookmarks and notes"),
+            "If you want to close Logreader and continue another day, save a <b>session</b>.",
+            "A session remembers your open files, patterns, options, bookmarks and notes. It also keeps "
+            "text you typed in <b>Text and Regex</b> but haven’t added yet.",
+            _section(
+                "Save a session",
+                _steps(
+                    "Choose <b>Save session…</b> from the <b>File</b> menu.",
+                    "Enter a name and click <b>Save</b>.",
+                ),
+                "<b>Keep your original log files.</b> A session saves their locations. It doesn’t include "
+                "copies of the files or the results.",
+            ),
+            _section(
+                "Continue where you left off",
+                "Opening a session replaces the tabs you have open. If you want to keep your current work, "
+                "choose <b>Save current session</b> when asked.",
+                _steps(
+                    "Choose <b>Open session…</b> from the <b>File</b> menu.",
+                    "Select the session, check the list of files and click <b>Open</b>.",
+                    "Click <b>Analyze</b> to see your results again.",
+                ),
+            ),
+            _section(
+                "Open your previous work automatically",
+                "Under <b>Settings</b>, turn on <b>Reopen previous session on startup</b>.",
+                "Turn on <b>Analyze files when opened</b> if you also want Logreader to check files "
+                "automatically when they open.",
+            ),
+        ),
+        "Save or share results": _Article(
+            "Save or share your results", ("Save your work", "Check all open files"),
+            "You can save your results as a text file that others can open without Logreader.",
+            _steps(
+                "Select the tab containing the results you want to save.",
+                "Choose <b>Export results…</b> from the <b>File</b> menu.",
+                "Choose where to save the file and click <b>Save</b>.",
+            ),
+            "The saved file contains all the results from that tab, including the original line numbers "
+            "and the surrounding lines. A <code>&gt;</code> marks each line containing a match.",
+            _section(
+                "Share just a few lines",
+                "Select the lines with your mouse and press <b>Ctrl+C</b> to copy them.",
+            ),
+        ),
+        "Reuse your settings": _Article(
+            "Use the same settings again", ("Check all open files", "Save your work"),
+            "If you often look for the same things, you can save your choices as a <b>profile</b>. "
+            "It remembers what to look for and how to display the results. You can use it with different files.",
             _section(
                 "Save your own profile",
                 _steps(
-                    "Adjust the patterns and options, then choose <b>Profiles</b> › <b>Save as new profile…</b>.",
-                    "In another tab, choose it under <b>Saved profiles</b>.",
-                    "When a saved profile shows <b>(modified)</b>, use <b>Save changes…</b> to update it. Use "
-                    "<b>Save as new profile…</b> to keep both versions.",
+                    "Choose the patterns and options you want to keep.",
+                    "Choose <b>Save as new profile…</b> from the <b>Profiles</b> menu.",
+                    "Give it a name and click <b>Save</b>.",
                 ),
             ),
             _section(
-                "Start new files with these settings",
-                "Choose <b>Settings</b> › <b>Patterns and options</b> › <b>Use settings from current tab</b>. "
-                "This affects new files. Set <b>Zoom and line wrapping</b> separately in the same menu.",
-            ),
-        ),
-        "Sessions and exports": _Article(
-            "Save your work or share results", ("Profiles and defaults", "Bookmarks and notes"),
-            _section(
-                "Continue an investigation",
-                "<b>File</b> › <b>Save session…</b> keeps the open tabs, file paths, filters, drafts, bookmarks "
-                "and notes. A session contains no copies of the logs or results. Keep the original files "
-                "available.",
+                "Use a saved profile",
+                "Choosing a profile replaces the patterns and options in the current tab.",
+                "Open <b>Profiles</b>, choose <b>Saved profiles</b> and select the name you saved. "
+                "Click <b>Analyze</b> to see the results.",
             ),
             _section(
-                "Reopen a session",
-                "Choose <b>File</b> › <b>Open session…</b> and review the tabs in the preview. Opening a session "
-                "replaces your current tabs. Choose <b>Save current session</b> first to keep them.",
-                "Click <b>Analyze</b> to rebuild results unless <b>Analyze files when opened</b> is on. To "
-                "resume next time, enable <b>Reopen previous session on startup</b> in <b>Settings</b>.",
+                "Use a profile that comes with Logreader",
+                "Open <b>Profiles</b> and choose <b>Presets</b>. For example, choose <b>HTTP errors</b> "
+                "to look for website errors such as <code>404</code> or <code>500</code>. Click <b>Analyze</b>.",
             ),
             _section(
-                "Share a report",
-                "Choose <b>File</b> › <b>Export results…</b> for the active tab’s full text report, including "
-                "line numbers and context. A <code>&gt;</code> marks each matching line. To share just a few "
-                "lines, select and copy them.",
+                "Change a saved profile",
+                "If you see <b>(modified)</b> next to the name, your settings have changed since you saved "
+                "the profile. Choose <b>Save changes…</b> to update it or <b>Save as new profile…</b> to "
+                "keep both versions.",
+            ),
+            _section(
+                "Use these settings whenever you open a new file",
+                _steps(
+                    "Open <b>Settings</b> and choose <b>Patterns and options</b>.",
+                    "Click <b>Use settings from current tab</b>.",
+                ),
+                "New files will start with these choices. Do the same under <b>Zoom and line wrapping</b> "
+                "to keep your preferred text size and line wrapping.",
             ),
         ),
     }
     yield None, {
-        "Troubleshooting": _Article(
-            "Missing matches or files", ("Exclusive and Exclude", "Context and scan limits"),
+        "If something goes wrong": _Article(
+            "If something goes wrong", ("Ignore messages", "How much to check"),
             _section(
-                "No matches found",
-                "Enable a built-in or <b>Normal</b> pattern. In <b>Text and Regex</b>, check <b>Case "
-                "sensitive</b>, <b>Exclusive</b> and <b>Exclude</b>. Click <b>Analyze</b> again.",
-                "If the controls are hidden, choose <b>View</b> › <b>Show patterns and options</b>.",
+                "I can’t find the message I’m looking for",
+                "Check the following, then click <b>Analyze</b> again.",
+                _steps(
+                    "Check that the word you want is selected under <b>Common patterns</b>. If you entered "
+                    "your own text, make sure you clicked <b>Add</b>.",
+                    "In <b>Text and Regex</b>, right-click your search. Choose <b>Enable</b> if it’s disabled. "
+                    "Check whether <b>Case sensitive</b> requires the capital letters to match.",
+                    "Check whether an item set to <b>Exclusive</b> or <b>Exclude</b> is causing Logreader to "
+                    "skip the line.",
+                ),
+                "Logreader needs at least one checked item under <b>Common patterns</b> or "
+                "<b>Advanced patterns</b>, or a search set to <b>Normal</b> in <b>Text and Regex</b>.",
             ),
             _section(
-                "Earlier lines are missing",
-                "Check the scanned line count in the status bar. Under <b>Options</b>, increase <b>Max lines "
-                "scanned</b> to cover the lines you need, then click <b>Analyze</b>.",
+                "I can’t see the patterns or options",
+                "Open <b>View</b> and select <b>Show patterns and options</b>.",
             ),
             _section(
-                "File changed on disk",
-                "Hover over the tab to check its path and status. Choose <b>File</b> › <b>Reload file</b> or "
-                "press <b>F5</b>. If the file is unavailable, the tab can still show the previous contents.",
+                "The beginning of my file is missing",
+                "Look at the bottom of the window to see how many lines Logreader checked. If it only checked "
+                "part of the file, open <b>Options</b>, increase <b>Max lines scanned</b> and click <b>Analyze</b>.",
             ),
             _section(
-                "A saved session can’t find a file",
-                "Choose <b>Retry</b> if the file is back at the same path. If it moved, choose <b>Replace "
-                "file…</b> and select its new location.",
+                "My file has changed since I opened it",
+                "Move your mouse over the file’s tab to see where the file is and whether it has changed.",
+                "Press <b>F5</b> or choose <b>Reload file</b> under <b>File</b> to read the latest version. "
+                "If Logreader can’t open the file again, you may still see the previous contents.",
+            ),
+            _section(
+                "My saved session can’t find a file",
+                "If the file is available again in its original location, click <b>Retry</b>. If the file "
+                "has moved, click <b>Replace file…</b> and select it in its new location.",
+            ),
+            _section(
+                "My bookmark says “Unresolved”",
+                "Logreader can’t confirm that the bookmarked line is still the same. The file may have changed, "
+                "or the line may be in a part of the file that Logreader hasn’t loaded.",
+                "Check that you opened the correct file and that <b>Max lines scanned</b> includes the "
+                "bookmarked line. You can still open and read the note attached to the bookmark.",
             ),
         ),
     }

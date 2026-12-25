@@ -449,12 +449,12 @@ class TabTests(unittest.TestCase):
         dialog = window.findChild(UserGuideDialog)
         self.assertTrue(dialog.isVisible())
         self.assertFalse(dialog.isModal())
-        self.assertEqual(dialog.topics.currentItem().text(), "Analyze a log")
-        self.assertEqual(dialog.pages.currentWidget().accessibleName(), "Find errors in a log")
+        self.assertEqual(dialog.topics.currentItem().text(), "Find errors in a file")
+        self.assertEqual(dialog.pages.currentWidget().accessibleName(), "Find errors in a file")
 
-        QTest.mouseClick(dialog.related.buttons[1], Qt.MouseButton.LeftButton)
-        self.assertEqual(dialog.topics.currentItem().text(), "Results and source")
-        self.assertEqual(dialog.pages.currentWidget().accessibleName(), "Trace a result to its source")
+        QTest.mouseClick(dialog.related.buttons[0], Qt.MouseButton.LeftButton)
+        self.assertEqual(dialog.topics.currentItem().text(), "Understand the results")
+        self.assertEqual(dialog.pages.currentWidget().accessibleName(), "Understand the results")
         QTest.keyClick(dialog.windowHandle(), Qt.Key.Key_Escape)
         self.assertFalse(dialog.isVisible())
         window.activateWindow()
@@ -462,9 +462,21 @@ class TabTests(unittest.TestCase):
         QTest.keyClick(window.windowHandle(), Qt.Key.Key_F1)
         wait_until(dialog.isActiveWindow)
         self.assertEqual(window.findChildren(UserGuideDialog), [dialog])
-        self.assertEqual(dialog.topics.currentItem().text(), "Results and source")
+        self.assertEqual(dialog.topics.currentItem().text(), "Understand the results")
         window.close()
         self.assertFalse(dialog.isVisible())
+
+    def test_guide_related_links_open_the_named_topics(self):
+        dialog = UserGuideDialog(self.window)
+        for index in range(dialog.picker.count()):
+            topic = dialog.picker.itemText(index)
+            for link in dialog.related.buttons:
+                dialog._select_topic(topic)
+                target = link.text()
+                with self.subTest(topic=topic, target=target):
+                    self.assertNotEqual(topic, target)
+                    link.click()
+                    self.assertEqual(dialog.topics.currentItem().text(), target)
 
     def test_guide_navigation_skips_group_headings_and_the_troubleshooting_divider(self):
         self.window.show()
@@ -472,21 +484,22 @@ class TabTests(unittest.TestCase):
         dialog = self.window.findChild(UserGuideDialog)
         topics = dialog.topics
         self.assertEqual(topics.verticalScrollBar().maximum(), 0)
-        for title in ("Analyzing logs", "Patterns and options", "Reviewing results", "Saving and reusing work"):
+        for title in ("Getting started", "Choose what to look for", "Change how much you see",
+                      "Work with several files", "Keep and share your work"):
             heading, = topics.findItems(title, Qt.MatchFlag.MatchExactly)
             QTest.mouseClick(topics.viewport(), Qt.MouseButton.LeftButton,
                              pos=topics.visualItemRect(heading).center())
-            self.assertEqual(topics.currentItem().text(), "Analyze a log")
+            self.assertEqual(topics.currentItem().text(), "Find errors in a file")
 
         QTest.keyClick(topics, Qt.Key.Key_End)
-        self.assertEqual(topics.currentItem().text(), "Troubleshooting")
+        self.assertEqual(topics.currentItem().text(), "If something goes wrong")
         QTest.keyClick(topics, Qt.Key.Key_Up)
-        self.assertEqual(topics.currentItem().text(), "Sessions and exports")
+        self.assertEqual(topics.currentItem().text(), "Reuse your settings")
         QTest.keyClick(topics, Qt.Key.Key_Home)
-        self.assertEqual(topics.currentItem().text(), "Analyze a log")
-        QTest.keyClick(topics, Qt.Key.Key_Down)
-        QTest.keyClick(topics, Qt.Key.Key_Down)
-        self.assertEqual(topics.currentItem().text(), "Built-in patterns")
+        self.assertEqual(topics.currentItem().text(), "Find errors in a file")
+        for title in ("Understand the results", "Explore the results", "Find a word or phrase", "Words and error types"):
+            QTest.keyClick(topics, Qt.Key.Key_Down)
+            self.assertEqual(topics.currentItem().text(), title)
 
     def test_guide_keeps_topic_navigation_in_sync_at_narrow_widths(self):
         self.window.show()
@@ -496,12 +509,12 @@ class TabTests(unittest.TestCase):
         dialog.resize(420, 400)
         self.assertFalse(dialog.topics.isVisible())
         self.assertTrue(dialog.picker.isVisible())
-        self.assertEqual(dialog.picker.currentText(), "Analyze all tabs")
+        self.assertEqual(dialog.picker.currentText(), "Understand the results")
         QTest.keyClick(dialog.picker, Qt.Key.Key_Down)
-        self.assertEqual(dialog.pages.currentWidget().accessibleName(), "Choose built-in patterns")
+        self.assertEqual(dialog.pages.currentWidget().accessibleName(), "Find your way around the results")
         dialog.resize(826, 580)
         self.assertTrue(dialog.topics.isVisible())
-        self.assertEqual(dialog.topics.currentItem().text(), "Built-in patterns")
+        self.assertEqual(dialog.topics.currentItem().text(), "Explore the results")
 
     def test_guide_example_switches_and_clears_matches_without_changing_the_log_search(self):
         self.window.show()
@@ -509,7 +522,8 @@ class TabTests(unittest.TestCase):
         view._search_input.setText("database")
         self.window._show_user_guide()
         dialog = self.window.findChild(UserGuideDialog)
-        error, refused = dialog.findChildren(QPushButton, "samplePattern")
+        QTest.keyClick(dialog.topics, Qt.Key.Key_Down)
+        error, refused = dialog.pages.currentWidget().findChildren(QPushButton, "samplePattern")
         QTest.mouseClick(error, Qt.MouseButton.LeftButton)
         self.assertTrue(error.isChecked())
         refused.setFocus()
