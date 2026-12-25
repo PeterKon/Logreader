@@ -21,7 +21,6 @@ from ..workers.export_worker import ExportWorker
 from .dialogs import CompactDialog, NameDialog, confirm_action, show_warning
 from .file_labels import file_label
 from .menu_icons import (
-    DELETE_PATH,
     EXPORT_PATH,
     FOLDER_PATH,
     RELOAD_PATH,
@@ -30,7 +29,7 @@ from .menu_icons import (
     menu_icon,
     recent_file_icon,
 )
-from .session_list import SessionList
+from .session_list import SessionList, SessionPreview, SessionSplitter
 from .theme import THEME_COLORS as C
 from .widgets.menu_style import add_menu_heading
 
@@ -63,11 +62,11 @@ class OpenSessionDialog(CompactDialog):
         self.selected_session = None
         self.directory = None
         self._fit_rows = True
-        self.setMinimumWidth(480)
+        self.setMinimumSize(480, 395)
         self.frame.layout().setContentsMargins(0, 0, 0, 0)
         self.frame.setStyleSheet(f"""
             QFrame#compactDialogFrame {{ background: {C['ui_caption']}; border-radius: 8px; }}
-            QWidget#compactDialogCaption {{ background: transparent; border: none; }}
+            QWidget#compactDialogCaption {{ background: transparent; border-bottom: 1px solid {C['ui_border']}; }}
             QLabel#compactDialogTitle {{ font-size: 17px; }}
             QPushButton {{ padding: 0 10px; min-height: 0; font-size: 13px; }}
             QPushButton#compactDialogClose {{ color: {C['ui_menu_text']}; border-radius: 5px; padding: 0; }}
@@ -78,47 +77,42 @@ class OpenSessionDialog(CompactDialog):
             QPushButton[primary="true"] {{ min-width: 66px; font-weight: 600; }}
             QPushButton:disabled {{ color: {C['ui_disabled_text']}; background: {C['ui_disabled']};
                 border-color: {C['ui_border']}; }}
-            QPushButton#deleteSession {{ background: transparent; border-color: transparent; padding: 0 8px; }}
-            QPushButton#deleteSession:enabled {{ color: {C['ui_excluded']}; }}
-            QPushButton#deleteSession:enabled:hover {{ background: {C['ui_button_hover']}; }}
+            QPushButton#deleteSession {{ background: transparent; border: none; padding: 0; min-width: 0; }}
+            QPushButton#deleteSession:hover, QPushButton#deleteSession:focus {{ background: {C['ui_button']}; }}
         """)
         self._setup_caption()
-        self.body_layout.setContentsMargins(10, 0, 10, 6)
+        self.body_layout.setContentsMargins(0, 0, 0, 0)
         self.list = SessionList()
-        self.body_layout.addWidget(self.list)
+        self.preview = SessionPreview()
+        self.splitter = SessionSplitter(self.list, self.preview)
+        self.body_layout.addWidget(self.splitter)
         self.set_buttons(Button.Open | Button.Cancel, default=Button.Open)
         self.buttons.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
-        self.buttons.setContentsMargins(10, 13, 18, 12)
+        self.buttons.setContentsMargins(14, 13, 18, 12)
         self.buttons.layout().setSpacing(8)
-        self.delete_button = QPushButton("Delete…")
-        self.delete_button.setObjectName("deleteSession")
-        self.delete_button.setIcon(menu_icon(DELETE_PATH, enabled_color=C["ui_excluded"], stroke_width=1.2))
-        self.delete_button.setAutoDefault(False)
+        folder = menu_icon(FOLDER_PATH, enabled_color=C["ui_text"], stroke_width=1.25)
+        self.browse_button = QPushButton(folder, "Browse…")
+        self.browse_button.setAutoDefault(False)
+        self.browse_button.clicked.connect(self._browse)
+        self.buttons.addButton(self.browse_button, QDialogButtonBox.ButtonRole.ResetRole)
+        self.delete_button = self.list.delete_button
         self.delete_button.clicked.connect(self._delete_selected)
-        self.buttons.addButton(self.delete_button, QDialogButtonBox.ButtonRole.ResetRole)
-        self.list.itemSelectionChanged.connect(self._update_buttons)
+        self.list.itemSelectionChanged.connect(self._update_selection)
         self.list.itemActivated.connect(self.accept)
         self._fill_list()
-        self._update_buttons()
-        self.resize(self.sizeHint())
+        self.resize(688, self.sizeHint().height())
         self.list.setFocus()
 
     def _setup_caption(self):
-        self.caption.setFixedHeight(52)
+        self.caption.setFixedHeight(48)
         self.close_button.setFixedSize(30, 30)
         self.caption_icon.setFixedSize(20, 20)
         self.caption_icon.setScaledContents(True)
         icon = menu_icon(SESSION_PATH, enabled_color=C["ui_text"], stroke_width=1.3)
         self.caption_icon.setPixmap(icon.pixmap(QSize(16, 16), 3))
         layout = self.caption.layout()
-        layout.setContentsMargins(22, 0, 12, 0)
+        layout.setContentsMargins(21, 0, 12, 0)
         layout.setSpacing(10)
-        folder = menu_icon(FOLDER_PATH, enabled_color=C["ui_text"], stroke_width=1.25)
-        self.browse_button = QPushButton(folder, "Browse…", self.caption)
-        self.browse_button.setFixedHeight(30)
-        self.browse_button.setAutoDefault(False)
-        self.browse_button.clicked.connect(self._browse)
-        layout.insertWidget(layout.indexOf(self.close_button), self.browse_button)
 
     def _fill_list(self, selected_row=0):
         try:
@@ -131,13 +125,18 @@ class OpenSessionDialog(CompactDialog):
             message.setTextFormat(Qt.TextFormat.PlainText)
             message.setWordWrap(True)
             self.body_layout.insertWidget(0, message)
+            self.splitter.hide()
+            self._update_selection()
             return
         self.list.set_sessions(result, selected_row)
+        self.preview.setVisible(bool(result.sessions or result.errors))
+        self._update_selection()
 
-    def _update_buttons(self):
-        enabled = bool(self.list.selectedItems())
-        self.buttons.button(Button.Open).setEnabled(enabled)
-        self.delete_button.setEnabled(enabled)
+    def _update_selection(self):
+        items = self.list.selectedItems()
+        self.buttons.button(Button.Open).setEnabled(bool(items))
+        self.delete_button.setEnabled(bool(items))
+        self.preview.show_session(items[0] if items else None)
 
     def _delete_selected(self):
         items = self.list.selectedItems()

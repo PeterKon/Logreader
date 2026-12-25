@@ -453,18 +453,49 @@ class SessionMenuTests(unittest.TestCase):
         dialog.show()
         sessions = dialog.list
         row = sessions.topLevelItem(1)
-        self.assertIn("14:25:36", row.text(1))
-        self.assertEqual(sessions.visualItemRect(row).height(), 50)
+        self.assertEqual(sessions.visualItemRect(row).height(), 43)
 
         dialog.resize(dialog.minimumSize())
         self.app.processEvents()
         QTest.keyClick(sessions, Qt.Key.Key_End)
         saved = sessions.visualRect(sessions.indexFromItem(row, 1))
-        self.assertEqual(saved.height(), 50)
+        self.assertEqual(saved.height(), 43)
         self.assertTrue(sessions.viewport().rect().contains(saved))
         QTest.mouseClick(sessions.viewport(), Qt.MouseButton.LeftButton, pos=saved.center())
         QTest.mouseDClick(sessions.viewport(), Qt.MouseButton.LeftButton, pos=saved.center())
         self.assertEqual(dialog.selected_session.name, "Earlier")
+
+    def test_sorting_keeps_the_selected_session_and_its_tab_preview_together(self):
+        earlier = datetime(2025, 12, 31, 14, 25, 36).astimezone()
+        other = replace(self.incoming, path=self.root / "archive" / self.incoming.path.name)
+        self.store.save((self.incoming,), 0, name="alpha", saved_at=earlier)
+        self.store.save((other, self.incoming), 1, name="Beta", saved_at=earlier + timedelta(days=1))
+        dialog = OpenSessionDialog(self.window)
+        self.addCleanup(dialog.close)
+        dialog.show()
+        sessions = dialog.list
+        header = sessions.header()
+
+        def sort(column):
+            point = QPoint(header.sectionViewportPosition(column) + 20, header.height() // 2)
+            QTest.mouseClick(header.viewport(), Qt.MouseButton.LeftButton, pos=point)
+
+        def preview_paths():
+            files = dialog.preview.files
+            return [files.item(i).toolTip() for i in range(files.count())]
+
+        sort(0)
+        self.assertEqual(sessions.topLevelItem(0).text(0), "alpha")
+        self.assertIs(sessions.currentItem(), sessions.topLevelItem(1))
+        self.assertEqual(preview_paths(), [str(other.path), str(self.incoming.path)])
+        self.assertIn("14:25:36", dialog.preview.saved.text())
+        self.assertTrue(sessions.visualItemRect(sessions.currentItem()).contains(dialog.delete_button.geometry()))
+        sort(1)
+        self.assertEqual(sessions.topLevelItem(0).text(0), "Beta")
+        sort(1)
+        self.assertEqual(sessions.topLevelItem(0).text(0), "alpha")
+        QTest.keyClick(sessions, Qt.Key.Key_Home)
+        self.assertEqual(preview_paths(), [str(self.incoming.path)])
 
     def test_delete_confirms_the_selected_session_and_keeps_the_dialog_open(self):
         page = self.open_original()
@@ -508,6 +539,8 @@ class SessionMenuTests(unittest.TestCase):
         self.assertFalse(first.exists())
         empty = dialog.list.topLevelItem(0)
         self.assertEqual(empty.text(0), "No saved sessions")
+        self.assertEqual(dialog.height(), 395)
+        self.assertFalse(dialog.preview.isVisible())
         self.assertTrue(dialog.list.viewport().rect().contains(dialog.list.visualItemRect(empty)))
         self.assertFalse(dialog.delete_button.isEnabled())
         self.assertFalse(dialog.buttons.button(Button.Open).isEnabled())

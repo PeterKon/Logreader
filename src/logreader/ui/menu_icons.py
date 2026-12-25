@@ -54,6 +54,13 @@ SESSION_PATH.addRoundedRect(QRectF(1.5, 1.5, 11, 11), 1.2, 1.2)
 stroke(SESSION_PATH, (1.5, 5.5), (12.5, 5.5))
 stroke(SESSION_PATH, (6.5, 1.5), (6.5, 5.5))
 
+FILE_PATH = QPainterPath()
+stroke(FILE_PATH, (3, 1), (8, 1), (11.5, 4.5), (11.5, 13), (3, 13))
+FILE_PATH.closeSubpath()
+stroke(FILE_PATH, (8, 1), (8, 4.5), (11.5, 4.5))
+stroke(FILE_PATH, (5, 7), (9, 7))
+stroke(FILE_PATH, (5, 9.5), (8, 9.5))
+
 DELETE_PATH = QPainterPath()
 stroke(DELETE_PATH, (1.5, 3.5), (12.5, 3.5))
 stroke(DELETE_PATH, (4.5, 3.5), (4.5, 1.5), (8.5, 1.5), (8.5, 3.5))
