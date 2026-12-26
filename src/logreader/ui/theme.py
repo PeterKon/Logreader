@@ -80,7 +80,7 @@ def result_row_heading(text: str, parent: QWidget) -> QLabel:
     label = QLabel(text, parent)
     label.setIndent(0)
     label.setStyleSheet(
-        f"color: {THEME_COLORS['summary_heading']}; font-weight: 600; padding-right: 12px;"
+        f"color: {THEME_COLORS['summary_heading']}; font-weight: bold; padding-right: 12px;"
         f"border-right: 1px solid {THEME_COLORS['ui_border_strong']};"
     )
     return label
