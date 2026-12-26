@@ -6,7 +6,16 @@ from dataclasses import dataclass
 from hashlib import sha256
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import (
+    QEvent,
+    QObject,
+    QPointF,
+    QRectF,
+    QSize,
+    Qt,
+    QVariantAnimation,
+    Signal,
+)
 from PySide6.QtGui import QAction, QColor, QCursor, QHoverEvent, QPainter, QPainterPath
 from PySide6.QtWidgets import (
     QApplication,
@@ -18,6 +27,8 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QStyle,
+    QStyleOptionTab,
+    QStylePainter,
     QTabBar,
     QVBoxLayout,
     QWidget,
@@ -196,17 +207,15 @@ class BookmarkStrip(QTabBar):
         self.setUsesScrollButtons(True)
         self.setElideMode(Qt.TextElideMode.ElideRight)
         self.setDrawBase(False)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setStyleSheet(
             f"QTabBar#bookmarkStrip {{ background: {THEME_COLORS['ui_canvas']}; }}"
             "QTabBar#bookmarkStrip::tab {"
             f" background: {THEME_COLORS['ui_canvas']};"
             " border: none; border-radius: 0;"
             " padding: 6px 9px 7px; margin: 0; max-width: 200px; }"
-            "QTabBar#bookmarkStrip::tab:hover {"
+            "QTabBar#bookmarkStrip::tab:hover, QTabBar#bookmarkStrip::tab:focus {"
             f" background: {THEME_COLORS['bookmark_hover']}; }}"
-            "QTabBar#bookmarkStrip::tab:selected {"
-            f" background: {THEME_COLORS['bookmark_selected']}; }}"
             "QTabBar#bookmarkStrip::tab:pressed {"
             f" background: {THEME_COLORS['bookmark_pressed']}; }}"
             "QTabBar#bookmarkStrip::tab:disabled {"
@@ -220,21 +229,42 @@ class BookmarkStrip(QTabBar):
             "QTabBar#bookmarkStrip QToolButton:pressed {"
             f" background: {THEME_COLORS['bookmark_pressed']}; }}"
         )
+        hold_ms, fade_ms = 800, 350
+        self._highlight = QVariantAnimation(self)
+        self._highlight.setDuration(hold_ms + fade_ms)
+        self._highlight.setStartValue(1.0)
+        self._highlight.setKeyValueAt(hold_ms / self._highlight.duration(), 1.0)
+        self._highlight.setEndValue(0.0)
+        self._highlight.valueChanged.connect(lambda: self.update(self.tabRect(self.currentIndex())))
+        self.currentChanged.connect(self._highlight.stop)
         # currentChanged alone would not navigate when clicking the same tab again.
         self.tabBarClicked.connect(self._activate)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._context_menu)
         self.hide()
 
+    def highlight_current(self) -> None:
+        self._highlight.stop()
+        self._highlight.start()
+        self.update(self.tabRect(self.currentIndex()))
+
     def paintEvent(self, event) -> None:  # noqa: N802
         super().paintEvent(event)
-        index = self.currentIndex()
-        if index < 0:
+        if self._highlight.state() != QVariantAnimation.State.Running:
             return
+        option = QStyleOptionTab()
+        self.initStyleOption(option, self.currentIndex())
+        rect = option.rect
+        painter = QStylePainter(self)
+        # Fade over the normal or hovered background, keeping the text fully opaque.
+        painter.drawControl(QStyle.ControlElement.CE_TabBarTabShape, option)
+        painter.setOpacity(self._highlight.currentValue())
+        if not option.state & QStyle.StateFlag.State_Sunken:
+            painter.fillRect(rect, QColor(THEME_COLORS["bookmark_selected"]))
         # A stylesheet border blends the underline's edges at fractional display scales.
-        rect = self.tabRect(index)
-        painter = QPainter(self)
         painter.fillRect(rect.left(), rect.bottom() - 1, rect.width(), 2, QColor(THEME_COLORS["bookmark_accent"]))
+        painter.setOpacity(1.0)
+        painter.drawControl(QStyle.ControlElement.CE_TabBarTabLabel, option)
         painter.end()
 
     def initStyleOption(self, option, index: int) -> None:  # noqa: N802
@@ -619,6 +649,7 @@ class ResultsBookmarks(QObject):
         if self.view.source_active:
             self.view.source_view._use_viewport_anchor()
         self._select(source)
+        self.strip.highlight_current()
         self.view.focus_editor()
 
     def refresh(self) -> None:

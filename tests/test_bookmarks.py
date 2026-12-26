@@ -687,7 +687,7 @@ class BookmarkTests(unittest.TestCase):
         self.assertEqual(editor._bookmark_blocks, {editor.textCursor().blockNumber(): True})
         self.assertEqual(self.view.source_view.global_scroll.bookmark_rows.tolist(), [11000])
 
-    def test_bookmark_types_keep_distinct_text_and_only_the_selection_is_underlined(self):
+    def test_bookmark_types_keep_distinct_text_and_only_the_activated_bookmark_is_underlined(self):
         from logreader.ui.qt_app import INTERFACE_STYLE_SHEET
         self.view.setStyleSheet(INTERFACE_STYLE_SHEET)
         self.render(("ERROR: first", "ERROR: second", "plain source"),
@@ -699,8 +699,10 @@ class BookmarkTests(unittest.TestCase):
                     LogreaderConfig(context=0, enabled_patterns=(), custom_patterns=("first",)),
                     load=False)
         strip = self.bookmarks.strip
-        strip.setCurrentIndex(1)
-        QTest.mouseMove(self.view.editor.viewport(), QPoint(200, 100))
+        self.view.set_source_active(True)
+        wait_source(self.view)
+        QTest.mouseClick(strip, Qt.MouseButton.LeftButton, pos=strip.tabRect(1).center())
+        QTest.mouseMove(self.view.source_view.editor.viewport(), QPoint(200, 100))
         QTest.qWait(30)
         self.app.processEvents()
         wait_source(self.view)
@@ -721,6 +723,35 @@ class BookmarkTests(unittest.TestCase):
                          {THEME_COLORS["ui_border"]})
         self.assertEqual(strip.tabText(1), "(c) Converted bookmark")
         self.assertEqual(strip.tabText(2), "Source bookmark")
+
+    def test_bookmark_highlight_fades_to_hover_and_restarts_on_repeat_click(self):
+        self.render(("ERROR: first",))
+        self.add()
+        strip = self.bookmarks.strip
+        point = strip.tabRect(0).center()
+
+        def colors():
+            image = strip.grab(strip.tabRect(0)).toImage()
+            return image.pixelColor(3, 3).name(), image.pixelColor(3, image.height() - 1).name()
+
+        canvas, hover = THEME_COLORS["ui_canvas"], THEME_COLORS["bookmark_hover"]
+        highlighted = THEME_COLORS["bookmark_selected"], THEME_COLORS["bookmark_accent"]
+        QTest.mouseMove(self.view.editor.viewport(), QPoint(200, 100))
+        self.assertEqual(colors(), (canvas, canvas))
+        QTest.mouseMove(strip, point)
+        QTest.mouseClick(strip, Qt.MouseButton.LeftButton, pos=point)
+        strip._highlight.setCurrentTime(800)
+        self.assertEqual(colors(), highlighted)
+        strip._highlight.setCurrentTime(975)
+        fill, edge = colors()
+        self.assertNotIn(fill, (hover, highlighted[0]))
+        self.assertNotIn(edge, (hover, highlighted[1]))
+        QTest.mouseClick(strip, Qt.MouseButton.LeftButton, pos=point)
+        self.assertEqual(colors(), highlighted)
+        strip._highlight.setCurrentTime(1150)
+        self.assertEqual(colors(), (hover, hover))
+        QTest.mouseMove(self.view.editor.viewport(), QPoint(200, 100))
+        self.assertEqual(colors(), (canvas, canvas))
 
     def test_source_bookmark_click_shows_tooltip_without_leaving_results(self):
         self.render(("ERROR: first", "ERROR: second", "plain source"),
