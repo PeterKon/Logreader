@@ -1125,6 +1125,7 @@ class ResultsViewTests(unittest.TestCase):
             self.assertFalse(view.summary_pinned)
             self.assertTrue(pin.isVisible())
 
+        wait_until(lambda: view.global_scroll.value() == 0)
         view.global_scroll.setValue(editor.presentation.pinned_start)
         wait_for_navigation(view)
         self.assertEqual(editor.firstVisibleBlock().text(), "No matches:")
