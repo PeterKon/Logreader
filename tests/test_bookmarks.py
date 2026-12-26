@@ -724,7 +724,7 @@ class BookmarkTests(unittest.TestCase):
         self.assertEqual(strip.tabText(1), "(c) Converted bookmark")
         self.assertEqual(strip.tabText(2), "Source bookmark")
 
-    def test_bookmark_highlight_fades_to_hover_and_restarts_on_repeat_click(self):
+    def test_bookmark_highlight_fades_after_add_and_restarts_on_repeat_click(self):
         self.render(("ERROR: first",))
         self.add()
         strip = self.bookmarks.strip
@@ -737,6 +737,8 @@ class BookmarkTests(unittest.TestCase):
         canvas, hover = THEME_COLORS["ui_canvas"], THEME_COLORS["bookmark_hover"]
         highlighted = THEME_COLORS["bookmark_selected"], THEME_COLORS["bookmark_accent"]
         QTest.mouseMove(self.view.editor.viewport(), QPoint(200, 100))
+        self.assertEqual(colors(), highlighted)
+        strip._highlight.setCurrentTime(1150)
         self.assertEqual(colors(), (canvas, canvas))
         QTest.mouseMove(strip, point)
         QTest.mouseClick(strip, Qt.MouseButton.LeftButton, pos=point)

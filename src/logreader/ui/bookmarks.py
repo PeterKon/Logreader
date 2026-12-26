@@ -472,6 +472,7 @@ class ResultsBookmarks(QObject):
         self.items[source] = Bookmark(location, self._name(name, source))
         self.refresh()
         self._select(source)
+        self.strip.highlight_current()
         return True
 
     def _prompt_name(self, title: str, name: str, source: SourceLocation) -> tuple[str, bool]:
