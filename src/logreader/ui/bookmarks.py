@@ -250,12 +250,29 @@ class BookmarkStrip(QTabBar):
 
     def paintEvent(self, event) -> None:  # noqa: N802
         super().paintEvent(event)
-        if self._highlight.state() != QVariantAnimation.State.Running:
-            return
+        painter = QStylePainter(self)
+        if self._highlight.state() == QVariantAnimation.State.Running:
+            self._paint_highlight(painter)
+
+        divider = QColor(THEME_COLORS["bookmark_text"])
+        divider.setAlphaF(0.29)
+        height = 22
+        top = (self.height() - height) // 2
+        scale = self.devicePixelRatioF()
+        width = max(1, int(scale)) / scale
+        first = max(1, self.tabAt(event.rect().topLeft()))
+        for index in range(first, self.count()):
+            x = self.tabRect(index).left()
+            if x > event.rect().right():
+                break
+            if x > 0:
+                painter.fillRect(QRectF(x, top, width, height), divider)
+        painter.end()
+
+    def _paint_highlight(self, painter: QStylePainter) -> None:
         option = QStyleOptionTab()
         self.initStyleOption(option, self.currentIndex())
         rect = option.rect
-        painter = QStylePainter(self)
         # Fade over the normal or hovered background, keeping the text fully opaque.
         painter.drawControl(QStyle.ControlElement.CE_TabBarTabShape, option)
         painter.setOpacity(self._highlight.currentValue())
@@ -265,7 +282,6 @@ class BookmarkStrip(QTabBar):
         painter.fillRect(rect.left(), rect.bottom() - 1, rect.width(), 2, QColor(THEME_COLORS["bookmark_accent"]))
         painter.setOpacity(1.0)
         painter.drawControl(QStyle.ControlElement.CE_TabBarTabLabel, option)
-        painter.end()
 
     def initStyleOption(self, option, index: int) -> None:  # noqa: N802
         super().initStyleOption(option, index)
