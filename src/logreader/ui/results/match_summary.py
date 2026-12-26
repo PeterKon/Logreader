@@ -189,8 +189,8 @@ class PinnedMatchSummary(QFrame):
         self.setAccessibleName("Match summary")
         self.setStyleSheet(f"""
             QFrame#pinnedMatchSummary {{
-                background: {COLORS['summary_background']};
-                border: none; border-bottom: 1px solid {COLORS['ui_border_strong']};
+                background: {COLORS['ui_surface']};
+                border: none; border-bottom: 1px solid {COLORS['ui_border']};
             }}
             QLabel {{ color: {COLORS['summary_heading']}; font-weight: 600; }}
             QToolBar {{ background: transparent; border: none; spacing: 0; padding: 0; }}
