@@ -276,6 +276,10 @@ QPushButton#sourceGoToLineButton, QWidget#resultsSearchControls QPushButton#next
 QPushButton#sourceGoToLineButton {{
     min-width: 63px;
 }}
+QPushButton#sourceGoToLineButton:enabled:hover {{
+    border-left: 1px solid {THEME_COLORS['ui_accent']};
+    padding-left: 6px;
+}}
 QWidget#resultsSearchControls QPushButton:disabled {{
     background-color: {THEME_COLORS['ui_button_pressed']};
     border-color: {THEME_COLORS['ui_field_border']};
