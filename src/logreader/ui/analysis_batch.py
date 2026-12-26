@@ -2,15 +2,15 @@
 
 from dataclasses import dataclass, field
 
-from PySide6.QtCore import QPoint, Signal
-from PySide6.QtWidgets import QLabel, QPushButton, QSizePolicy
+from PySide6.QtCore import QPoint, Qt, Signal
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import QPushButton, QSizePolicy
 
 from ..document_session import AnalysisPhase, LoadPhase
 from .document_page import DocumentPage
-from .menu_icons import DOWN_PATH, FILTER_PATH, PROFILE_PATH, menu_icon
+from .menu_icons import DOWN_PATH, FILTER_PATH, TAB_FILTERS_PATH, TABS_PATH, menu_icon
 from .theme import THEME_COLORS, configure_action_button
 from .title_bar import TITLE_MENU_STYLE_SHEET, TitleMenu
-from .widgets.menu_style import add_menu_heading
 
 
 class AnalyzeMenuButton(QPushButton):
@@ -29,24 +29,39 @@ class AnalyzeMenuButton(QPushButton):
 
         self.popup_menu = TitleMenu(self)
         self.popup_menu.setObjectName("analyzeAllMenu")
+        self.popup_menu.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.popup_menu.setStyleSheet(TITLE_MENU_STYLE_SHEET + f"""
             QMenu {{
                 background: {THEME_COLORS['ui_surface']};
                 border: 1px solid {THEME_COLORS['ui_border_strong']};
-                min-width: 0; padding: 5px;
+                border-radius: 6px; min-height: 92px; font-size: 13px;
             }}
-            QMenu::item {{ min-width: 186px; padding: 9px 11px; border-radius: 3px; }}
-            QMenu::icon {{ left: 6px; }}
+            QMenu::item {{
+                min-width: 158px; margin: 0 3px; padding: 6px 11px 7px; border-radius: 4px;
+            }}
+            QMenu::item:disabled {{
+                background: {THEME_COLORS['ui_caption']}; color: {THEME_COLORS['ui_text']};
+                margin: 0 0 2px; padding: 5px 0 5px 14px;
+                border-bottom: 1px solid {THEME_COLORS['ui_border']};
+                border-radius: 0; border-top-left-radius: 5px; border-top-right-radius: 5px;
+            }}
+            QMenu::icon {{ left: 7px; }}
+            QMenu::icon:disabled {{ left: 10px; }}
         """)
-        heading = QLabel("Analyze all tabs")
-        add_menu_heading(self.popup_menu, heading)
-        heading.setStyleSheet(f"color: {THEME_COLORS['ui_pattern_heading']}; font-weight: 600;")
+        heading = self.popup_menu.addAction(
+            menu_icon(TABS_PATH, disabled_color=THEME_COLORS["ui_text"], stroke_width=1.1),
+            "Analyze ALL tabs using:",
+        )
+        heading.setEnabled(False)
+        font = heading.font()
+        font.setWeight(QFont.Weight.DemiBold)
+        heading.setFont(font)
         for text, icon, shared in (
-            ("Use this tab's filters", FILTER_PATH, True),
-            ("Use each tab's filters", PROFILE_PATH, False),
+            ("This tab's filters", FILTER_PATH, True),
+            ("Each tab's filters", TAB_FILTERS_PATH, False),
         ):
             action = self.popup_menu.addAction(
-                menu_icon(icon, enabled_color=THEME_COLORS["ui_accent"], stroke_width=1.2), text,
+                menu_icon(icon, enabled_color=THEME_COLORS["ui_accent"], stroke_width=1.1), text,
             )
             action.triggered.connect(lambda _checked=False, shared=shared: self.requested.emit(shared))
         self.clicked.connect(self._show_menu)

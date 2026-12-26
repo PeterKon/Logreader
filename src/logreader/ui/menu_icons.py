@@ -68,11 +68,26 @@ stroke(DELETE_PATH, (2.5, 3.5), (3.5, 12.5), (10.5, 12.5), (11.5, 3.5))
 stroke(DELETE_PATH, (5.5, 6.5), (5.5, 9.5))
 stroke(DELETE_PATH, (8.5, 6.5), (8.5, 9.5))
 
-PROFILE_PATH = QPainterPath()
-for y, x in ((3.5, 9), (7.5, 4), (11.5, 8)):
-    stroke(PROFILE_PATH, (1, y), (x - 1.5, y))
-    stroke(PROFILE_PATH, (x + 1.5, y), (13, y))
-    PROFILE_PATH.addEllipse(QPointF(x, y), 1.5, 1.5)
+
+def _sliders_path(rows, radius):
+    path = QPainterPath()
+    for y, x in rows:
+        stroke(path, (1, y), (x - radius, y))
+        stroke(path, (x + radius, y), (13, y))
+        path.addEllipse(QPointF(x, y), radius, radius)
+    return path
+
+
+PROFILE_PATH = _sliders_path(((3.5, 9), (7.5, 4), (11.5, 8)), 1.5)
+TAB_FILTERS_PATH = _sliders_path(((2.7, 5), (7, 9.7), (11.3, 4.3)), 1.3)
+
+TABS_PATH = QPainterPath()
+TABS_PATH.addRoundedRect(QRectF(0.5, 3.5, 10.5, 9), 1.3, 1.3)
+stroke(TABS_PATH, (3, 1.5), (12, 1.5))
+TABS_PATH.quadTo(13.5, 1.5, 13.5, 3)
+TABS_PATH.lineTo(13.5, 9.5)
+stroke(TABS_PATH, (0.5, 6.5), (11, 6.5))
+stroke(TABS_PATH, (4.5, 3.5), (4.5, 6.5))
 
 FILTER_PATH = QPainterPath()
 stroke(FILTER_PATH, (1, 1.5), (13, 1.5), (8.5, 7), (8.5, 11), (5.5, 12.5), (5.5, 7))
@@ -100,10 +115,11 @@ stroke(KEYBOARD_PATH, (4.5, 8.5), (9.5, 8.5))
 
 def menu_icon(
     path: QPainterPath, *, width: int = 16, enabled_color: str = MENU_ICON_COLOR, stroke_width: float = MENU_ICON_STROKE,
+    disabled_color: str = THEME_COLORS["ui_disabled_text"],
 ) -> QIcon:
     icon = QIcon()
     for enabled in (True, False):
-        color = QColor(enabled_color if enabled else THEME_COLORS["ui_disabled_text"])
+        color = QColor(enabled_color if enabled else disabled_color)
         for scale in (1, 2, 3):
             pixmap = QPixmap(width * scale, 16 * scale)
             pixmap.setDevicePixelRatio(scale)

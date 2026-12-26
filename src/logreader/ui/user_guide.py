@@ -595,10 +595,10 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
             "Analyze multiple files at once", ("Profiles and defaults", "Scan limit"),
             "You can open several files at once. Each file gets its own tab showing its name. Click a tab "
             "to switch to that file.",
-            "Clicking <b>Analyze</b> checks the file you’re looking at. To check all your open files, click "
-            "the arrow next to <b>Analyze</b>. You’ll see two choices under <b>Analyze all tabs</b>.",
+            "Click <b>Analyze</b> to check the current file. To check all open files, click the arrow next "
+            "to <b>Analyze</b> and choose an option from the <b>Analyze ALL tabs using:</b> menu.",
             _section(
-                "Use this tab's filters",
+                "This tab's filters",
                 "Choose this to look for the same things in every file. For example, you might want to find "
                 "<code>Paper jam</code> in five different files.",
                 "Logreader uses the words and rules from the current tab for this check only. Each file "
@@ -606,7 +606,7 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
                 "Your selections in the other tabs stay the same.",
             ),
             _section(
-                "Use each tab's filters",
+                "Each tab's filters",
                 "Choose this to look for different things in different files. For example, you might look "
                 "for printer problems in one file and connection problems in another.",
                 "Logreader checks each file using its own selections and options.",

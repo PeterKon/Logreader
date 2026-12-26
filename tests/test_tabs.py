@@ -124,7 +124,7 @@ class TabTests(unittest.TestCase):
         menu = dropdown.popup_menu
         self.assertTrue(menu.isVisible())
         self.assertEqual([a.text() for a in menu.actions()], [
-            "Analyze all tabs", "Use this tab's filters", "Use each tab's filters",
+            "Analyze ALL tabs using:", "This tab's filters", "Each tab's filters",
         ])
         # The right edge of the row is also part of the command.
         QTest.mouseClick(menu, Qt.MouseButton.LeftButton,
