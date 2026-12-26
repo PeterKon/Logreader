@@ -7,7 +7,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, QSize, Qt
-from PySide6.QtGui import QImage, QPalette, QTextCursor, QTextDocument
+from PySide6.QtGui import QPalette, QTextCursor, QTextDocument
 from PySide6.QtTest import QSignalSpy, QTest
 from PySide6.QtWidgets import QPlainTextEdit, QWidget
 
@@ -118,12 +118,9 @@ class SourceViewTests(unittest.TestCase):
             menu_symbol = self.window._toggle_source_action.icon().pixmap(QSize(16, 16), 1.0).toImage()
             button_icon = button.icon().pixmap(button.iconSize(), 1.0).toImage()
             # The toolbar reserves four extra pixels between the symbol and its label.
-            symbol = button_icon.copy(0, 0, 16, 16)
-            alpha = QImage.Format.Format_Alpha8
-            self.assertEqual(menu_symbol.convertToFormat(alpha), symbol.convertToFormat(alpha))
-            for icon, ink in ((menu_symbol, "#ffffff"), (symbol, THEME_COLORS["ui_accent"])):
-                colors = (icon.pixelColor(x, y) for y in range(16) for x in range(16))
-                self.assertEqual({c.name() for c in colors if c.alpha() == 255}, {ink})
+            self.assertEqual(menu_symbol, button_icon.copy(0, 0, 16, 16))
+            colors = (menu_symbol.pixelColor(x, y) for y in range(16) for x in range(16))
+            self.assertEqual({c.name() for c in colors if c.alpha() == 255}, {"#ffffff"})
 
         assert_destination("source")
         button.click()

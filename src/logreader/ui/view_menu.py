@@ -1,11 +1,11 @@
 from PySide6.QtCore import QRectF
 from PySide6.QtGui import QIcon, QPainterPath, QTransform
 
-from .menu_icons import MENU_ICON_COLOR, RELOAD_PATH, menu_icon, stroke
+from .menu_icons import RELOAD_PATH, menu_icon, stroke
 from .theme import THEME_COLORS
 
 
-def _navigation_icons(*, width: int = 16, color: str = MENU_ICON_COLOR) -> dict[str, QIcon]:
+def _navigation_icons(*, width: int = 16) -> dict[str, QIcon]:
     source = QPainterPath()
     stroke(source, (8, 1), (2, 1), (2, 13), (12, 13), (12, 5), (8, 1), (8, 5), (12, 5))
     stroke(source, (4.5, 8), (9.5, 8))
@@ -16,14 +16,11 @@ def _navigation_icons(*, width: int = 16, color: str = MENU_ICON_COLOR) -> dict[
     # Center the strokes on pixels at 100% scaling so the thin lines have a solid core.
     source.translate(0.5, 0.5)
     results.translate(0, 0.5)
-    return {
-        "source": menu_icon(source, width=width, enabled_color=color),
-        "results": menu_icon(results, width=width, enabled_color=color),
-    }
+    return {"source": menu_icon(source, width=width), "results": menu_icon(results, width=width)}
 
 
 def toolbar_navigation_icons(*, width: int) -> dict[str, QIcon]:
-    icons = _navigation_icons(width=width, color=THEME_COLORS["ui_accent"])
+    icons = _navigation_icons(width=width)
     for name, tip, ends in (("previous", 4.5, 9), ("next", 9.5, 5)):
         path = QPainterPath()
         stroke(path, (2.5, ends), (7, tip), (11.5, ends))
