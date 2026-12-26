@@ -18,7 +18,7 @@ from ..session_snapshot import BookmarkSnapshot, SessionTab
 from ..workers.analysis_worker import AnalysisWorker
 from ..workers.load_worker import LoadWorker
 from ..workers.work_queue import WorkScheduler
-from .filter_panel import FilterPanel, VisibleCheckBox
+from .filter_panel import FilterPanel, MutedCheckBox
 from .results.presentation import display_counts
 from .results.results_view import ResultsView
 from .unavailable_file import ALREADY_OPEN, UnavailableFileWarning
@@ -100,7 +100,7 @@ class DocumentPage(QWidget):
         self.filter_panel = FilterPanel()
         self.controls_layout.addWidget(self.filter_panel)
         root_layout.addWidget(self.controls_container)
-        self.results_view = ResultsView(self, checkbox_factory=VisibleCheckBox)
+        self.results_view = ResultsView(self, checkbox_factory=MutedCheckBox)
         root_layout.addWidget(self.results_view, 1)
 
     def _connect_signals(self) -> None:

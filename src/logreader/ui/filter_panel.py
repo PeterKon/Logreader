@@ -556,12 +556,25 @@ class VisibleCheckBox(QCheckBox):
                         partial=self.checkState() == Qt.CheckState.PartiallyChecked)
 
 
-class PatternGroupCheckBox(VisibleCheckBox):
+class MutedCheckBox(VisibleCheckBox):
+    def __init__(self, title: str = "") -> None:
+        super().__init__(title)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+
+    def _paint_mark(self, painter, indicator) -> None:
+        painter.translate(indicator.topLeft())
+        painter.scale(indicator.width() / 16, indicator.height() / 16)
+        paint_checkmark(
+            painter, QRectF(0, 0, 16, 16), enabled=self.isEnabled(),
+            color=THEME_COLORS["ui_muted"],
+        )
+
+
+class PatternGroupCheckBox(MutedCheckBox):
     def __init__(self, title: str, pattern_keys: tuple[str, ...]) -> None:
         super().__init__(title)
         self.pattern_keys = pattern_keys
         self.setTristate(True)
-        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
 
     def update_selection(self, patterns: dict[str, QCheckBox]) -> int:
         selected = sum(patterns[key].isChecked() for key in self.pattern_keys)
@@ -580,14 +593,6 @@ class PatternGroupCheckBox(VisibleCheckBox):
 
     def _show_mark(self) -> bool:
         return self.checkState() == Qt.CheckState.Checked
-
-    def _paint_mark(self, painter, indicator) -> None:
-        painter.translate(indicator.topLeft())
-        painter.scale(indicator.width() / 16, indicator.height() / 16)
-        paint_checkmark(
-            painter, QRectF(0, 0, 16, 16), enabled=self.isEnabled(),
-            color=THEME_COLORS["ui_muted"],
-        )
 
 
 class VisibleSpinBox(QSpinBox):

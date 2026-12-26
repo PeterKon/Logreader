@@ -298,16 +298,12 @@ QLabel#lineWrapLabel {{
 QCheckBox#lineWrapCheck {{
     spacing: 0;
 }}
-QCheckBox#lineWrapCheck::indicator:enabled {{
+QCheckBox#lineWrapCheck::indicator:enabled:unchecked {{
     background-color: {THEME_COLORS['ui_viewer_field']};
     border-color: {THEME_COLORS['ui_viewer_check_border']};
 }}
-QCheckBox#lineWrapCheck::indicator:enabled:checked {{
-    background-color: {THEME_COLORS['selection']};
-    border-color: {THEME_COLORS['ui_accent']};
-}}
-QCheckBox#lineWrapCheck::indicator:enabled:hover,
-QCheckBox#lineWrapCheck::indicator:enabled:focus {{
+QCheckBox#lineWrapCheck::indicator:enabled:unchecked:hover,
+QCheckBox#lineWrapCheck::indicator:enabled:unchecked:focus {{
     border-color: {THEME_COLORS['ui_accent']};
 }}
 QLabel {{
@@ -574,6 +570,7 @@ QCheckBox::indicator:hover {{
     border-color: {THEME_COLORS['ui_accent']};
 }}
 QCheckBox::indicator:checked,
+QCheckBox#lineWrapCheck::indicator:enabled:checked:hover,
 QCheckBox[patternTabToggle="true"]::indicator:checked:hover {{
     background-color: {THEME_COLORS['ui_button_pressed']};
     border-color: {THEME_COLORS['ui_accent']};
@@ -605,9 +602,13 @@ QCheckBox[patternTabToggle="true"] {{
 QCheckBox[patternTabToggle="true"]::indicator {{
     width: 13px;
     height: 13px;
+}}
+QCheckBox#lineWrapCheck::indicator:enabled:checked,
+QCheckBox[patternTabToggle="true"]::indicator {{
     background-color: {THEME_COLORS['ui_field']};
     border-color: {THEME_COLORS['ui_border_strong']};
 }}
+QCheckBox#lineWrapCheck::indicator:enabled:checked:focus:!hover,
 QCheckBox[patternTabToggle="true"]::indicator:focus:!hover {{
     border-style: dashed;
 }}
