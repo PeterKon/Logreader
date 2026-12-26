@@ -276,9 +276,15 @@ QPushButton#sourceGoToLineButton, QWidget#resultsSearchControls QPushButton#next
 QPushButton#sourceGoToLineButton {{
     min-width: 63px;
 }}
-QPushButton#sourceGoToLineButton:enabled:hover {{
+QPushButton#sourceGoToLineButton:enabled:hover,
+QWidget#resultsSearchControls QPushButton:enabled:hover {{
     border-left: 1px solid {THEME_COLORS['ui_accent']};
+}}
+QPushButton#sourceGoToLineButton:enabled:hover {{
     padding-left: 6px;
+}}
+QWidget#resultsSearchControls QPushButton:enabled:hover {{
+    padding-right: 1px;
 }}
 QWidget#resultsSearchControls QPushButton:disabled {{
     background-color: {THEME_COLORS['ui_button_pressed']};
