@@ -687,7 +687,7 @@ class BookmarkTests(unittest.TestCase):
         self.assertEqual(editor._bookmark_blocks, {editor.textCursor().blockNumber(): True})
         self.assertEqual(self.view.source_view.global_scroll.bookmark_rows.tolist(), [11000])
 
-    def test_bookmark_types_render_distinct_text_with_shared_background_and_borders(self):
+    def test_bookmark_types_keep_distinct_text_and_only_the_selection_is_underlined(self):
         from logreader.ui.qt_app import INTERFACE_STYLE_SHEET
         self.view.setStyleSheet(INTERFACE_STYLE_SHEET)
         self.render(("ERROR: first", "ERROR: second", "plain source"),
@@ -699,20 +699,26 @@ class BookmarkTests(unittest.TestCase):
                     LogreaderConfig(context=0, enabled_patterns=(), custom_patterns=("first",)),
                     load=False)
         strip = self.bookmarks.strip
+        strip.setCurrentIndex(1)
         QTest.mouseMove(self.view.editor.viewport(), QPoint(200, 100))
         QTest.qWait(30)
         self.app.processEvents()
         wait_source(self.view)
-        image = strip.grab().toImage()
         for index, role in enumerate(("bookmark_text", "bookmark_source_text", "bookmark_source_text")):
-            rect = strip.tabRect(index)
+            image = strip.grab(strip.tabRect(index)).toImage()
+            rect = image.rect()
             colors = {image.pixelColor(x, y).name()
                       for x in range(rect.left() + 2, rect.right() - 2)
                       for y in range(rect.top() + 2, rect.bottom() - 2)}
             self.assertIn(THEME_COLORS[role], colors)
-            self.assertEqual(image.pixelColor(rect.left() + 2, rect.top() + 2).name(), "#0d1117")
-            self.assertEqual(image.pixelColor(rect.right(), rect.center().y()).name(), "#2b2513")
-            self.assertEqual(image.pixelColor(rect.center().x(), rect.bottom()).name(), "#473d21")
+            fill = THEME_COLORS["bookmark_selected" if index == 1 else "ui_canvas"]
+            edge = THEME_COLORS["bookmark_accent"] if index == 1 else fill
+            self.assertEqual(image.pixelColor(rect.topLeft()).name(), fill)
+            self.assertEqual(image.pixelColor(rect.topRight()).name(), fill)
+            self.assertEqual({image.pixelColor(x, rect.bottom()).name() for x in range(rect.width())}, {edge})
+        bar = self.bookmarks.bar.grab().toImage()
+        self.assertEqual({bar.pixelColor(x, bar.height() - 1).name() for x in range(bar.width())},
+                         {THEME_COLORS["ui_border"]})
         self.assertEqual(strip.tabText(1), "(c) Converted bookmark")
         self.assertEqual(strip.tabText(2), "Source bookmark")
 
@@ -1092,8 +1098,9 @@ class BookmarkTests(unittest.TestCase):
                                 editor.fontMetrics().height())
 
     def test_bookmark_hover_clears_after_dismissing_context_menu_outside_strip(self):
-        self.render(("ERROR: first",))
+        self.render(("ERROR: first", "ERROR: second"))
         self.add()
+        self.add(1, "Second")
         strip = self.bookmarks.strip
         point = strip.tabRect(0).center()
         for source_active in (False, True):
@@ -1120,7 +1127,7 @@ class BookmarkTests(unittest.TestCase):
                 self.app.processEvents()
                 wait_source(self.view)
                 self.assertEqual(strip.grab().toImage().pixelColor(3, 3).name(),
-                                 THEME_COLORS["background"])
+                                 THEME_COLORS["ui_canvas"])
                 QTest.mouseMove(strip, point)
                 self.app.processEvents()
                 wait_source(self.view)

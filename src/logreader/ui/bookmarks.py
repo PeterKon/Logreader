@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QAction, QColor, QCursor, QHoverEvent, QPainter, QPainterPath
 from PySide6.QtWidgets import (
     QApplication,
@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QPlainTextEdit,
     QPushButton,
+    QSizePolicy,
     QStyle,
     QTabBar,
     QVBoxLayout,
@@ -26,7 +27,7 @@ from ..session_snapshot import BookmarkSnapshot
 from .dialog_icons import ALERT_PATH, BOOKMARK_PATH, NOTE_PATH
 from .dialog_widgets import ElidedLabel, file_line, label, preview
 from .dialogs import ActionDialog, ConfirmationDialog
-from .menu_icons import DELETE_PATH, NAME_TAG_PATH
+from .menu_icons import DELETE_PATH, NAME_TAG_PATH, menu_icon, stroke
 from .results.results_model import ResultLocation, SourceLocation
 from .theme import THEME_COLORS, configure_action_button
 from .tip_icons import LIST_PATH
@@ -197,23 +198,23 @@ class BookmarkStrip(QTabBar):
         self.setDrawBase(False)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setStyleSheet(
-            f"QTabBar#bookmarkStrip {{ background: {THEME_COLORS['background']}; }}"
+            f"QTabBar#bookmarkStrip {{ background: {THEME_COLORS['ui_canvas']}; }}"
             "QTabBar#bookmarkStrip::tab {"
-            f" background: {THEME_COLORS['background']};"
-            f" border: 1px solid {THEME_COLORS['bookmark_border']};"
-            " border-top: 0; border-left: 0; border-radius: 0;"
-            " padding: 4px 10px 3px; margin: 0; max-width: 200px; }"
+            f" background: {THEME_COLORS['ui_canvas']};"
+            " border: none; border-radius: 0;"
+            " padding: 3px 9px 4px; margin: 0; max-width: 200px; }"
             "QTabBar#bookmarkStrip::tab:hover {"
             f" background: {THEME_COLORS['bookmark_hover']}; }}"
+            "QTabBar#bookmarkStrip::tab:selected {"
+            f" background: {THEME_COLORS['bookmark_selected']}; }}"
             "QTabBar#bookmarkStrip::tab:pressed {"
             f" background: {THEME_COLORS['bookmark_pressed']}; }}"
             "QTabBar#bookmarkStrip::tab:disabled {"
             f" color: {THEME_COLORS['muted']}; }}"
             "QTabBar#bookmarkStrip QToolButton {"
-            f" color: {THEME_COLORS['bookmark_marker']};"
-            f" background: {THEME_COLORS['background']};"
-            f" border: 1px solid {THEME_COLORS['bookmark_border']};"
-            " border-top: 0; border-left: 0; border-radius: 0; }"
+            f" color: {THEME_COLORS['bookmark_action']};"
+            f" background: {THEME_COLORS['ui_canvas']};"
+            " border: none; border-radius: 0; }"
             "QTabBar#bookmarkStrip QToolButton:hover {"
             f" background: {THEME_COLORS['bookmark_hover']}; }}"
             "QTabBar#bookmarkStrip QToolButton:pressed {"
@@ -227,21 +228,17 @@ class BookmarkStrip(QTabBar):
 
     def paintEvent(self, event) -> None:  # noqa: N802
         super().paintEvent(event)
+        index = self.currentIndex()
+        if index < 0:
+            return
+        # A stylesheet border blends the underline's edges at fractional display scales.
+        rect = self.tabRect(index)
         painter = QPainter(self)
-        painter.setClipRect(event.rect())
-        visible_tabs = [index for index in range(self.count()) if self.isTabVisible(index)]
-        # Stop dividers and the right edge above the bottom border instead of
-        # letting Qt blend the colors into diagonal joins at their feet.
-        for index in visible_tabs:
-            rect = self.tabRect(index)
-            painter.fillRect(rect.right(), rect.top(), 1, rect.height() - 1,
-                             QColor(THEME_COLORS['bookmark_divider']))
+        painter.fillRect(rect.left(), rect.bottom() - 1, rect.width(), 2, QColor(THEME_COLORS["bookmark_accent"]))
         painter.end()
 
     def initStyleOption(self, option, index: int) -> None:  # noqa: N802
         super().initStyleOption(option, index)
-        # Keep the current tab for keyboard navigation, without a sticky highlight.
-        option.state &= ~QStyle.StateFlag.State_Selected
         if (index == self._pressed_index and self.isTabEnabled(index)
                 and option.state & QStyle.StateFlag.State_MouseOver
                 and QApplication.mouseButtons() & Qt.MouseButton.LeftButton):
@@ -329,39 +326,61 @@ class BookmarkStrip(QTabBar):
         self.update()
 
 
+class BookmarkBar(QWidget):
+    def __init__(self, parent) -> None:
+        super().__init__(parent)
+        self.setObjectName("bookmarkBar")
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(32, 0, 0, 1)
+        layout.setSpacing(0)
+        self.strip = BookmarkStrip(self)
+        layout.addWidget(self.strip, 1)
+        self.reorder_button = QPushButton("Reorder", self)
+        self.reorder_button.setObjectName("reorderBookmarks")
+        self.reorder_button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
+        arrows = QPainterPath()
+        stroke(arrows, (1, 4), (13, 4))
+        stroke(arrows, (10, 1), (13, 4), (10, 7))
+        stroke(arrows, (13, 10), (1, 10))
+        stroke(arrows, (4, 7), (1, 10), (4, 13))
+        icon = menu_icon(arrows, width=18, enabled_color=THEME_COLORS["bookmark_action"], stroke_width=1.35)
+        self.reorder_button.setIcon(icon)
+        self.reorder_button.setIconSize(QSize(18, 16))
+        set_tip(self.reorder_button, "Sort bookmarks by source line", LIST_PATH)
+        configure_action_button(self.reorder_button)
+        self.reorder_button.setStyleSheet(
+            "QPushButton#reorderBookmarks {"
+            f" color: {THEME_COLORS['bookmark_action']}; background: {THEME_COLORS['ui_canvas']};"
+            " border: none; border-radius: 0; min-height: 0; padding: 0 11px 1px; }"
+            "QPushButton#reorderBookmarks:hover, QPushButton#reorderBookmarks:focus {"
+            f" color: {THEME_COLORS['ui_text']};"
+            f" background: {THEME_COLORS['bookmark_hover']}; }}"
+            "QPushButton#reorderBookmarks:pressed {"
+            f" background: {THEME_COLORS['bookmark_pressed']}; }}"
+        )
+        layout.addWidget(self.reorder_button)
+        self.hide()
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), QColor(THEME_COLORS["ui_canvas"]))
+        painter.fillRect(0, self.height() - 1, self.width(), 1, QColor(THEME_COLORS["ui_border"]))
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.translate(11.5, (self.height() - 1) / 2 - 7)
+        painter.fillPath(BOOKMARK_PATH, QColor(THEME_COLORS["bookmark_accent"]))
+        painter.end()
+
+
 class ResultsBookmarks(QObject):
     def __init__(self, view: ResultsView) -> None:
         super().__init__(view)
         self.view = view
         self.filename = ""
         self.items: dict[SourceLocation, Bookmark] = {}
-        self.bar = QWidget(view)
-        self.bar.setObjectName("bookmarkBar")
-        self.bar.setStyleSheet(f"QWidget#bookmarkBar {{ background: {THEME_COLORS['background']}; }}")
-        layout = QHBoxLayout(self.bar)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-        self.strip = BookmarkStrip(self.bar)
-        layout.addWidget(self.strip, 1)
-        self.reorder_button = QPushButton("Reorder", self.bar)
-        self.reorder_button.setObjectName("reorderBookmarks")
-        set_tip(self.reorder_button, "Sort bookmarks by source line", LIST_PATH)
-        configure_action_button(self.reorder_button)
-        self.reorder_button.setStyleSheet(
-            "QPushButton#reorderBookmarks {"
-            f" color: {THEME_COLORS['bookmark_text']}; background: {THEME_COLORS['background']};"
-            f" border: 1px solid {THEME_COLORS['bookmark_border']};"
-            " border-radius: 5px; min-height: 0; padding: 1px 8px; margin: 2px 4px 2px 6px; }"
-            "QPushButton#reorderBookmarks:hover {"
-            f" background: {THEME_COLORS['bookmark_hover']}; }}"
-            "QPushButton#reorderBookmarks:focus {"
-            f" border-color: {THEME_COLORS['bookmark_text']}; }}"
-            "QPushButton#reorderBookmarks:pressed {"
-            f" background: {THEME_COLORS['bookmark_pressed']}; }}"
-        )
+        self.bar = BookmarkBar(view)
+        self.strip = self.bar.strip
+        self.reorder_button = self.bar.reorder_button
         self.reorder_button.clicked.connect(self.reorder)
-        layout.addWidget(self.reorder_button)
-        self.bar.hide()
         self.strip.activated.connect(self.activate)
         self.strip.rename_requested.connect(self.rename)
         self.strip.remove_requested.connect(self.request_remove)
