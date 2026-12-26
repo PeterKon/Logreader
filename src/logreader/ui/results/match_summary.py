@@ -196,7 +196,7 @@ class PinnedMatchSummary(QFrame):
             QToolBar {{ background: transparent; border: none; spacing: 0; padding: 0; }}
             QToolButton {{
                 color: {COLORS['hit_count']}; background: transparent;
-                border: none; padding: 2px 0;
+                border: none; padding: 6px 0;
             }}
             QToolButton:checked {{ background: {COLORS['summary_active']}; }}
             QToolButton:hover, QToolButton:focus {{ background: {COLORS['summary_hover']}; }}
@@ -206,7 +206,7 @@ class PinnedMatchSummary(QFrame):
             QMenu {{ menu-scrollable: 1; }}
         """)
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(SUMMARY_PADDING, 4, 10, 4)
+        layout.setContentsMargins(SUMMARY_PADDING, 0, 10, 0)
         layout.setSpacing(4)
         counts = display_counts(presentation.logical.analysis)
         total = sum(counts.values())
