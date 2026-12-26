@@ -2,7 +2,7 @@
 
 from PySide6.QtCore import QPointF, QRect, QSize, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import QLineEdit, QPushButton, QToolButton
+from PySide6.QtWidgets import QLabel, QLineEdit, QPushButton, QToolButton, QWidget
 
 THEME_COLORS = {
     # Keep the controls area visibly raised above the results well, with its
@@ -74,6 +74,16 @@ THEME_COLORS = {
     "limit_notice": "#79c0ff",
     "warning": "#c47c7c",
 }
+
+
+def result_row_heading(text: str, parent: QWidget) -> QLabel:
+    label = QLabel(text, parent)
+    label.setIndent(0)
+    label.setStyleSheet(
+        f"color: {THEME_COLORS['summary_heading']}; font-weight: 600; padding-right: 12px;"
+        f"border-right: 1px solid {THEME_COLORS['ui_border_strong']};"
+    )
+    return label
 
 
 def configure_action_button(button: QPushButton) -> None:

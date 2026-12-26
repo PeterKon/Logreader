@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QApplication,
     QFrame,
     QHBoxLayout,
-    QLabel,
     QMenu,
     QSizePolicy,
     QStyle,
@@ -26,12 +25,13 @@ from PySide6.QtWidgets import (
 
 from ..menu_icons import menu_icon, stroke
 from ..theme import THEME_COLORS as COLORS
+from ..theme import result_row_heading
 from ..tip_icons import MORE_PATH, PIN_PATH, SEARCH_PATH
 from ..tooltips import TipEvents, set_tip
 from ..widgets.menu_style import style_menu
 from .presentation import display_counts
 from .result_formatting import SUMMARY_ENTRY_GAP
-from .results_editor import SUMMARY_HEADING_GAP, SUMMARY_PADDING
+from .results_editor import SUMMARY_HEADING_GAP
 
 
 def _pin_icon(pinned: bool) -> QIcon:
@@ -192,7 +192,6 @@ class PinnedMatchSummary(QFrame):
                 background: {COLORS['ui_surface']};
                 border: none; border-bottom: 1px solid {COLORS['ui_border']};
             }}
-            QLabel {{ color: {COLORS['summary_heading']}; font-weight: 600; }}
             QToolBar {{ background: transparent; border: none; spacing: 0; padding: 0; }}
             QToolButton {{
                 color: {COLORS['hit_count']}; background: transparent;
@@ -206,19 +205,16 @@ class PinnedMatchSummary(QFrame):
             QMenu {{ menu-scrollable: 1; }}
         """)
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(SUMMARY_PADDING, 0, 10, 0)
-        layout.setSpacing(4)
-        counts = display_counts(presentation.logical.analysis)
-        total = sum(counts.values())
-        self.total = QLabel(f"{total:,} {'match' if total == 1 else 'matches'}")
-        layout.addWidget(self.total, 0, Qt.AlignmentFlag.AlignVCenter)
+        layout.setContentsMargins(8, 0, 10, 0)
+        layout.setSpacing(0)
         self.pin_button = SummaryPinButton(editor, self, pinned=True)
         layout.addWidget(self.pin_button)
-        divider = QFrame(self)
-        divider.setFixedSize(1, self.total.sizeHint().height())
-        divider.setStyleSheet(f"background: {COLORS['ui_border_strong']};")
-        layout.addWidget(divider)
-        layout.addSpacing(4)
+        layout.addSpacing(6)
+        counts = display_counts(presentation.logical.analysis)
+        total = sum(counts.values())
+        self.total = result_row_heading(f"{total:,} {'match' if total == 1 else 'matches'}", self)
+        layout.addWidget(self.total, 0, Qt.AlignmentFlag.AlignVCenter)
+        layout.addSpacing(8)
 
         # Keep one row at any window width. Qt moves excess actions into its popup.
         self.toolbar = QToolBar(self)

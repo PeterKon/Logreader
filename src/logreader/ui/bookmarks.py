@@ -40,7 +40,7 @@ from .dialog_widgets import ElidedLabel, file_line, label, preview
 from .dialogs import ActionDialog, ConfirmationDialog
 from .menu_icons import DELETE_PATH, NAME_TAG_PATH, menu_icon, stroke
 from .results.results_model import ResultLocation, SourceLocation
-from .theme import THEME_COLORS, configure_action_button
+from .theme import THEME_COLORS, configure_action_button, result_row_heading
 from .tip_icons import LIST_PATH
 from .tooltips import TipLine, set_tip, show_tip
 from .widgets.input_menus import InputContextMenu
@@ -377,8 +377,11 @@ class BookmarkBar(QWidget):
         super().__init__(parent)
         self.setObjectName("bookmarkBar")
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(32, 0, 0, 1)
+        layout.setContentsMargins(36, 0, 0, 1)
         layout.setSpacing(0)
+        self.heading = result_row_heading("Bookmarks", self)
+        layout.addWidget(self.heading, 0, Qt.AlignmentFlag.AlignVCenter)
+        layout.addSpacing(6)
         self.strip = BookmarkStrip(self)
         layout.addWidget(self.strip, 1)
         self.reorder_button = QPushButton("Reorder", self)

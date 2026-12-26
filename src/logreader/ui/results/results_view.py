@@ -313,6 +313,13 @@ class ResultsView(ResultsControls):
             self._update_pattern_indicator()
         if self._pinned_summary is not None:
             self._pinned_summary.setVisible(visible)
+        heading = self.bookmarks.bar.heading
+        width = max(94, heading.sizeHint().width())
+        if visible:
+            total = self._pinned_summary.total
+            width = max(width, total.sizeHint().width())
+            total.setFixedWidth(width)
+        heading.setFixedWidth(width)
 
     def begin_analysis(self):
         if self._ready_message is not None:
