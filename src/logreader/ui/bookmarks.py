@@ -202,7 +202,7 @@ class BookmarkStrip(QTabBar):
             "QTabBar#bookmarkStrip::tab {"
             f" background: {THEME_COLORS['ui_canvas']};"
             " border: none; border-radius: 0;"
-            " padding: 3px 9px 4px; margin: 0; max-width: 200px; }"
+            " padding: 6px 9px 7px; margin: 0; max-width: 200px; }"
             "QTabBar#bookmarkStrip::tab:hover {"
             f" background: {THEME_COLORS['bookmark_hover']}; }}"
             "QTabBar#bookmarkStrip::tab:selected {"
