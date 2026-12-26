@@ -40,7 +40,12 @@ from .dialog_widgets import ElidedLabel, file_line, label, preview
 from .dialogs import ActionDialog, ConfirmationDialog
 from .menu_icons import DELETE_PATH, NAME_TAG_PATH, menu_icon, stroke
 from .results.results_model import ResultLocation, SourceLocation
-from .theme import THEME_COLORS, configure_action_button, result_row_heading
+from .theme import (
+    THEME_COLORS,
+    ResultRowHeading,
+    configure_action_button,
+    paint_result_divider,
+)
 from .tip_icons import LIST_PATH
 from .tooltips import TipLine, set_tip, show_tip
 from .widgets.input_menus import InputContextMenu
@@ -254,19 +259,13 @@ class BookmarkStrip(QTabBar):
         if self._highlight.state() == QVariantAnimation.State.Running:
             self._paint_highlight(painter)
 
-        divider = QColor(THEME_COLORS["bookmark_text"])
-        divider.setAlphaF(0.29)
-        height = 22
-        top = (self.height() - height) // 2
-        scale = self.devicePixelRatioF()
-        width = max(1, int(scale)) / scale
         first = max(1, self.tabAt(event.rect().topLeft()))
         for index in range(first, self.count()):
             x = self.tabRect(index).left()
             if x > event.rect().right():
                 break
             if x > 0:
-                painter.fillRect(QRectF(x, top, width, height), divider)
+                paint_result_divider(painter, x)
         painter.end()
 
     def _paint_highlight(self, painter: QStylePainter) -> None:
@@ -379,7 +378,7 @@ class BookmarkBar(QWidget):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(36, 0, 0, 1)
         layout.setSpacing(0)
-        self.heading = result_row_heading("Bookmarks", self)
+        self.heading = ResultRowHeading("Bookmarks", self)
         layout.addWidget(self.heading, 0, Qt.AlignmentFlag.AlignVCenter)
         layout.addSpacing(6)
         self.strip = BookmarkStrip(self)

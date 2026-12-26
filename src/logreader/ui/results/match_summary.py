@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
 
 from ..menu_icons import menu_icon, stroke
 from ..theme import THEME_COLORS as COLORS
-from ..theme import result_row_heading
+from ..theme import ResultRowHeading
 from ..tip_icons import MORE_PATH, PIN_PATH, SEARCH_PATH
 from ..tooltips import TipEvents, set_tip
 from ..widgets.menu_style import style_menu
@@ -212,7 +212,7 @@ class PinnedMatchSummary(QFrame):
         layout.addSpacing(6)
         counts = display_counts(presentation.logical.analysis)
         total = sum(counts.values())
-        self.total = result_row_heading(f"{total:,} {'match' if total == 1 else 'matches'}", self)
+        self.total = ResultRowHeading(f"{total:,} {'match' if total == 1 else 'matches'}", self)
         layout.addWidget(self.total, 0, Qt.AlignmentFlag.AlignVCenter)
         layout.addSpacing(8)
 

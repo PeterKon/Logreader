@@ -1,6 +1,6 @@
 """Theme colors and small visual helpers for the Logreader interface."""
 
-from PySide6.QtCore import QPointF, QRect, QSize, Qt
+from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QLabel, QLineEdit, QPushButton, QToolButton, QWidget
 
@@ -76,14 +76,33 @@ THEME_COLORS = {
 }
 
 
-def result_row_heading(text: str, parent: QWidget) -> QLabel:
-    label = QLabel(text, parent)
-    label.setIndent(0)
-    label.setStyleSheet(
-        f"color: {THEME_COLORS['summary_heading']}; font-weight: bold; padding-right: 12px;"
-        f"border-right: 1px solid {THEME_COLORS['ui_border_strong']};"
-    )
-    return label
+_RESULT_DIVIDER_HEIGHT = 21
+
+
+def paint_result_divider(painter: QPainter, x: int) -> None:
+    device = painter.device()
+    scale = device.devicePixelRatioF()
+    width = max(1, int(scale)) / scale
+    top = (device.height() - _RESULT_DIVIDER_HEIGHT) // 2
+    color = QColor(THEME_COLORS["bookmark_text"])
+    color.setAlphaF(0.29)
+    painter.fillRect(QRectF(x, top, width, _RESULT_DIVIDER_HEIGHT), color)
+
+
+class ResultRowHeading(QLabel):
+    def __init__(self, text: str, parent: QWidget) -> None:
+        super().__init__(text, parent)
+        self.setMinimumHeight(_RESULT_DIVIDER_HEIGHT)
+        self.setIndent(0)
+        self.setStyleSheet(
+            f"color: {THEME_COLORS['summary_heading']}; font-weight: bold; padding: 0 13px 1px 0;"
+        )
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        super().paintEvent(event)
+        painter = QPainter(self)
+        paint_result_divider(painter, self.width() - 1)
+        painter.end()
 
 
 def configure_action_button(button: QPushButton) -> None:
