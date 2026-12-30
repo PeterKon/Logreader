@@ -163,8 +163,8 @@ class LoadingTests(unittest.TestCase):
         self.assertIn("Failed", self.window._tabs.tabText(1))
         self.assertEqual(second.results_view.editor.placeholderText(), "")
         self.assertIsNone(second.results_view._ready_message)
-        self.assertIn(second.session.load_error, second.status_message)
         failed_status = self.window.statusBar().currentMessage()
+        self.assertEqual(failed_status, "Could not load second.log. Press Analyze to retry.")
         workers[0].run()
         self.assertEqual(first.session.load_phase, LoadPhase.LOADED)
         self.assertEqual(self.window.statusBar().currentMessage(), failed_status)
@@ -175,6 +175,7 @@ class LoadingTests(unittest.TestCase):
         self.assertEqual(self.window._tabs.count(), 2)
         self.assertEqual(second.session.lines, ("ERROR: retry",))
         self.assertIsNone(second.session.load_error)
+        self.assertEqual(self.window.statusBar().currentMessage(), "")
         self.assertTrue(self.window._analyze_button.isEnabled())
         hint = second.results_view._ready_message
         self.assertEqual(hint.text(), "Ready to analyze")

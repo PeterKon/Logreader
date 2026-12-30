@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -44,7 +45,7 @@ class DocumentPage(QWidget):
     filters_invalid = Signal(object)
     analysis_failed = Signal(str)
     analysis_requested = Signal()
-    status_changed = Signal(str)
+    status_changed = Signal()
     busy_changed = Signal()
     load_finished = Signal()
     profile_state_changed = Signal()
@@ -63,8 +64,8 @@ class DocumentPage(QWidget):
         self.profile_modified = False
         self._updating_profile_state = False
         self.show_performance = show_performance
-        self.status_message = "Open a file to begin"
-        self.status_is_scan_summary = False
+        self._scan_summary = ""
+        self._background_failure = ""
         self.busy_visible = False
         self._analysis_worker: AnalysisWorker | None = None
         self._workers: dict[int, AnalysisWorker | LoadWorker] = {}
@@ -79,7 +80,6 @@ class DocumentPage(QWidget):
         self._pending_bookmarks: tuple[BookmarkSnapshot, ...] | None = None
         self._saved_bookmarks = {}
         self._disposed = False
-        self._bookmark_reset_notice = False
         self._scheduler = scheduler if scheduler is not None else WorkScheduler(self)
         self.load_queued = False
         self.analysis_queued = False
@@ -117,10 +117,9 @@ class DocumentPage(QWidget):
         self.results_view.rendering_completed.connect(self._complete_rendering)
         self.results_view.rendering_failed.connect(self._fail_analysis)
         self.results_view.maximized_changed.connect(self._set_results_maximized)
-        self.results_view.bookmarks_cleared.connect(self._bookmarks_cleared)
         self.results_view.retired.connect(self._submit_waiting_load)
-        self.results_view.view_state_changed.connect(self._emit_active_status)
-        self.results_view.source_view.status_changed.connect(self._emit_active_status)
+        self.results_view.view_state_changed.connect(self.status_changed)
+        self.results_view.source_view.status_changed.connect(self.status_changed)
         self.filter_panel.filters_changed.connect(self._update_profile_state)
         self.filter_panel.result_label_changed.connect(self._rename_result)
         self.results_view.results_prepared.connect(self._apply_pending_result_names)
@@ -178,7 +177,6 @@ class DocumentPage(QWidget):
             raise ProfileError("Wait for this tab to finish before applying a profile.")
         self.filter_panel.restore_snapshot(profile.filters)
         self.applied_profile = profile
-        self._set_status(f"Profile applied: {profile.name}")
 
     def capture_session_tab(self) -> SessionTab:
         if self._disposed or self.session.path is None:
@@ -228,30 +226,25 @@ class DocumentPage(QWidget):
         self.controls_container.setVisible(not maximized)
         self.filter_panel.setVisible(not maximized)
 
-    def _bookmarks_cleared(self) -> None:
-        if not self._disposed:
-            self._bookmark_reset_notice = True
+    @property
+    def failure_message(self) -> str:
+        if self.session.load_phase is LoadPhase.FAILED:
+            if self.unavailable_session_file:
+                return ""
+            return f"Could not load {self.session.path.name}. Press Analyze to retry."
+        if self.session.snapshot_id is not None and self.session.load_error is not None:
+            return "Reload failed. Showing previous contents."
+        return self._background_failure
 
-    def _set_status(self, message: str, *, scan_summary: bool = False) -> None:
-        if self._bookmark_reset_notice:
-            message += "  •  Bookmarks cleared: file replaced"
-        self.status_message = message
-        self.status_is_scan_summary = scan_summary
-        self._emit_active_status()
+    @property
+    def status_message(self) -> str:
+        return self.failure_message or self._scan_summary
 
     @property
     def active_status_message(self) -> str:
-        if self.session.has_document and self.session.load_error:
-            return self.status_message
-        if self.results_view.source_active:
-            message = self.results_view.source_view.status_message
-            if self.session.encoding:
-                message += f" - {self.session.encoding}"
-            return message
+        if self.results_view.source_active and self.session.load_error is None:
+            return self.results_view.source_view.status_message
         return self.status_message
-
-    def _emit_active_status(self) -> None:
-        self.status_changed.emit(self.active_status_message)
 
     def build_config(self) -> LogreaderConfig:
         """Snapshot the current document's committed filter settings."""
@@ -283,16 +276,14 @@ class DocumentPage(QWidget):
     def _show_loaded_log(self, path: Path, loaded: LoadedLog) -> None:
         self.file_warning.hide()
         self.match_count = None
+        self._scan_summary = self._background_failure = ""
         self.results_view.bookmarks.filename = path.name
         self.results_view.set_source(
-            loaded.lines, loaded.total_line_count, snapshot_id=self.session.snapshot_id,
+            loaded.lines, loaded.total_line_count, snapshot_id=self.session.snapshot_id, encoding=loaded.encoding,
         )
-        if self._pending_bookmarks is not None:
-            self._restore_pending_bookmarks()
-            self._bookmark_reset_notice = False
+        self._restore_pending_bookmarks()
+        self.status_changed.emit()
         self.busy_changed.emit()
-        self._set_status(f"Loaded as {loaded.encoding}: {path.name}")
-        self._bookmark_reset_notice = False
 
     def load_file(
         self, path: Path, *,
@@ -323,10 +314,9 @@ class DocumentPage(QWidget):
         for worker in tuple(self._workers.values()):
             self._scheduler.cancel(worker)
         request_id = self.session.begin_loading(path)
+        self._scan_summary = self._background_failure = ""
         self._finish_analysis_request()
         self.results_view.reset_for_loaded_file(source_message="Loading source…")
-        if self._pending_bookmarks is not None:
-            self._bookmark_reset_notice = False
         self._queue_load(request_id, path, max_lines_scanned)
 
     def reload_file(self) -> None:
@@ -370,8 +360,7 @@ class DocumentPage(QWidget):
 
     def _queue_load(self, request_id: int, path: Path, max_lines_scanned: int) -> None:
         self.load_queued = True
-        message = f"Queued to load: {path.name}"
-        self._set_status(message)
+        self.status_changed.emit()
         worker = LoadWorker(request_id, path, max_lines_scanned, include_error_path=not self._from_saved_session)
         worker.signals.started.connect(self._load_started)
         worker.signals.completed.connect(self._complete_load)
@@ -397,8 +386,7 @@ class DocumentPage(QWidget):
         if self._disposed or self.session.active_load_id != request_id:
             return
         self.load_queued = False
-        message = f"Loading {self.session.loading_path.name}…"
-        self._set_status(message)
+        self.status_changed.emit()
         self.busy_changed.emit()
 
     @Slot(int, object)
@@ -417,12 +405,11 @@ class DocumentPage(QWidget):
             return
         self._load_worker = None
         self.load_queued = False
-        pending = self._pending_analysis
-        self._pending_analysis = None
         analyze_on_open = self._analyze_on_open
         self._analyze_on_open = False
         self._show_loaded_log(self.session.path, loaded)
-        if pending is not None:
+        if self._pending_analysis is not None:
+            pending, self._pending_analysis = self._pending_analysis, None
             self._analyze_loaded_or_reload(pending)
         elif analyze_on_open:
             self.analyze()
@@ -437,30 +424,33 @@ class DocumentPage(QWidget):
         self.load_queued = False
         self._pending_analysis = None
         self._pending_result_names.clear()
-        if self.session.has_document:
-            self._set_status(f"Could not reload {self.session.path.name}. Showing the previous contents. {message}")
-        elif self.unavailable_session_file:
+        if self.unavailable_session_file:
             self.file_warning.show_failure(self.session.path, self.session.load_error)
             if attempted != self.session.path:
                 self.file_warning.set_replacement(attempted, message)
-            self._set_status(f"File unavailable: {self.session.path.name}")
-        else:
-            self._set_status(f"Could not load {self.session.path.name}: {message}. Press Analyze to retry.")
         if not self.session.has_document and attempted == self.session.path:
-            self._bookmark_reset_notice = False
             placeholder = ("Source file unavailable." if self.unavailable_session_file else
                            f"Could not load the file: {message}. Press Analyze to retry.")
             self.results_view.reset_for_loaded_file(source_message=placeholder)
             self._restore_pending_bookmarks()
+        self.status_changed.emit()
         self.busy_changed.emit()
         self.load_finished.emit()
+
+    @property
+    def analysis_pending(self) -> bool:
+        # A loaded tab can still be waiting for its requested scan to start.
+        return (self._pending_analysis is not None or self.session.load_phase is LoadPhase.LOADING
+                or self.session.phase is AnalysisPhase.ANALYZING)
 
     def capture_analysis_config(self) -> LogreaderConfig | None:
         try:
             config = self.build_config()
             config.search_patterns()  # Validate before discarding the loaded snapshot.
         except (ValueError, RecursionError, OverflowError) as error:
-            self._set_status(f"Analysis failed: {error}")
+            reason = "Invalid search pattern" if isinstance(error.__cause__, re.error) else str(error)
+            self._background_failure = "" if self._render_active else f"Analysis failed: {reason}"
+            self.status_changed.emit()
             self.filters_invalid.emit(error)
             return None
 
@@ -533,8 +523,9 @@ class DocumentPage(QWidget):
         self._workers[request.request_id] = worker
         self._analysis_worker = worker
         self.analysis_queued = True
+        self._scan_summary = self._background_failure = ""
         self._set_analysis_busy(True)
-        self._set_status(f"Queued to analyze: {self.session.path.name}")
+        self.status_changed.emit()
         self._scheduler.analysis.submit(worker)
 
     @Slot(int)
@@ -546,7 +537,6 @@ class DocumentPage(QWidget):
         self.analysis_queued = False
         if self.busy_visible:
             self.results_view.set_analysis_message("Analyzing...")
-        self._set_status(f"Analyzing: {request.source_path.name}")
         self.busy_changed.emit()
 
     def set_render_active(self, active: bool) -> None:
@@ -564,7 +554,6 @@ class DocumentPage(QWidget):
             self.results_view.set_rendering_paused(True)
             self._analysis_busy_timer.stop()
             self.busy_visible = False
-            self._set_status("Select this tab to finish displaying results")
             self.busy_changed.emit()
         else:
             self._start_or_resume_rendering()
@@ -581,7 +570,6 @@ class DocumentPage(QWidget):
                 scan_limit=(request.config.max_lines_scanned, self.session.total_line_count)
                 if request.config.max_lines_scanned < self.session.total_line_count else None,
             )
-        self._set_status(f"Displaying results: {request.source_path.name}")
         self.busy_changed.emit()
 
     def dispose(self) -> None:
@@ -636,6 +624,7 @@ class DocumentPage(QWidget):
         self.analysis_queued = False
         self.match_count = sum(display_counts(analysis).values())
         self._set_analysis_busy(False)
+        self.status_changed.emit()
         self._update_rendering_activity()
 
     @Slot(int, float)
@@ -664,14 +653,15 @@ class DocumentPage(QWidget):
                 rendering_seconds,
             )
 
-        if analysis.line_count == self.session.total_line_count:
-            scanned = f"All {analysis.line_count:,} lines scanned"
+        if analysis.line_count != self.session.total_line_count:
+            scanned = f"{analysis.line_count:,} of {self.session.total_line_count:,} lines scanned"
+        elif analysis.line_count == 1:
+            scanned = "1 line scanned"
         else:
-            scanned = f"{analysis.line_count:,} of {self.session.total_line_count:,} lines were scanned"
+            scanned = f"All {analysis.line_count:,} lines scanned"
+        self._scan_summary = f"{scanned} - {self.session.encoding or 'unknown encoding'}"
         self._finish_analysis_request(cancel_rendering=False)
-        self._set_status(
-            f"{scanned} - {self.session.encoding or 'unknown encoding'}", scan_summary=True,
-        )
+        self.status_changed.emit()
         self.analysis_finished.emit()
 
     @Slot(int, str)
@@ -682,9 +672,10 @@ class DocumentPage(QWidget):
             return
 
         self.match_count = None
+        self._background_failure = "" if self._render_active else f"Analysis failed: {message}"
         self._finish_analysis_request()
         self.results_view.set_analysis_message("Analysis failed")
-        self._set_status(f"Analysis failed: {message}")
+        self.status_changed.emit()
         self.analysis_failed.emit(message)
 
     def _set_analysis_busy(self, busy: bool) -> None:

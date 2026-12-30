@@ -147,9 +147,10 @@ class TabTests(unittest.TestCase):
         config = db.session.analysis_config
         self.assertEqual((config.context, config.max_lines_scanned, config.combined_view, config.separate_entries),
                          (1, 3, False, False))
-        self.assertEqual(window.statusBar().currentMessage(), "2 files analyzed · 2 with matches · 5 matches")
+        self.assertEqual(window.statusBar().currentMessage(), app.status_message)
         window._select_document(db)
         wait_until(lambda: not db.session.is_busy)
+        self.assertEqual(window.statusBar().currentMessage(), "3 of 4 lines scanned - UTF-8")
         text = db.results_view.editor.toPlainText()
         self.assertIn("Access token", text)
         rename_pattern(db.filter_panel._custom_pattern_list, 0, "Local only")
@@ -165,33 +166,30 @@ class TabTests(unittest.TestCase):
         self.assertIn("Local only", db.results_view.editor.toPlainText())
         self.assertEqual(app.session.request_generation, old)
 
-    def test_all_tabs_summary_yields_to_newer_status_messages(self):
+    def test_all_tabs_only_reports_failures_and_preserves_file_details(self):
         window = self.window
         other = self.open_log("other.log")
-        current = self.open_log("current.log")
-        window.analyze_all(True)
-        wait_until(window._analyze_menu_button.isEnabled)
-        summary = window.statusBar().currentMessage()
-        self.assertIn("2 files analyzed", summary)
-
-        current.apply_profile(Profile("Timeouts", FilterSnapshot(enabled_patterns=("timeout",))))
-        self.assertEqual(window.statusBar().currentMessage(), "Profile applied: Timeouts")
-        window._select_document(other)
-        wait_until(lambda: not other.session.is_busy)
-        self.assertEqual(window.statusBar().currentMessage(), summary)
-        window._select_document(current)
-        self.assertEqual(window.statusBar().currentMessage(), "Profile applied: Timeouts")
-
+        current = self.open_log("current.log", "ERROR: first\nERROR: second\n")
         workers = []
         with capture_analysis(workers):
             window.analyze_all(False)
+        self.assertEqual(window.statusBar().currentMessage(), "")
         workers[0].run()
         wait_until(lambda: not current.session.is_busy)
-        self.assertIn("Analyzing 2 of 2 files", window.statusBar().currentMessage())
-        window.statusBar().showMessage("Results exported")
-        workers[1].run()
+        self.assertEqual(window.statusBar().currentMessage(), "All 2 lines scanned - UTF-8")
+        current.apply_profile(Profile("Timeouts", FilterSnapshot(enabled_patterns=("timeout",))))
+        self.assertEqual(window.statusBar().currentMessage(), "All 2 lines scanned - UTF-8")
+        with patch("logreader.workers.analysis_worker.analyze_lines", side_effect=RuntimeError("bad pattern")):
+            workers[1].run()
         wait_until(window._analyze_menu_button.isEnabled)
-        self.assertEqual(window.statusBar().currentMessage(), "Results exported")
+        self.assertEqual(window.statusBar().currentMessage(), "1 of 2 files failed to analyze")
+        current.results_view.set_source_active(True)
+        self.assertEqual(window.statusBar().currentMessage(), "2 lines shown - UTF-8")
+        window._select_document(other)
+        self.assertEqual(window.statusBar().currentMessage(), "Analysis failed: bad pattern")
+        window.close_tab(0)
+        current.results_view.set_source_active(False)
+        self.assertEqual(window.statusBar().currentMessage(), "All 2 lines scanned - UTF-8")
 
     def test_reload_after_shared_run_only_binds_local_names_on_success(self):
         window = self.window
@@ -213,7 +211,7 @@ class TabTests(unittest.TestCase):
         path.unlink()
         local.reload_file()
         wait_until(lambda: not local.session.is_busy)
-        self.assertIn("Showing the previous contents", window.statusBar().currentMessage())
+        self.assertEqual(window.statusBar().currentMessage(), "Reload failed. Showing previous contents.")
         rename_pattern(local.filter_panel._custom_pattern_list, 0, "Local label")
         self.assertIn("Shared label", local.results_view.editor.toPlainText())
 
@@ -953,7 +951,7 @@ class TabTests(unittest.TestCase):
         self.assertTrue(self.window._empty_logo.isVisible())
         self.assertFalse(self.window._empty_logo.pixmap().isNull())
         self.assertEqual(self.window._empty_logo.width(), 150)
-        self.assertEqual(self.window.statusBar().currentMessage(), "Ready")
+        self.assertEqual(self.window.statusBar().currentMessage(), "")
         self.assertEqual(
             self.window._empty_heading.alignment(),
             Qt.AlignmentFlag.AlignCenter,
@@ -1471,7 +1469,7 @@ class TabTests(unittest.TestCase):
         self.window._select_document(first)
         self.assertFalse(self.window._analyze_button.isEnabled())
         self.assertEqual(self.window.cursor().shape(), Qt.CursorShape.WaitCursor)
-        self.assertIn("Analyzing: first.log", self.window.statusBar().currentMessage())
+        self.assertEqual(self.window.statusBar().currentMessage(), "")
         self.window._select_document(second)
         draft = second.findChild(QLineEdit, "customPattern")
         draft.setText("second draft")
@@ -1490,7 +1488,7 @@ class TabTests(unittest.TestCase):
             renderer = first.results_view._renderer
             self.assertIsNotNone(renderer)
             first._show_analysis_busy()
-            self.assertIn("Displaying results: first.log", self.window.statusBar().currentMessage())
+            self.assertEqual(self.window.statusBar().currentMessage(), "")
             self.assertFalse(self.window._analyze_button.isEnabled())
             self.assertEqual(self.window.cursor().shape(), Qt.CursorShape.ArrowCursor)
             self.assertEqual(first.results_view.editor.viewport().cursor().shape(), Qt.CursorShape.IBeamCursor)
@@ -1551,7 +1549,7 @@ class TabTests(unittest.TestCase):
                     warning.assert_called_once()
                     self.assertEqual(warning.call_args.args, (self.window, "Analysis failed", "second failure"))
                     self.assertEqual(warning.call_args.kwargs["subject"], second.session.path.name)
-                    self.assertIn("second failure", second.status_message)
+                    self.assertEqual(self.window.statusBar().currentMessage(), "")
 
     def test_open_dialog_uses_active_directory_even_with_maximized_results(self):
         first = self.open_log("first/server.log")

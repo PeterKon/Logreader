@@ -409,8 +409,6 @@ class SessionMenuController(QObject):
         self._export_worker = ExportWorker(path, report.export_lines())
         self._export_worker.signals.finished.connect(self._export_finished)
         self.update_state()
-        self._export_message = f"Exporting results to {path.name}…"
-        self.window.statusBar().showMessage(self._export_message)
         QThreadPool.globalInstance().start(self._export_worker)
 
     @Slot(str)
@@ -420,12 +418,6 @@ class SessionMenuController(QObject):
         self.update_state()
         if self.window._shutting_down:
             return
-        status = self.window.statusBar()
-        # A tab change or new analysis may have replaced the progress message.
-        if status.currentMessage() == self._export_message:
-            page = self.window._document
-            previous = page.active_status_message if page else "Ready"
-            status.showMessage(previous if error else f"Results exported to {path}")
         if error:
             show_warning(self.window, "Could not export results", f"{path}\n{error}", subject=str(path),
                          icon=EXPORT_PATH, advice=with_reason(

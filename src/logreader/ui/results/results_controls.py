@@ -357,9 +357,10 @@ class ResultsControls(QWidget):
 
     def set_source(
         self, lines: tuple[str, ...], total_line_count: int, *, snapshot_id: str | None = None,
+        encoding: str | None = None,
     ) -> None:
         snapshot_id = snapshot_id if snapshot_id is not None else uuid4().hex
-        self.source_view.set_source(lines, total_line_count, snapshot_id=snapshot_id)
+        self.source_view.set_source(lines, total_line_count, snapshot_id=snapshot_id, encoding=encoding)
         if self._snapshot_id != snapshot_id:
             self._reset_results(snapshot_id)
             self._ready_message = QLabel("Ready to analyze", self.surface)

@@ -327,10 +327,7 @@ class LogreaderQtTests(unittest.TestCase):
             self.window.findChild(QCheckBox, "combinedViewCheck").text(),
             "Combined view",
         )
-        self.assertEqual(
-            self.window.statusBar().currentMessage(),
-            "Loaded as UTF-8: initial.log",
-        )
+        self.assertEqual(self.window.statusBar().currentMessage(), "")
 
     def test_results_scrollbars_use_visible_theme_colors(self):
         results = self.window.findChild(QPlainTextEdit, "resultsView")
@@ -1562,7 +1559,7 @@ class LogreaderQtTests(unittest.TestCase):
         self.assertTrue(loaded)
         self.assertEqual(staged_output, "")
         self.assertEqual(output_after_return, "")
-        self.assertEqual("Loaded as UTF-8: server.log", staged_status)
+        self.assertEqual(staged_status, "")
         self.assertNotIn("Performance results", output)
         self.assertNotIn("Analysis:", output)
         self.assertNotIn("Rendering:", output)
@@ -1626,10 +1623,7 @@ class LogreaderQtTests(unittest.TestCase):
                     self.assertEqual(search.selectedText(), "")
                     self.assertTrue(open_button.isEnabled())
                     self.assertTrue(filter_group.isEnabled())
-                    self.assertIn(
-                        "Analyzing",
-                        self.window.statusBar().currentMessage(),
-                    )
+                    self.assertEqual(self.window.statusBar().currentMessage(), "")
                     self.assertTrue(self.window._document._analysis_busy_timer.isActive())
                     self.assertEqual(
                         self.window._document._analysis_busy_timer.interval(),
@@ -1648,10 +1642,7 @@ class LogreaderQtTests(unittest.TestCase):
                     self.assertIs(self.app.focusWidget(), message)
                     self.assertTrue(open_button.isEnabled())
                     self.assertTrue(filter_group.isEnabled())
-                    self.assertIn(
-                        "Analyzing: background.log",
-                        self.window.statusBar().currentMessage(),
-                    )
+                    self.assertEqual(self.window.statusBar().currentMessage(), "")
 
                     self.assertFalse(line_wrap.isEnabled())
                     self.assertFalse(search.isEnabled())
@@ -1866,7 +1857,7 @@ class LogreaderQtTests(unittest.TestCase):
         view = self.window._document.results_view
         self.assertEqual(view.model.line(0).number, 3)
         self.assertNotIn("Showing", output)
-        self.assertEqual("1 of 3 lines were scanned - UTF-8", self.window.statusBar().currentMessage())
+        self.assertEqual("1 of 3 lines scanned - UTF-8", self.window.statusBar().currentMessage())
 
     def test_scan_limit_warning_tracks_completed_analysis_and_preserves_results(self):
         from logreader.ui.results.results_editor import SummaryBlock

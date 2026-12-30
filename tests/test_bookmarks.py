@@ -1412,7 +1412,7 @@ class BookmarkTests(unittest.TestCase):
             self.assertGreater(editor.font().pointSizeF(), before)
             self.assertEqual(len(editor._bookmark_blocks), 1)
 
-    def test_documents_keep_separate_bookmarks_and_replacement_notice(self):
+    def test_replacing_one_document_only_clears_its_bookmarks(self):
         pages = [DocumentPage(), DocumentPage()]
         for page in pages:
             self.addCleanup(page.deleteLater)
@@ -1428,7 +1428,7 @@ class BookmarkTests(unittest.TestCase):
             self.assertTrue(view.bookmarks.add(view.model.location(0), "Important"))
         pages[0].stage_loaded_log(Path("sample.log"), LoadedLog(("ERROR: changed",), "utf-8", 1))
         self.assertFalse(pages[0].results_view.bookmarks.items)
-        self.assertIn("Bookmarks cleared", pages[0].status_message)
+        self.assertEqual(pages[0].status_message, "")
         self.assertEqual(len(pages[1].results_view.bookmarks.items), 1)
 
 

@@ -74,7 +74,7 @@ class MultiFileWorkTests(unittest.TestCase):
         workers[1].run()
         wait_until(window._analyze_menu_button.isEnabled)
         self.assertIs(window._document, pages[1])
-        self.assertEqual(window.statusBar().currentMessage(), "2 files analyzed · 2 with matches · 2 matches")
+        self.assertEqual(window.statusBar().currentMessage(), "1 line scanned - UTF-8")
         self.assertEqual(window._loading_status.text(), pages[1].results_view.loading_status)
         window._select_document(pages[0])
         wait_until(lambda: not pages[0].session.is_busy)
@@ -89,17 +89,21 @@ class MultiFileWorkTests(unittest.TestCase):
         source.filter_panel.restore_snapshot(FilterSnapshot(enabled_patterns=("timeout",)))
         workers = []
         with patch.object(QThreadPool, "start", side_effect=workers.append):
-            window.load_files([self.log("queued.log", "Timeout Timeout"), self.root / "missing.log"])
-        waiting = window._document
+            window.load_files([self.root / "missing.log", self.log("queued.log", "Timeout Timeout")])
+        waiting = window._pages.widget(2)
         window._select_document(source)
         window.analyze_all(True)
         source.filter_panel._pattern_checkboxes["timeout"].setChecked(False)
+        wait_until(lambda: not source.session.is_busy)
+        messages = []
+        window.statusBar().messageChanged.connect(messages.append)
         workers[0].run()
         wait_until(window._analyze_menu_button.isEnabled)
         self.assertEqual(waiting.match_count, 2)
         self.assertEqual(waiting.session.analysis_config.enabled_patterns, ("timeout",))
-        self.assertIn("3 matches · 1 failed", window.statusBar().currentMessage())
-        self.assertIn("Failed", window._tabs.tabText(2))
+        # The queued file must not count as a failure between loading and scanning.
+        self.assertEqual(messages, ["1 of 3 files failed to analyze"])
+        self.assertIn("Failed", window._tabs.tabText(1))
 
     def test_invalid_filters_stop_a_shared_run_but_only_skip_the_affected_tab_in_each_mode(self):
         window = self.window
@@ -117,6 +121,7 @@ class MultiFileWorkTests(unittest.TestCase):
         self.assertEqual(warning.call_args.args[1], "Invalid filters")
         self.assertEqual(warning.call_args.kwargs["subject"], "[")
         self.assertIn("closing bracket", warning.call_args.kwargs["advice"])
+        self.assertEqual(window.statusBar().currentMessage(), "1 line scanned - UTF-8")
         for page, original in zip((first, second), results, strict=True):
             self.assertIs(page.session.analysis, original)
             self.assertIsNone(page._analysis_worker)
@@ -127,13 +132,14 @@ class MultiFileWorkTests(unittest.TestCase):
         wait_until(window._analyze_menu_button.isEnabled)
         self.assertIs(first.session.analysis, results[0])
         self.assertEqual(window._tabs.tabText(0), "a.log (Failed)")
-        self.assertEqual(window.statusBar().currentMessage(), "1 file analyzed · 1 with matches · 1 match · 1 failed")
+        self.assertEqual(window.statusBar().currentMessage(), "1 of 2 files failed to analyze")
         window._select_document(first)
-        self.assertIn("Invalid search pattern", window.statusBar().currentMessage())
+        self.assertEqual(window.statusBar().currentMessage(), "Analysis failed: Invalid search pattern")
         first.filter_panel.restore_snapshot(FilterSnapshot())
         window.analyze_all(False)
         wait_until(window._analyze_menu_button.isEnabled)
         self.assertEqual(window._tabs.tabText(0), "a.log")
+        self.assertIn("scanned", window.statusBar().currentMessage())
 
     def test_picker_batch_preserves_order_first_selection_and_individual_failures(self):
         existing, first, last = [self.log(name) for name in ("existing.log", "first.log", "last.log")]

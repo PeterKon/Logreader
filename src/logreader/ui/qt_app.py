@@ -889,7 +889,6 @@ class LogreaderWindow(TitleBarWindow):
         self.setMinimumWidth(820)
         self._scheduler = WorkScheduler(self)
         self._analysis_batch: AnalysisBatch | None = None
-        self._batch_message: str | None = None
         self._build_interface()
         self.setFocus(Qt.FocusReason.OtherFocusReason)
         self._next_tab_shortcut = QShortcut(QKeySequence("Ctrl+Tab"), self)
@@ -907,7 +906,6 @@ class LogreaderWindow(TitleBarWindow):
         self._file_check_timer.timeout.connect(self._check_open_files)
         self._reopened_previous_session = False
         QApplication.instance().aboutToQuit.connect(self._shutdown_documents)
-        self.statusBar().showMessage("Ready")
         self._loading_status = QLabel()
         self._loading_status.setObjectName("resultsLoadingStatus")
         self._loading_status.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
@@ -1093,7 +1091,6 @@ class LogreaderWindow(TitleBarWindow):
             show_warning(self, "Could not save defaults", str(error), subject=title, advice=advice, icon=icon)
             return
         self._update_default_actions()
-        self.statusBar().showMessage(f"{title} saved for new files")
 
     def _restore_factory_defaults(self, title, icon, path) -> None:
         if not confirm_action(
@@ -1110,7 +1107,6 @@ class LogreaderWindow(TitleBarWindow):
                                                    "Check the permissions on the settings file."))
             return
         self._update_default_actions()
-        self.statusBar().showMessage("Factory default settings restored for new files")
 
     def _build_view_menu(self) -> None:
         self._view_icons = view_menu_icons()
@@ -1556,7 +1552,7 @@ class LogreaderWindow(TitleBarWindow):
         batch = self._analysis_batch
         if batch is not None and page in batch.pages:
             batch.pages.remove(page)
-            batch.skipped.pop(page, None)
+            batch.skipped.discard(page)
             if len(batch.pages) < 2:
                 self._analysis_batch = None
         self._documents_by_path.pop(key, None)
@@ -1674,28 +1670,20 @@ class LogreaderWindow(TitleBarWindow):
         self._empty_tab_label.setVisible(page is None)
         self._empty_version_label.setVisible(page is None)
 
-    @Slot(str)
-    def _present_document_status(self, message: str) -> None:
+    @Slot()
+    def _present_document_status(self) -> None:
         page = self.sender()
         self._refresh_tab_status(page)
         batch = self._analysis_batch
-        if page is self._document or (batch and page in batch.pages and self._batch_message is not None):
-            self._refresh_status(keep_newer_message=True)
+        if page is self._document or (batch and page in batch.pages):
+            self._refresh_status()
 
-    def _refresh_status(self, *, keep_newer_message: bool = False) -> None:
+    def _refresh_status(self) -> None:
         page = self._document
         batch = self._analysis_batch
-        if (batch and page in batch.pages and not page.results_view.source_active
-                and (page.session.is_busy or page.status_is_scan_summary)):
-            # An export or settings change can write directly to the status bar.
-            if (keep_newer_message and self._batch_message is not None
-                    and self.statusBar().currentMessage() != self._batch_message):
-                return
-            message = batch.skipped[page] if page in batch.skipped else batch.status()
-            self._batch_message = message
-        else:
-            self._batch_message = None
-            message = page.active_status_message if page else "Ready"
+        message = page.active_status_message if page else ""
+        if batch and page in batch.pages and not page.results_view.source_active and not page.failure_message:
+            message = batch.failure_message() or message
         self.statusBar().showMessage(message)
         self._refresh_loading_status()
 
@@ -2070,7 +2058,7 @@ class LogreaderWindow(TitleBarWindow):
         batch = AnalysisBatch(pages)
         for page in pages:
             if page.unavailable_session_file:
-                batch.skipped[page] = page.status_message
+                batch.skipped.add(page)
                 continue
             borrowed = shared is not None and page is not current
             if borrowed:
@@ -2078,7 +2066,7 @@ class LogreaderWindow(TitleBarWindow):
             else:
                 config = shared or page.capture_analysis_config()
             if config is None:
-                batch.skipped[page] = page.status_message
+                batch.skipped.add(page)
                 continue
             page.results_view.set_source_active(False)
             page.analyze_config(config, borrowed_filters=borrowed)
@@ -2094,7 +2082,7 @@ class LogreaderWindow(TitleBarWindow):
         busy = page is not None and page.session.is_busy
         available = page is not None and page.session.path is not None and not busy and not page.unavailable_session_file
         batch = self._analysis_batch
-        running = batch is not None and bool(batch.pending)
+        running = batch is not None and batch.pending
         self._analyze_button.setEnabled(available and not (running and page in batch.pages))
         self._analyze_menu_button.setEnabled(available and self._tabs.count() > 1 and not running)
         if (page is not None and page.busy_visible and not page.analysis_queued

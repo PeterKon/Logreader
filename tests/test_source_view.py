@@ -244,9 +244,9 @@ class SourceViewTests(unittest.TestCase):
         wait_source(self.view)
         self.assertEqual(self.window.statusBar().currentMessage(), "4,000 of 9,000 lines shown - UTF-8")
         self.assertEqual(status_changes.count(), 0)
-        self.source.loader.error = "Could not prepare source"
+        self.source.loader.error = "Failed to read a source range"
         self.source.loader.failed.emit(self.source.loader.error)
-        self.assertEqual(self.window.statusBar().currentMessage(), "Could not prepare source - UTF-8")
+        self.assertEqual(self.window.statusBar().currentMessage(), "Could not prepare source")
         self.stage(("replacement",))
         wait_source(self.view)
         self.assertEqual(self.window.statusBar().currentMessage(), "1 line shown - UTF-8")
@@ -274,7 +274,7 @@ class SourceViewTests(unittest.TestCase):
             wait_source(self.view)
             self.assertTrue(self.view._source_button.isEnabled())
             self.assertIn("Loading", self.source.editor.placeholderText())
-            self.assertIn("Loading source", self.window.statusBar().currentMessage())
+            self.assertEqual(self.window.statusBar().currentMessage(), "")
             self.app.processEvents()
             workers[0].run()
         self.assertTrue(self.view.source_active)
@@ -501,7 +501,8 @@ class SourceViewTests(unittest.TestCase):
         self.assertFalse(self.source.is_searching)
         self.assertEqual(self.view._search_input.text(), self.source.query)
         self.assertIn("Could not load", self.source.editor.placeholderText())
-        self.assertIn("Could not load", self.window.statusBar().currentMessage())
+        self.assertEqual(self.window.statusBar().currentMessage(),
+                         f"Could not load {self.path.name}. Press Analyze to retry.")
         self.path.write_text("ERROR: replacement\n", encoding="utf-8")
         self.page.analyze()
         self.wait(lambda: self.page.session.analysis is not None)

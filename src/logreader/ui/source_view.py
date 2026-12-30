@@ -193,7 +193,7 @@ class SourceView(QWidget):
     def is_searching(self):
         return self._search_work is not None
 
-    def _replace_snapshot(self, lines, total, snapshot_id, message, *, loaded=False):
+    def _replace_snapshot(self, lines, total, snapshot_id, message, *, loaded=False, encoding=None):
         self.cancel_search()
         self._visible_timer.stop()
         self._selection_key = self._saved_position = None
@@ -208,6 +208,7 @@ class SourceView(QWidget):
             old.deleteLater()
         self.loader = None
         self.lines, self.total_line_count = lines, total
+        self.encoding = encoding
         self.clear_target()
         self.bookmarked_lines.clear()
         self.query = self.search_status = ""
@@ -238,9 +239,9 @@ class SourceView(QWidget):
     def reset(self, message=None):
         self._replace_snapshot((), 0, uuid4().hex, message or "Source is not loaded yet.")
 
-    def set_source(self, lines, total_line_count, *, snapshot_id=None):
+    def set_source(self, lines, total_line_count, *, snapshot_id=None, encoding=None):
         self._replace_snapshot(lines, total_line_count, snapshot_id or uuid4().hex,
-                               "Empty source file" if not lines else "", loaded=True)
+                               "Empty source file" if not lines else "", loaded=True, encoding=encoding)
 
     def ensure_view(self):
         if not self._active or not self.isVisible():
@@ -371,13 +372,15 @@ class SourceView(QWidget):
 
     def _refresh(self, *_args):
         if self.loader is not None and self.loader.error:
-            message = self.loader.error
+            message = "Could not prepare source"
         elif not self._has_snapshot:
-            message = self.editor.placeholderText()
+            message = ""
         else:
             count = len(self.lines)
             shown = f"{count:,}" if count == self.total_line_count else f"{count:,} of {self.total_line_count:,}"
             message = f"{shown} {'line' if self.total_line_count == 1 else 'lines'} shown"
+            if self.encoding:
+                message += f" - {self.encoding}"
         if message != self.status_message:
             self.status_message = message
             self.status_changed.emit()

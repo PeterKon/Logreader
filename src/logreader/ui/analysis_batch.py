@@ -6,7 +6,6 @@ from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QPushButton, QSizePolicy
 
-from ..document_session import AnalysisPhase, LoadPhase
 from .document_page import DocumentPage
 from .menu_icons import DOWN_PATH, FILTER_PATH, TAB_FILTERS_PATH, TABS_PATH, menu_icon
 from .theme import THEME_COLORS, configure_action_button
@@ -76,26 +75,15 @@ class AnalyzeMenuButton(QPushButton):
 @dataclass
 class AnalysisBatch:
     pages: list[DocumentPage]
-    skipped: dict[DocumentPage, str] = field(default_factory=dict)
+    skipped: set[DocumentPage] = field(default_factory=set)
 
     @property
-    def pending(self) -> list[DocumentPage]:
+    def pending(self) -> bool:
         # A hidden tab may stay in RENDERING until selected. Its count is ready.
-        return [page for page in self.pages if page not in self.skipped and (
-            page.session.load_phase is LoadPhase.LOADING or page.session.phase is AnalysisPhase.ANALYZING
-        )]
+        return any(page.analysis_pending for page in self.pages if page not in self.skipped)
 
-    def status(self) -> str:
-        if pending := self.pending:
-            active = next((page for page in pending if page.session.phase is AnalysisPhase.ANALYZING
-                           and not page.analysis_queued), pending[0])
-            total = len(self.pages)
-            return f"Analyzing {total - len(pending) + 1} of {total} files · {active.session.path.name}"
-        counts = [page.match_count for page in self.pages
-                  if page not in self.skipped and page.match_count is not None]
-        total = sum(counts)
-        files = "1 file" if len(counts) == 1 else f"{len(counts)} files"
-        hits = "1 match" if total == 1 else f"{total:,} matches"
-        message = f"{files} analyzed · {sum(n > 0 for n in counts)} with matches · {hits}"
-        failed = len(self.pages) - len(counts)
-        return f"{message} · {failed} failed" if failed else message
+    def failure_message(self) -> str:
+        if self.pending:
+            return ""
+        failed = sum(page in self.skipped or page.match_count is None for page in self.pages)
+        return f"{failed} of {len(self.pages)} files failed to analyze" if failed else ""

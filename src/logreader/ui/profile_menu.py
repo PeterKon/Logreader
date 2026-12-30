@@ -592,7 +592,6 @@ class ProfileMenuController(QObject):
         profile = Profile(name, snapshot)
         self.store.create(profile)
         page.applied_profile = profile
-        page._set_status(f"Profile saved: {profile.name}")
 
     def update_profile(self, selected: Profile) -> None:
         page = self._editable_page()
@@ -608,7 +607,6 @@ class ProfileMenuController(QObject):
                 dialog.deleteLater()
             updated = self.store.update(selected, snapshot)
             page.applied_profile = updated
-            page._set_status(f"Profile updated: {updated.name}")
             self.refresh()
         except (ValueError, OSError) as error:
             self._profile_warning("update", selected.name, error)
@@ -641,7 +639,6 @@ class ProfileMenuController(QObject):
             for page in self.all_pages():
                 if page.applied_profile is not None and page.applied_profile.profile_id == current.profile_id:
                     page.applied_profile = None
-                    page._set_status(f"Profile deleted: {current.name}")
             self.refresh()
         except (ValueError, OSError) as error:
             self._profile_warning("delete", selected.name, error)

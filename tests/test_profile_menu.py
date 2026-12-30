@@ -194,6 +194,7 @@ class ProfileMenuTests(unittest.TestCase):
         self.answer(overwrite, button.Yes)
         self.assertTrue(restore.isEnabled())
         self.assertFalse(default_profile_path().exists())
+        self.assertEqual(self.window.statusBar().currentMessage(), "3 lines shown - UTF-8")
         self.assertEqual(view.editor.font().pointSizeF(), saved_size)
 
         reopened = LogreaderWindow()
@@ -221,6 +222,7 @@ class ProfileMenuTests(unittest.TestCase):
         self.assertTrue(default_appearance_path().exists())
         self.answer(restore, button.Yes)
         self.assertFalse(restore.isEnabled())
+        self.assertEqual(self.window.statusBar().currentMessage(), "")
         self.assertEqual(reading.editor.font().pointSizeF(), saved_size)
         next_view = self.open_log("factory.log").results_view
         self.assertEqual(next_view.editor.font().pointSizeF(), factory_size)
@@ -335,7 +337,7 @@ class ProfileMenuTests(unittest.TestCase):
         ])
         self.assertFalse(self.menu_action("Save changes…").isEnabled())
         self.assertTrue(self.profile_action(alpha).isChecked())
-        self.assertEqual(first.status_message, "Profile applied: Alpha & beta")
+        self.assertEqual(first.status_message, "")
         second = self.open_log("second.log")
         self.assertIsNone(second.applied_profile)
         self.assertIn("Current tab", self.menu_labels())
