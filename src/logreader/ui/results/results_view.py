@@ -1,11 +1,19 @@
 """Production results controls over a progressively filled native document."""
 from array import array
 from bisect import bisect_left
-from math import ceil
 from time import perf_counter
 from uuid import uuid4
 
-from PySide6.QtCore import QPoint, QSignalBlocker, Qt, QThreadPool, QTimer, Signal, Slot
+from PySide6.QtCore import (
+    QPoint,
+    QSignalBlocker,
+    Qt,
+    QThreadPool,
+    QTimer,
+    QVariantAnimation,
+    Signal,
+    Slot,
+)
 from PySide6.QtGui import (
     QColor,
     QKeySequence,
@@ -109,7 +117,6 @@ class ResultsView(ResultsControls):
         self._paused_seconds = 0.0
         self._retiring = 0
         self.loading_status = ""
-        self._performance_text = ""
         super().__init__(parent, **options)
         self.source_view.retired.connect(self.retired.emit)
         self._default_zoom_points = self._editor.font().pointSizeF()
@@ -118,9 +125,14 @@ class ResultsView(ResultsControls):
         self._visible_timer = QTimer(self)
         self._visible_timer.setSingleShot(True)
         self._visible_timer.timeout.connect(self._paint_decorations)
-        self._navigation_status_timer = QTimer(self)
-        self._navigation_status_timer.setSingleShot(True)
-        self._navigation_status_timer.timeout.connect(self._progress)
+        # Each tab keeps its own deadline, even while another tab or Source is visible.
+        hold_ms, fade_ms = 2000, 300
+        self.loading_fade = QVariantAnimation(self)
+        self.loading_fade.setDuration(hold_ms + fade_ms)
+        self.loading_fade.setStartValue(1.0)
+        self.loading_fade.setKeyValueAt(hold_ms / self.loading_fade.duration(), 1.0)
+        self.loading_fade.setEndValue(0.0)
+        self.loading_fade.finished.connect(lambda: self._set_loading_status(""))
         self._install_empty()
         self.destroyed.connect(lambda: setattr(self, "logical", None))
 
@@ -165,7 +177,6 @@ class ResultsView(ResultsControls):
         else:
             previous = old
         self._visible_timer.stop()
-        self._navigation_status_timer.stop()
         self._formats.clear()
         self._overlays.clear()
         self._bookmark_rows.clear()
@@ -213,7 +224,6 @@ class ResultsView(ResultsControls):
         self.loader.progressed.connect(self._progress)
         self.loader.completed.connect(self._loaded)
         self.loader.failed.connect(self._loading_failed)
-        editor.navigation.changed.connect(self._progress)
         editor.navigation.changed.connect(self._schedule_decorations)
         editor.navigation.completed.connect(self._navigation_complete)
         editor.rows_appended.connect(self._progress)
@@ -335,10 +345,8 @@ class ResultsView(ResultsControls):
         self._editor._cancel_wheel()
         self._editor._drag_timer.stop()
         self._visible_timer.stop()
-        self._navigation_status_timer.stop()
         self._return_position = None
         self._search_count_label.hide()
-        self._performance_text = ""
         self._set_loading_status("")
         self.set_analysis_message("")
         self._show_active_view()
@@ -356,7 +364,6 @@ class ResultsView(ResultsControls):
 
     def start_rendering(self, request_id, analysis, config, *, scan_limit=None):
         self.cancel_rendering()
-        self._performance_text = ""
         self._render_request_id = request_id
         self._render_started = perf_counter()
         self._paused_at = None
@@ -409,6 +416,8 @@ class ResultsView(ResultsControls):
             self._loading_failed(message)
 
     def _loading_failed(self, message):
+        if isinstance(self.sender(), SparseLoader) and self.sender() is not self.loader:
+            return
         request_id = self._render_request_id
         self.cancel_rendering()
         self._set_loading_status(f"Loading failed: {message}")
@@ -423,7 +432,7 @@ class ResultsView(ResultsControls):
             return
         self._render_request_id = None
         elapsed = perf_counter() - self._render_started - self._paused_seconds
-        self._progress()
+        self._set_loading_status("Results loaded", fade=True)
         self.bookmarks.refresh()
         self.rendering_completed.emit(request_id, elapsed)
 
@@ -464,7 +473,6 @@ class ResultsView(ResultsControls):
 
     def _reset_results(self, snapshot_id):
         self.cancel_rendering()
-        self._performance_text = ""
         self.cancel_search()
         self._snapshot_id = snapshot_id
         self.bookmarks.clear()
@@ -473,34 +481,24 @@ class ResultsView(ResultsControls):
         self._install_empty()
         self._clear_search_results()
 
-    def _set_loading_status(self, text):
+    def _set_loading_status(self, text, *, fade=False):
         if text != self.loading_status:
+            self.loading_fade.stop()
             self.loading_status = text
+            self.loading_fade.setCurrentTime(0)
+            if fade:
+                self.loading_fade.start()
             self.loading_status_changed.emit(text)
 
     def _progress(self):
-        self._navigation_status_timer.stop()
-        if self._closed or self._results_stale or self.logical is None:
+        # A final progress signal can arrive after a failure or completion.
+        if (not self.is_rendering or self._closed or self._results_stale or self.logical is None
+                or self.loader.error is not None or self.loader.done):
             return
         editor = self._editor
-        pending = editor.navigation.pending
-        waiting = False
-        if pending is not None:
-            remaining = .12 - (perf_counter() - pending.started)
-            waiting = editor.navigation.loading_text or remaining <= 0
-            if not waiting:
-                self._navigation_status_timer.start(max(1, ceil(remaining * 1000)))
-        if waiting:
-            prefix = "Loading requested area" if editor.navigation.loading_text else "Preparing view"
-        elif self.loader.done:
-            self._set_loading_status(f"Results loaded{self._performance_text}")
-            return
-        else:
-            prefix = "Background loading"
-        percentage = (100 if self.loader.done else
-                      max(1, min(99, editor.ranges.loaded_count * 100 // editor.presentation.row_count)))
+        percentage = max(1, min(99, editor.ranges.loaded_count * 100 // editor.presentation.row_count))
         # Figure spaces reserve the same width as digits in the status font.
-        self._set_loading_status(f"{prefix}: {percentage:\u2007>3}%{self._performance_text}")
+        self._set_loading_status(f"Background loading: {percentage:\u2007>3}%")
 
     def search_results(self):
         if self.source_active:
@@ -546,8 +544,9 @@ class ResultsView(ResultsControls):
         return self.model.location(row) if row is not None else None
 
     def prepend_performance_timings(self, analysis_seconds, rendering_seconds):
-        self._performance_text = f" | Analysis: {analysis_seconds:.3f} s | Rendering: {rendering_seconds:.3f} s"
-        self._progress()
+        self._set_loading_status(
+            f"Results loaded | Analysis: {analysis_seconds:.3f} s | Rendering: {rendering_seconds:.3f} s"
+        )
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Escape:
@@ -1053,6 +1052,7 @@ class ResultsView(ResultsControls):
 
     def closeEvent(self, event):  # noqa: N802
         self._closed = True
+        self.loading_fade.stop()
         self.cancel_search()
         self._visible_timer.stop()
         self._formats.clear()

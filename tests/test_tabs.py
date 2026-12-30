@@ -1036,6 +1036,38 @@ class TabTests(unittest.TestCase):
         QTest.mouseClick(tabs, Qt.MouseButton.LeftButton, pos=sample)
         self.assertEqual(tabs.currentIndex(), 0)
 
+    def test_results_loaded_fades_once_without_affecting_other_tabs_or_scan_counts(self):
+        window = self.window
+        other = self.open_log("other.log")
+        other.show_performance = True
+        other.analyze()
+        wait_until(lambda: not other.session.is_busy)
+        timings = window._loading_status.text()
+        self.assertIn("Rendering:", timings)
+
+        page = self.open_log("current.log", "ERROR: first\nERROR: second\n")
+        page.analyze()
+        wait_until(lambda: not page.session.is_busy)
+        view = page.results_view
+        label = window._loading_status
+        fade = view.loading_fade
+        fade.setCurrentTime(2000)
+        self.assertEqual(label.text(), "Results loaded")
+        self.assertEqual(label.graphicsEffect().opacity(), 1.0)
+        fade.setCurrentTime(2150)
+        self.assertAlmostEqual(label.graphicsEffect().opacity(), .5)
+        window._select_document(other)
+        self.assertEqual(label.graphicsEffect().opacity(), 1.0)
+        fade.setCurrentTime(2300)
+        self.assertEqual(label.text(), timings)
+        window._select_document(page)
+        self.assertEqual(label.text(), "")
+        view.set_source_active(True)
+        view.set_source_active(False)
+        self.app.processEvents()
+        self.assertEqual(label.text(), "")
+        self.assertEqual(window.statusBar().currentMessage(), "All 2 lines scanned - UTF-8")
+
     def test_performance_option_applies_to_each_document(self):
         self.window.close()
         self.window = LogreaderWindow(show_performance=True)
@@ -1049,6 +1081,7 @@ class TabTests(unittest.TestCase):
             output = page.results_view.editor.toPlainText()
             self.assertIn("Analysis:", page.results_view.loading_status)
             self.assertIn("Rendering:", page.results_view.loading_status)
+            self.assertEqual(page.results_view.loading_fade.state(), page.results_view.loading_fade.State.Stopped)
             self.assertIn("ERROR: example", output)
 
     def test_performance_cli_flag_preserves_qt_options(self):

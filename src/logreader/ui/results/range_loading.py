@@ -31,7 +31,6 @@ class SparseNavigation(ProgressiveNavigation):
         # Cancellation also invalidates surrounding work after navigation has
         # completed. A pending pointer alone cannot protect that queued work.
         self._sequence += 1
-        self.loading_text = False
         self.prepared_rows = set()
         super().cancel()
 
@@ -52,8 +51,6 @@ class SparseNavigation(ProgressiveNavigation):
         request = RangeRequest(self.result_set_id, self._sequence, point, move_caret,
                                anchor, reveal_column, perf_counter(), reading, movement, center, match_end)
         self.pending = request
-        self.loading_text = (not self.editor.ranges.contains(point.row)
-                             or (movement is not None and self.editor._movement_gap is not None))
         # The loader can finish a cached screen inside this signal. Do not
         # publish a waiting state, or queue a turn, for immediate navigation.
         self.needs_loading.emit()
@@ -366,7 +363,6 @@ class SparseLoader(QObject):
         if self._rows and self._units + size > self.max_units:
             return None
         if not editor.ranges.contains(row):
-            editor.navigation.loading_text = True
             if self._spent():
                 return None
             span = editor.ranges.spans[editor.ranges.span_at(row)]

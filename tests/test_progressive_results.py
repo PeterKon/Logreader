@@ -764,7 +764,7 @@ class ProgressiveResultsTests(unittest.TestCase):
         view = self.window()
         editor = view.editor
         self.background(view)
-        self.wait(lambda: view.loader.done)
+        self.wait(lambda: not view.is_rendering)
         self.assertEqual(view.loading_status, "Results loaded")
         self.quiet(view)
         QTest.qWait(20)
@@ -1247,8 +1247,6 @@ class ProgressiveResultsTests(unittest.TestCase):
                 editor.select(TextPoint(502, 15), TextPoint(500, 4))
                 selection = editor.anchor, editor.caret, editor.selected_text()
                 before = editor.inserted_rows, editor.layout_visits, loader.tick_count
-                statuses = []
-                view.loading_status_changed.connect(statuses.append)
                 for row in (500, 600, 500, 600):
                     view.global_scroll.setValue(row)
                     self.assertIsNone(editor.navigation.pending)
@@ -1258,7 +1256,6 @@ class ProgressiveResultsTests(unittest.TestCase):
                 self.assertEqual((editor.anchor, editor.caret, editor.selected_text()), selection)
                 editor.copy()
                 self.assertEqual(self.app.clipboard().text(), selection[2])
-                self.assertFalse(any("Preparing view" in value for value in statuses))
                 self.assertEqual(loader.max_rows, 64)
                 self.assertLessEqual(len(editor._cached_rows), 256)
                 self.assertLessEqual(editor._cached_units, editor.cache_units)
@@ -1279,50 +1276,31 @@ class ProgressiveResultsTests(unittest.TestCase):
                        for status in statuses]
         self.assertEqual(percentages, sorted(percentages))
         editor.insert_range(0, total)
-        view._progress()
+        view.loader.start()
+        self.wait(lambda: not view.is_rendering)
         self.assertEqual(view.loading_status, "Results loaded")
 
-    def test_preparing_view_status_waits_for_slow_layout_and_clears_on_completion(self):
-        view = self.window(fraction=1, lines=[f"ERROR: row {i}" for i in range(1600)])
+    def test_jumping_to_an_unloaded_area_keeps_background_progress(self):
+        view = self.window(fraction=.1, lines=[f"ERROR: row {i}" for i in range(1600)])
         editor = view.editor
-        statuses = []
+        view._progress()
+        statuses = [view.loading_status]
         view.loading_status_changed.connect(statuses.append)
         editor.navigate_to(TextPoint(800))
         view.loader.timer.stop()
         self.assertIsNotNone(editor.navigation.pending)
-        self.assertTrue(view._navigation_status_timer.isActive())
-        self.assertEqual(view.loading_status, "Results loaded")
-        QTest.qWait(35)
-        self.assertFalse(any("Preparing view" in value for value in statuses))
-        self.wait(lambda: view.loading_status.startswith("Preparing view: "))
+        self.assertEqual(view.loading_status, statuses[0])
         view.loader.start()
         self.wait_jump(editor)
-        self.assertEqual(view.loading_status, "Results loaded")
-        self.assertFalse(view._navigation_status_timer.isActive())
-        statuses.clear()
-        self.jump(editor, 1200)
-        QTest.qWait(140)
-        self.assertFalse(any("Preparing view" in value for value in statuses))
+        self.assertTrue(all(text.startswith("Background loading: ") for text in statuses), statuses)
 
-    def test_navigation_status_timer_cannot_outlive_cancellation_replacement_or_close(self):
-        for action in ("cancel", "replace", "close"):
-            with self.subTest(action=action):
-                view = self.window(fraction=1, lines=[f"ERROR: row {i}" for i in range(1600)])
-                view.editor.navigate_to(TextPoint(800))
-                view.loader.timer.stop()
-                self.assertTrue(view._navigation_status_timer.isActive())
-                if action == "cancel":
-                    view.cancel_rendering()
-                elif action == "replace":
-                    view.reset_for_loaded_file()
-                else:
-                    view.close()
-                self.assertFalse(view._navigation_status_timer.isActive())
-                statuses = []
-                view.loading_status_changed.connect(statuses.append)
-                QTest.qWait(140)
-                self.assertEqual(statuses, [])
+    def test_loader_failure_survives_final_progress_and_navigation_until_retry(self):
         view = self.window(lines=[f"ERROR: row {i}" for i in range(1600)])
-        view.editor.navigate_to(TextPoint(800))
-        self.assertTrue(view.loading_status.startswith("Loading requested area: "))
-        self.assertFalse(view._navigation_status_timer.isActive())
+        with patch.object(view.loader, "_background_fill", side_effect=ValueError("bad range")):
+            self.background(view)
+            self.wait(lambda: not view.is_rendering)
+        self.assertEqual(view.loading_status, "Loading failed: bad range")
+        self.jump(view.editor, 0)
+        self.assertEqual(view.loading_status, "Loading failed: bad range")
+        view.begin_analysis()
+        self.assertEqual(view.loading_status, "")

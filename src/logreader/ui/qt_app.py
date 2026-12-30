@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
     QAbstractButton,
     QApplication,
     QFileDialog,
+    QGraphicsOpacityEffect,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -909,6 +910,9 @@ class LogreaderWindow(TitleBarWindow):
         self._loading_status = QLabel()
         self._loading_status.setObjectName("resultsLoadingStatus")
         self._loading_status.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self._loading_opacity = QGraphicsOpacityEffect(self._loading_status)
+        self._loading_opacity.setOpacity(1.0)
+        self._loading_status.setGraphicsEffect(self._loading_opacity)
         self.statusBar().addPermanentWidget(self._loading_status)
         self._drop_overlay = DropOverlay(self)
         self._drop_leave_timer = QTimer(self)
@@ -1696,8 +1700,9 @@ class LogreaderWindow(TitleBarWindow):
     @Slot()
     def _refresh_loading_status(self) -> None:
         page = self._document
-        self._loading_status.setText(page.results_view.loading_status
-                                     if page and not page.results_view.source_active else "")
+        view = page.results_view if page and not page.results_view.source_active else None
+        self._loading_status.setText(view.loading_status if view else "")
+        self._loading_opacity.setOpacity(view.loading_fade.currentValue() if view else 1.0)
 
     @Slot()
     def _check_open_files(self) -> None:
@@ -1968,6 +1973,7 @@ class LogreaderWindow(TitleBarWindow):
             self._note_file_open(page)
         page.status_changed.connect(self._present_document_status)
         page.results_view.loading_status_changed.connect(self._present_loading_status)
+        page.results_view.loading_fade.valueChanged.connect(self._refresh_loading_status)
         page.results_view.maximized_changed.connect(self._update_view_menu)
         page.results_view.view_options_changed.connect(self._update_view_menu)
         page.results_view.view_state_changed.connect(self._refresh_loading_status)
