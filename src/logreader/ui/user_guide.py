@@ -344,9 +344,9 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
     yield "Getting started", {
         "Analyze a log": _Article(
             "Analyze your first log", ("Reading results", "Built-in patterns"),
-            "A log file contains messages that a program writes while it runs. These messages can help you "
-            "understand what happened when something went wrong.",
-            "Logreader helps you find these messages without having to read the entire file yourself.",
+            "Logreader is an application that was created in order to make log analysis faster, more practical "
+            "and with easily readable results.",
+            "With this guide, you can get started using it.",
             _section(
                 "Open your first file",
                 _steps(
@@ -366,7 +366,7 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
             "found it. Each time counts as one <b>match</b>.",
             _section(
                 "Why are there two matches on one line?",
-                "In this example, <b>Error:</b> and <b>Refused</b> are both checked. Logreader found both "
+                "In this example, <b>Error:</b> and <b>Refused</b> were both checked. Logreader found both "
                 "words on line 42 and highlighted them in red. Both matches describe the same problem.",
                 _ExampleResults(),
                 "Click <b>ERROR:</b> or <b>REFUSED</b> in the example to find that word on line 42.",
@@ -407,7 +407,7 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
         ),
         "Text search": _Article(
             "Search for a word or phrase", ("Plain text", "Results and source"),
-            "If you already know what you’re looking for, you can search for it directly.",
+            "If you want to search for something in the results themselves, you can do so from the search bar.",
             _steps(
                 "Press <b>Ctrl+F</b>.",
                 "Enter the word or phrase.",
@@ -416,11 +416,10 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
             "Use the arrows next to the search box to move between the places where the text appears.",
             _section(
                 "Where does Logreader search?",
-                "In the results, Logreader searches the lines shown there, including the lines before and "
-                "after each match.",
+                "In the results, Logreader searches all the lines shown, including the lines before and after "
+                "each match.",
                 "To search beyond the results, click <b>Go to source</b> first. Logreader will search all "
                 "the lines it has loaded from the original file.",
-                "Logreader remembers your search separately in each view.",
             ),
             _section(
                 "Want to include this word in your results?",
@@ -446,8 +445,11 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
             ),
             _section(
                 "Advanced patterns",
+                "Advanced patterns are more complex sets of rules that try to find matches with regular expressions.",
                 "Choose a type of problem. For example, select <b>Connection failures</b> under <b>Network</b> "
                 "to find different ways a program might describe a connection problem.",
+                "Do note that for very large files, these complex regular expressions can take some time to "
+                "resolve, and as such, selecting a lot of these advanced patterns at once could make analysis slower.",
             ),
             _section(
                 "What does 9/22 mean?",
@@ -486,18 +488,19 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
         ),
         "Regex and presets": _Article(
             "Find text that changes", ("Line filters", "Plain text"),
-            "Sometimes part of a message changes each time. For example, you might want to find order "
-            "numbers without knowing the numbers in advance.",
+            "Under Regex matches, you can enter your own regular expressions in order to capture matches.",
             "Open <b>Text and Regex</b> and look under <b>Regex matches</b>.",
             _section(
-                "Use a ready-made search",
+                "Use a ready-made expression",
                 "Click <b>Add preset</b> and choose what you want to find. For example, choose "
                 "<b>Email addresses</b> to find email addresses without entering each one yourself.",
                 "Click <b>Analyze</b> to see the results.",
             ),
             _section(
-                "Create your own search",
-                "Suppose your file contains <code>Order 42</code> and <code>Order 875</code>.",
+                "Create your own expression",
+                "Regular expressions can easily be created by prompting an LLM and checked online with tools "
+                "like regex101 if you want to verify what is captured.",
+                "For creating your own, suppose your file contains Order 42 and Order 875.",
                 _comparison(
                     ("Plain text matches", "<code>Order 42</code> finds the first example."),
                     ("Regex matches", "<code>Order [0-9]+</code> finds both examples."),
@@ -544,8 +547,8 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
             ),
             _section(
                 "Why can I still see a line I asked Logreader to skip?",
-                "The line may be close to another match. Logreader shows it to help you read the surrounding "
-                "messages, but counts no matches on that line.",
+                "If a line is close to another match, Logreader shows it in white color to help you read the "
+                "surrounding messages, but counts no matches on that line.",
             ),
         ),
     }
@@ -554,16 +557,17 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
             "Adjust how results are displayed", ("Scan limit", "Results and source"),
             "Click <b>Options</b> to change how Logreader displays your results.",
             _section(
-                "Show the lines before and after a match",
-                "Under <b>Context around matches</b>, enter how many lines you want to see on either side "
-                "of a match.",
+                "Show the lines before and after a match (context)",
+                "Under <b>Context around matches</b>, you can change how many lines you want to see on "
+                "either side of a match.",
                 "For example, enter <b>2</b> to see up to two lines before the match and two lines after it. "
                 "Nearby matches can share the same lines.",
                 "Enter <b>0</b> to see only the lines containing matches.",
             ),
             _section(
                 "Change the order of the results",
-                "Leave <b>Combined view</b> checked to see messages in the same order as in the original file.",
+                "Leave <b>Combined view</b> checked to see all matches (results) appear in the same order as "
+                "in the original file.",
                 "Uncheck it to see all the matches for each pattern together.",
             ),
             _section(
@@ -574,10 +578,11 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
         ),
         "Scan limit": _Article(
             "Choose how many lines to scan", ("Context and layout", "Analyze all tabs"),
-            "Some log files contain millions of lines. You may only be interested in what happened towards "
-            "the end of the file.",
+            "Some log files can be quite large, containing millions of lines. You may only be interested in "
+            "what happened towards the end of the file.",
             "Open <b>Options</b> and use <b>Max lines scanned</b> to choose how many lines Logreader should "
-            "check. It takes these lines from the end of the file.",
+            "check. When Logreader analyzes files, it uses this option to determine how many lines are read "
+            "from the end of the file.",
             _section(
                 "Which lines will Logreader check?",
                 "If your file contains 5,000 lines and you enter 1,000, Logreader will skip the first 4,000 "
@@ -595,13 +600,13 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
             "Analyze multiple files at once", ("Profiles and defaults", "Scan limit"),
             "You can open several files at once. Each file gets its own tab showing its name. Click a tab "
             "to switch to that file.",
-            "Click <b>Analyze</b> to check the current file. To check all open files, click the arrow next "
-            "to <b>Analyze</b> and choose an option from the <b>Analyze ALL tabs using:</b> menu.",
+            "Click <b>Analyze</b> to check the current file. To check all open files at the same time, click "
+            "the arrow next to <b>Analyze</b> and choose an option from the <b>Analyze ALL tabs using:</b> menu.",
             _section(
                 "This tab's filters",
                 "Choose this to look for the same things in every file. For example, you might want to find "
                 "<code>Paper jam</code> in five different files.",
-                "Logreader uses the words and rules from the current tab for this check only. Each file "
+                "Logreader uses the patterns and rules from the current tab for this check only. Each file "
                 "keeps its own settings for how many lines to check and how to display the results.",
                 "Your selections in the other tabs stay the same.",
             ),
@@ -609,19 +614,19 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
                 "Each tab's filters",
                 "Choose this to look for different things in different files. For example, you might look "
                 "for printer problems in one file and connection problems in another.",
-                "Logreader checks each file using its own selections and options.",
+                "Logreader checks each file using its own patterns and options.",
             ),
             _section(
                 "See the results",
-                "The bottom of the window shows how many files Logreader checked, how many had matches and "
-                "how many matches it found in total. Click a file’s tab to read its results.",
+                "Each tab will contain the results for its own analysis, so you will need to toggle between "
+                "the tabs to see their results.",
             ),
         ),
     }
     yield "Saving and sharing", {
         "Bookmarks and notes": _Article(
             "Bookmark a line and add a note", ("Sessions", "Troubleshooting"),
-            "A bookmark helps you return to a line. Add a note to remember why it matters.",
+            "A bookmark helps you return to a line. Adding a note can help you remember why it matters.",
             _section(
                 "Add a bookmark",
                 _steps(
@@ -653,7 +658,7 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
             "Save and reopen a session", ("Export results", "Bookmarks and notes"),
             "If you want to close Logreader and continue another day, save a <b>session</b>.",
             "A session remembers your open files, patterns, options, bookmarks and notes. It also keeps "
-            "text you typed in <b>Text and Regex</b> but haven’t added yet.",
+            "anything from <b>Text and Regex</b>.",
             _section(
                 "Save a session",
                 _steps(
