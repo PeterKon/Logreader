@@ -180,9 +180,9 @@ class AboutDialog(TopicDialog):
             self._resize_for_section()
 
     def _resize_for_section(self) -> None:
-        size = _OVERVIEW_SIZE if self.pages.currentIndex() == 0 else QSize(self.DEFAULT_WIDTH, _DOCUMENT_HEIGHT)
+        height = _OVERVIEW_SIZE.height() if self.pages.currentIndex() == 0 else _DOCUMENT_HEIGHT
         bounds = self.screen().availableGeometry()
-        self.resize(size.boundedTo(bounds.size()))
+        self.resize(QSize(_OVERVIEW_SIZE.width(), height).boundedTo(bounds.size()))
         if self.isVisible():
             x = min(self.x(), bounds.right() + 1 - self.width())
             y = min(self.y(), bounds.bottom() + 1 - self.height())

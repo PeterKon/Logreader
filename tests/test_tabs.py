@@ -792,7 +792,7 @@ class TabTests(unittest.TestCase):
                 if name == "Overview":
                     self.assertEqual(size, about_size)
                 else:
-                    self.assertGreater(size.width(), about_size.width())
+                    self.assertEqual(size.width(), about_size.width())
                     self.assertGreater(size.height(), about_size.height())
                 self.assertTrue(bounds.contains(dialog.geometry()))
                 self.assertEqual(dialog.sidebar.width(), sidebar_width)
