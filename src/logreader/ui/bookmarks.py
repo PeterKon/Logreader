@@ -16,7 +16,15 @@ from PySide6.QtCore import (
     QVariantAnimation,
     Signal,
 )
-from PySide6.QtGui import QAction, QColor, QCursor, QHoverEvent, QPainter, QPainterPath
+from PySide6.QtGui import (
+    QAction,
+    QActionGroup,
+    QColor,
+    QCursor,
+    QHoverEvent,
+    QPainter,
+    QPainterPath,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -405,6 +413,8 @@ class BookmarkBar(QWidget):
             f" background: {THEME_COLORS['bookmark_hover']}; }}"
             "QPushButton#reorderBookmarks:pressed {"
             f" background: {THEME_COLORS['bookmark_pressed']}; }}"
+            "QPushButton#reorderBookmarks:disabled {"
+            f" color: {THEME_COLORS['ui_disabled_text']}; }}"
         )
         layout.addWidget(self.reorder_button)
         self.hide()
@@ -427,12 +437,18 @@ class ResultsBookmarks(QObject):
         self.items: dict[SourceLocation, Bookmark] = {}
         self.bar = BookmarkBar(view)
         self.strip = self.bar.strip
+        self._edit_actions = QActionGroup(self)
+        self._edit_actions.setExclusive(False)
         self.reorder_button = self.bar.reorder_button
         self.reorder_button.clicked.connect(self.reorder)
         self.strip.activated.connect(self.activate)
         self.strip.rename_requested.connect(self.rename)
         self.strip.remove_requested.connect(self.request_remove)
         self.strip.menu_requested.connect(self._add_extra_menu_actions)
+
+    def set_editing_enabled(self, enabled: bool) -> None:
+        self._edit_actions.setEnabled(enabled)
+        self.reorder_button.setEnabled(enabled)
 
     def _retained(self, source: SourceLocation) -> bool:
         source_view = self.view.source_view
@@ -564,6 +580,10 @@ class ResultsBookmarks(QObject):
             self.refresh()
 
     def clear(self) -> None:
+        # A menu left open across a reload still targets the previous snapshot.
+        popup = QApplication.activePopupWidget()
+        if isinstance(popup, QMenu) and any(a.actionGroup() is self._edit_actions for a in popup.actions()):
+            popup.close()
         had_bookmarks = bool(self.items)
         self.items.clear()
         self.refresh()
@@ -581,22 +601,28 @@ class ResultsBookmarks(QObject):
             menu.addAction("Delete bookmark", lambda: self.request_remove(source))
             self._add_extra_menu_actions(menu, source)
         else:
-            menu.addAction("Add bookmark", lambda: self.prompt(location))
+            add = menu.addAction("Add bookmark", lambda: self.prompt(location))
+            self._edit_actions.addAction(add)
 
     def _add_extra_menu_actions(self, menu: QMenu, source: SourceLocation) -> None:
         style_menu(menu)
         bookmark = self.items.get(source)
         if bookmark is None:
             return
-        before = menu.actions()[-2]
+        # Both the strip and the line menus supply Rename and Delete last.
+        rename, remove = menu.actions()[-2:]
+        self._edit_actions.addAction(rename)
+        self._edit_actions.addAction(remove)
         notes = QAction("Open note" if bookmark.note else "Add note", menu)
+        self._edit_actions.addAction(notes)
         notes.triggered.connect(lambda: self.edit_notes(source))
-        menu.insertAction(before, notes)
+        menu.insertAction(rename, notes)
         if bookmark.note:
             delete = QAction("Delete note", menu)
+            self._edit_actions.addAction(delete)
             delete.triggered.connect(lambda: self.delete_note(source))
-            menu.insertAction(before, delete)
-        menu.insertSeparator(before)
+            menu.insertAction(rename, delete)
+        menu.insertSeparator(rename)
         self._add_conversion_action(menu, source)
 
     def _add_conversion_action(self, menu: QMenu, source: SourceLocation) -> None:
@@ -605,6 +631,7 @@ class ResultsBookmarks(QObject):
             return
         menu.addSeparator()
         action = menu.addAction("Convert when shown in results")
+        self._edit_actions.addAction(action)
         action.setCheckable(True)
         action.setChecked(bookmark.convert_when_shown)
         style_checkbox_menu(menu, action)

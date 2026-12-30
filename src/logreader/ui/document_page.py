@@ -111,6 +111,7 @@ class DocumentPage(QWidget):
 
     def _connect_signals(self) -> None:
         self._analysis_busy_timer.timeout.connect(self._show_analysis_busy)
+        self.busy_changed.connect(self._update_bookmark_editing)
         self.file_warning.retry.clicked.connect(self.retry_session_file)
         self.file_warning.replace.clicked.connect(self.replace_file_requested.emit)
         self.results_view.rendering_completed.connect(self._complete_rendering)
@@ -202,6 +203,9 @@ class DocumentPage(QWidget):
         if self._pending_bookmarks is not None:
             return self._pending_bookmarks
         return self.results_view.bookmarks.capture()
+
+    def _update_bookmark_editing(self) -> None:
+        self.results_view.bookmarks.set_editing_enabled(self.session.load_phase is not LoadPhase.LOADING)
 
     def mark_bookmarks_saved(self, records: tuple[BookmarkSnapshot, ...]) -> None:
         self._saved_bookmarks = _bookmark_content(records)
@@ -404,7 +408,6 @@ class DocumentPage(QWidget):
         candidate = self.session.loading_path
         replacing = candidate != self.session.path
         if self.session.snapshot_id is not None or replacing:
-            # Include any note edits made while the file was being read.
             records = self._capture_bookmarks()
             if replacing and self._claim_replacement is not None and not self._claim_replacement(self, candidate):
                 self._fail_load(request_id, ALREADY_OPEN)

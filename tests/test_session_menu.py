@@ -273,6 +273,51 @@ class SessionMenuTests(unittest.TestCase):
         self.assertEqual(tabs.tabToolTip(1), str(other))
         self.assertIsNone(second.session.analysis)
 
+    def test_reload_disables_bookmark_edits_only_in_the_reloading_tab(self):
+        contents = "first\nsecond\nthird\n"
+        self.original.write_text(contents, encoding="utf-8")
+        self.incoming.path.write_text("other\n", encoding="utf-8")
+        self.window.load_files([self.incoming.path, self.original])
+        active, page = self.window.document_pages()
+        bookmarks = page.results_view.bookmarks
+        for document in (page, active):
+            wait_for_load(document)
+            source = SourceLocation(document.session.snapshot_id, 1)
+            marks = document.results_view.bookmarks
+            marks.add(source, "First")
+            marks.items[source].note = "Keep this note"
+        bookmarks.add(SourceLocation(page.session.snapshot_id, 2), "Second")
+
+        def actions(document, line, menu=None):
+            if menu is None:
+                menu = QMenu()
+            location = SourceLocation(document.session.snapshot_id, line)
+            document.results_view.bookmarks.add_menu_actions(menu, location)
+            return {a.text(): a.isEnabled() for a in menu.actions() if not a.isSeparator()}
+
+        self.original.unlink()
+        for succeeds in (False, True):
+            if succeeds:
+                self.original.write_text(contents, encoding="utf-8")
+            popup = QMenu()
+            with patch.object(page._scheduler.loading, "submit") as submit:
+                page.reload_file()
+                self.assertFalse(any(actions(page, 1, popup).values()))
+                self.assertFalse(actions(page, 2)["Add note"])
+                self.assertFalse(actions(page, 3)["Add bookmark"])
+                self.assertFalse(bookmarks.reorder_button.isEnabled())
+                self.assertTrue(bookmarks.strip.isTabEnabled(0))
+                self.assertTrue(actions(active, 1)["Open note"])
+                popup.popup(QPoint(20, 20))
+                submit.call_args.args[0].run()
+            wait_for_load(page)
+            self.assertEqual(page.session.load_error is None, succeeds)
+            self.assertEqual(popup.isVisible(), not succeeds)
+            popup.close()
+            self.assertTrue(all(actions(page, 1).values()))
+            self.assertTrue(actions(page, 3)["Add bookmark"])
+            self.assertTrue(bookmarks.reorder_button.isEnabled())
+
     def test_reload_keeps_work_on_failure_and_refreshes_results_and_bookmarks_on_success(self):
         self.original.write_text("header\nERROR: stable\ntrailer\n", encoding="utf-8")
         page = self.open_original()
