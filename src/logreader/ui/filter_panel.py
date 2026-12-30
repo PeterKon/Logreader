@@ -79,7 +79,7 @@ from ..config import (
 from ..file_loader import DEFAULT_MAX_LINES_SCANNED
 from ..filter_snapshot import FilterSnapshot, PatternSnapshot
 from ..regex_presets import REGEX_PRESET_NAMES, REGEX_PRESETS
-from .dialog_icons import REGEX_PATH, TEXT_PATH
+from .dialog_icons import ERROR_PATH, REGEX_PATH, TEXT_PATH
 from .dialog_messages import regex_advice
 from .dialog_widgets import ElidedLabel, FieldError, TextBlock
 from .dialog_widgets import label as dialog_label
@@ -93,7 +93,7 @@ from .theme import (
 )
 from .tip_icons import CHECK_PATH, CLOSE_PATH, MINUS_PATH
 from .title_bar import TITLE_MENU_STYLE_SHEET, TitleMenu
-from .tooltips import TipEvents, TipLine, set_tip, set_tip_rows
+from .tooltips import TipEvents, TipLine, set_tip, set_tip_rows, show_tip
 from .widgets.input_menus import InputContextMenu, ScrollbarContextMenu
 from .widgets.menu_style import add_menu_heading
 from .widgets.row_menu_button import RowMenuButton
@@ -106,6 +106,7 @@ NAME_ROLE = Qt.ItemDataRole.UserRole + 5
 RESULT_KEY_ROLE = Qt.ItemDataRole.UserRole + 6
 EXCLUSIVE_TOOLTIP = "Only lines matching at least one exclusive pattern qualify."
 EXCLUDE_TOOLTIP = "Skip all matches on lines containing this pattern."
+PATTERN_LINE_ERROR = "Pattern must be on one line."
 
 
 def _mode_tip(target, role):
@@ -180,7 +181,7 @@ class PatternEditDialog(ActionDialog):
         pattern = self.pattern()
         error = ""
         if self.editor.has_line_break(self.editor.toPlainText()):
-            error = "Pattern must be on one line."
+            error = PATTERN_LINE_ERROR
         elif not pattern:
             error = "Enter a regular expression." if self._is_regex else "Enter the text to match."
         elif self._is_regex:
@@ -1631,6 +1632,10 @@ class FilterPanel(QGroupBox):
         from_draft = pattern is None
         if from_draft:
             pattern = input_box.text().strip()
+            if PatternEditor.has_line_break(pattern):
+                input_box.setFocus()
+                show_tip(input_box, (TipLine(PATTERN_LINE_ERROR, ERROR_PATH),))
+                return
         if not pattern:
             return
 

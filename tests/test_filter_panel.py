@@ -1218,6 +1218,30 @@ class FilterPanelTests(unittest.TestCase):
                 self.assertNotIn(colon, self.panel.build_config().enabled_patterns)
                 self.assertIn(regular, self.panel.build_config().enabled_patterns)
 
+    def test_add_rejects_multiline_drafts_and_preserves_regex_escapes(self):
+        panel = self.panel
+        clipboard = self.app.clipboard()
+        self.addCleanup(clipboard.setText, clipboard.text())
+        before = panel.capture_snapshot()
+        for entry, draft in (
+            (panel._custom_pattern, "Error\r\nWarning"),
+            (panel._regex_pattern, "(?x)ERROR\n" + r"\s+\d{3}"),
+        ):
+            with self.subTest(field=entry.objectName()):
+                clipboard.setText(draft)
+                entry.paste()
+                if entry is panel._custom_pattern:
+                    panel.findChild(QPushButton, "customPatternAddButton").click()
+                else:
+                    QTest.keyClick(entry, Qt.Key.Key_Return)
+                self.assertEqual(entry.text(), draft)
+                self.assertEqual(panel.capture_snapshot(), before)
+
+        expression = r"ERROR\r?\n[^\r\n]+\s+\d{3}"
+        panel._regex_pattern.setText(expression + "\r\n")
+        panel.add_regex_pattern()
+        self.assertEqual(panel.build_config().regex_patterns, (expression,))
+
     def test_plain_text_list_adds_trims_orders_and_removes_items(self):
         input_box = self.panel.findChild(QLineEdit, "customPattern")
         add_button = self.panel.findChild(
