@@ -258,11 +258,39 @@ class OpenSessionDialog(SplitDialog):
         super().accept()
 
 
-class ReplaceTabsDialog(ActionDialog):
+class _SaveOrDiscardDialog(ActionDialog):
+    def set_session_buttons(self, save_text, discard_text):
+        self.discard = False
+        self.set_buttons(Button.Save | Button.Discard | Button.Cancel, default=Button.Cancel,
+                         primary=Button.Save, destructive=Button.Discard)
+        self.buttons.button(Button.Save).setText(save_text)
+        discard = self.buttons.button(Button.Discard)
+        discard.setText(discard_text)
+        self.buttons.layout().insertWidget(0, discard)
+        discard.clicked.connect(self._discard)
+        self.buttons.button(Button.Cancel).setFocus()
+
+    def _discard(self):
+        self.discard = True
+        self.accept()
+
+
+class UnsavedBookmarksDialog(_SaveOrDiscardDialog):
+    def __init__(self, parent, paths, peers):
+        super().__init__("Save bookmarks and notes?", parent, BOOKMARK_PATH)
+        self.setFixedWidth(494)
+        files = _tab_list(paths, peers=peers)
+        files.setAccessibleName("Tabs with unsaved bookmarks or notes")
+        self.body_layout.addWidget(files)
+        subject = "this tab" if len(paths) == 1 else "these tabs"
+        self.body_layout.addWidget(TextBlock(f"Closing {subject} will discard your unsaved changes."))
+        self.set_session_buttons("Save session…", "Close without saving")
+
+
+class ReplaceTabsDialog(_SaveOrDiscardDialog):
     def __init__(self, parent, session, current_paths):
         single = len(current_paths) == 1
         super().__init__("Replace the open tab?" if single else "Replace open tabs?", parent, SWAP_PATH)
-        self.replace_tabs = False
         self.setFixedWidth(588)
         self.body_layout.setContentsMargins(0, 0, 0, 0)
         self.body_layout.setSpacing(0)
@@ -292,18 +320,7 @@ class ReplaceTabsDialog(ActionDialog):
         question.setContentsMargins(20, 14, 20, 15)
         question.addWidget(TextBlock(f"Save your current session before opening “{session.name}”?"))
         self.body_layout.addLayout(question)
-        self.set_buttons(Button.Save | Button.Discard | Button.Cancel, default=Button.Cancel,
-                         primary=Button.Save, destructive=Button.Discard)
-        self.buttons.button(Button.Save).setText("Save current session…")
-        discard = self.buttons.button(Button.Discard)
-        discard.setText("Replace tab" if single else "Replace tabs")
-        self.buttons.layout().insertWidget(0, discard)
-        discard.clicked.connect(self._replace)
-        self.buttons.button(Button.Cancel).setFocus()
-
-    def _replace(self):
-        self.replace_tabs = True
-        self.accept()
+        self.set_session_buttons("Save current session…", "Replace tab" if single else "Replace tabs")
 
 
 class SessionMenuController(QObject):
@@ -418,7 +435,12 @@ class SessionMenuController(QObject):
         try:
             dialog = SaveSessionDialog(self.window, SessionStore(), *self.window.capture_session())
             try:
-                return dialog.exec() == QDialog.DialogCode.Accepted
+                pages = self.window.document_pages()
+                if dialog.exec() != QDialog.DialogCode.Accepted:
+                    return False
+                for page, tab in zip(pages, dialog.tabs, strict=True):
+                    page.mark_bookmarks_saved(tab.bookmarks)
+                return True
             finally:
                 dialog.deleteLater()
         except BookmarkCaptureError as error:
@@ -432,6 +454,22 @@ class SessionMenuController(QObject):
                              error, "Check the open tabs and the sessions folder, then save the session again."))
             return False
 
+    def _confirm_session_save(self, prompt: _SaveOrDiscardDialog) -> bool:
+        try:
+            if prompt.exec() != QDialog.DialogCode.Accepted:
+                return False
+            discard = prompt.discard
+        finally:
+            prompt.deleteLater()
+        return discard or self.save_session()
+
+    def confirm_close(self, pages) -> bool:
+        paths = tuple(page.session.path for page in pages if page.has_unsaved_bookmarks)
+        if not paths:
+            return True
+        peers = tuple(page.session.path for page in self.window.document_pages())
+        return self._confirm_session_save(UnsavedBookmarksDialog(self.window, paths, peers))
+
     def open_session(self):
         dialog = OpenSessionDialog(self.window)
         try:
@@ -441,18 +479,9 @@ class SessionMenuController(QObject):
         finally:
             dialog.deleteLater()
 
-        count = self.window._tabs.count()
-        if count:
-            current_paths = tuple(self.window._pages.widget(i).session.path for i in range(count))
-            prompt = ReplaceTabsDialog(self.window, session, current_paths)
-            try:
-                if prompt.exec() != QDialog.DialogCode.Accepted:
-                    return
-                save_current = not prompt.replace_tabs
-            finally:
-                prompt.deleteLater()
-            if save_current and not self.save_session():
-                return
+        current_paths = tuple(page.session.path for page in self.window.document_pages())
+        if current_paths and not self._confirm_session_save(ReplaceTabsDialog(self.window, session, current_paths)):
+            return
         try:
             self.window.restore_session(session)
         except (OSError, ValueError, RuntimeError) as error:

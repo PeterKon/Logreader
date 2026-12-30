@@ -18,6 +18,7 @@ from logreader.sessions import SessionStore, previous_session_path
 from logreader.ui.dialogs import ConfirmationDialog
 from logreader.ui.qt_app import LogreaderWindow
 from logreader.ui.results.results_model import SourceLocation
+from logreader.ui.session_menu import UnsavedBookmarksDialog
 from qt_helpers import (
     qt_application,
     respond_to_dialog,
@@ -99,7 +100,9 @@ class SettingsTests(unittest.TestCase):
         self.actions["Analyze files when opened"].trigger()
         with patch("logreader.ui.qt_app.confirm_action", return_value=True):
             self.actions["Clear recent files"].trigger()
-        self.window.close()
+        with patch.object(UnsavedBookmarksDialog, "exec") as prompt:
+            self.assertTrue(self.window.close())
+        prompt.assert_not_called()
         self.window._shutdown_documents()
         self.new_window()
         page = self.window._document
@@ -108,8 +111,16 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(page.session.analysis_config.context, 11)
         self.assertEqual(recent_files(), [])
         self.assertEqual([entry.path for entry in store.load_all().sessions], [named])
+        with respond_to_dialog(UnsavedBookmarksDialog, lambda dialog: dialog.reject()):
+            self.window.close_tab(1)
+        self.assertIs(self.window._document, page)
         self.actions["Reopen previous session on startup"].trigger()
-        self.window.close()
+
+        def discard(dialog):
+            dialog.buttons.button(QDialogButtonBox.StandardButton.Discard).click()
+
+        with respond_to_dialog(UnsavedBookmarksDialog, discard):
+            self.assertTrue(self.window.close())
         self.assertFalse(previous_session_path().exists())
         self.assertEqual(named.read_bytes(), original)
         self.new_window()

@@ -30,6 +30,7 @@ from logreader.ui.session_menu import (
     OpenSessionDialog,
     ReplaceTabsDialog,
     SaveSessionDialog,
+    UnsavedBookmarksDialog,
 )
 from logreader.ui.theme import THEME_COLORS
 from qt_helpers import (
@@ -200,6 +201,34 @@ class SessionMenuTests(unittest.TestCase):
         self.window.load_file(self.original)
         wait_for_load(self.window._document)
         return self.window._document
+
+    def test_closing_tab_only_proceeds_after_session_save_and_protects_later_note_edits(self):
+        page = self.open_original()
+        other = self.root / "second.log"
+        other.write_text("other\n", encoding="utf-8")
+        self.window.load_file(other)
+        second = self.window._document
+        wait_for_load(second)
+        for document in (page, second):
+            document.results_view.bookmarks.add(SourceLocation(document.session.snapshot_id, 1), "Check")
+        before = self.window.capture_session()
+        with patch.object(UnsavedBookmarksDialog, "exec", self.click(Button.Save)):
+            with respond_to_dialog(SaveSessionDialog, self.click(Button.Cancel)):
+                self.window.close_tab(0)
+            self.assertEqual(self.window.capture_session(), before)
+            self.assertTrue(page.has_unsaved_bookmarks)
+            with respond_to_dialog(SaveSessionDialog, self.click(Button.Save)):
+                self.window.close_tab(0)
+        self.assertEqual(self.store.load_all().sessions[0].session.tabs, before[0])
+        self.assertEqual(self.window.document_pages(), (second,))
+        self.assertFalse(second.has_unsaved_bookmarks)
+
+        second.results_view.bookmarks.items[SourceLocation(second.session.snapshot_id, 1)].note = "New evidence"
+        with respond_to_dialog(UnsavedBookmarksDialog, self.click(Button.Cancel)):
+            self.assertFalse(self.window.close())
+        self.assertIs(self.window._document, second)
+        with respond_to_dialog(UnsavedBookmarksDialog, self.click(Button.Discard)):
+            self.assertTrue(self.window.close())
 
     def test_file_menu_rows_reach_the_right_edge(self):
         self.open_original()
@@ -436,6 +465,7 @@ class SessionMenuTests(unittest.TestCase):
 
     def test_list_orders_sessions_reports_damage_and_rereads_changed_files(self):
         original = self.open_original()
+        original.results_view.bookmarks.add(SourceLocation(original.session.snapshot_id, 1), "Unsaved")
         earlier = datetime.now(timezone.utc) - timedelta(days=1)
         stale = self.store.save((self.incoming,), 0, name="Earlier", saved_at=earlier)
         self.store.save((self.incoming,), 0, name="Latest")
@@ -458,8 +488,10 @@ class SessionMenuTests(unittest.TestCase):
             return dialog.result()
 
         with patch.object(OpenSessionDialog, "exec", choose), \
-                patch.object(ReplaceTabsDialog, "exec", self.click(Button.Discard)):
+                patch.object(ReplaceTabsDialog, "exec", self.click(Button.Discard)), \
+                patch.object(UnsavedBookmarksDialog, "exec") as duplicate:
             self.open.trigger()
+        duplicate.assert_not_called()
         self.assertEqual(self.window.capture_session(), ((self.incoming,), 0))
 
     def test_session_divider_clears_highlight_on_release_until_hovered_again(self):
@@ -618,6 +650,7 @@ class SessionMenuTests(unittest.TestCase):
 
     def test_cancel_or_failed_save_keeps_current_workspace_and_success_saves_before_replacing(self):
         original = self.open_original()
+        original.results_view.bookmarks.add(SourceLocation(original.session.snapshot_id, 1), "Keep")
         original.filter_panel.set_pattern_drafts("work in progress", "")
         before = self.window.capture_session()
         self.store.save((self.incoming,), 0, name="Incoming")
@@ -650,6 +683,7 @@ class SessionMenuTests(unittest.TestCase):
                         self.open.trigger()
                     self.assertIs(self.window._document, original)
                     self.assertEqual(self.window.capture_session(), before)
+                    self.assertTrue(original.has_unsaved_bookmarks)
                     self.assertEqual(len(self.store.load_all().sessions), 1)
 
                 def save_current(dialog):

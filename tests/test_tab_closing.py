@@ -11,12 +11,19 @@ try:
     from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt, QThreadPool
     from PySide6.QtGui import QContextMenuEvent
     from PySide6.QtTest import QSignalSpy, QTest
-    from PySide6.QtWidgets import QApplication, QTabBar
+    from PySide6.QtWidgets import QApplication, QDialogButtonBox, QTabBar, QTreeWidget
     from shiboken6 import isValid
 
     from logreader.core import analyze_lines
     from logreader.ui.qt_app import DocumentTabMenu, LogreaderWindow
-    from qt_helpers import capture_analysis, wait_for_load
+    from logreader.ui.results.results_model import SourceLocation
+    from logreader.ui.session_menu import UnsavedBookmarksDialog
+    from qt_helpers import (
+        capture_analysis,
+        respond_to_dialog,
+        retire_window,
+        wait_for_load,
+    )
 except ModuleNotFoundError:
     PYSIDE_AVAILABLE = False
 else:
@@ -33,11 +40,7 @@ class TabClosingTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.window = LogreaderWindow()
-
-    def tearDown(self):
-        self.window.close()
-        self.window.deleteLater()
-        self.app.processEvents()
+        self.addCleanup(lambda: retire_window(self.window))
 
     def open_log(self, name):
         path = Path(self.directory.name) / name
@@ -167,6 +170,30 @@ class TabClosingTests(unittest.TestCase):
                     self.window.close_tab(self.window._tabs.count() - 1)
                 for worker in workers:
                     worker.run()
+
+    def test_bulk_close_prompts_once_for_only_affected_unsaved_tabs_before_removing_any(self):
+        pages = tuple(self.open_log(name) for name in ("keep/app.log", "one/app.log", "clean.log", "last.log"))
+        for page in (pages[0], pages[1], pages[3]):
+            page.results_view.bookmarks.add(SourceLocation(page.session.snapshot_id, 1), "Review")
+
+        def cancel(dialog):
+            files = dialog.findChild(QTreeWidget)
+            self.assertEqual([files.topLevelItem(i).text(0) for i in range(files.topLevelItemCount())],
+                             ["app.log - one", "last.log"])
+            QTest.keyClick(dialog, Qt.Key.Key_Return)
+
+        with respond_to_dialog(UnsavedBookmarksDialog, cancel):
+            self.tab_menu(0, choose=2)
+        self.assertEqual(self.window.document_pages(), pages)
+        self.assertIs(self.window._document, pages[-1])
+
+        def discard(dialog):
+            dialog.buttons.button(QDialogButtonBox.StandardButton.Discard).click()
+
+        with respond_to_dialog(UnsavedBookmarksDialog, discard):
+            self.tab_menu(0, choose=1)
+        self.assertEqual(self.window.document_pages(), pages[:1])
+        self.assertTrue(pages[0].has_unsaved_bookmarks)
 
     def test_tab_menu_actions_accept_only_left_mouse_clicks(self):
         menu = DocumentTabMenu(self.window.title_menus)

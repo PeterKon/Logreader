@@ -26,6 +26,11 @@ from .unavailable_file import ALREADY_OPEN, UnavailableFileWarning
 ANALYSIS_BUSY_DELAY_MS = 40
 
 
+def _bookmark_content(records: tuple[BookmarkSnapshot, ...]) -> dict[int, tuple[str, str, str]]:
+    # Ordering and result categories can change without editing a bookmark.
+    return {record.line: (record.line_sha256, record.name, record.note) for record in records}
+
+
 @dataclass(frozen=True)
 class _PendingAnalysis:
     config: LogreaderConfig
@@ -72,6 +77,7 @@ class DocumentPage(QWidget):
         self._from_saved_session = False
         self._claim_replacement = claim_replacement
         self._pending_bookmarks: tuple[BookmarkSnapshot, ...] | None = None
+        self._saved_bookmarks = {}
         self._disposed = False
         self._bookmark_reset_notice = False
         self._scheduler = scheduler if scheduler is not None else WorkScheduler(self)
@@ -197,6 +203,17 @@ class DocumentPage(QWidget):
             return self._pending_bookmarks
         return self.results_view.bookmarks.capture()
 
+    def mark_bookmarks_saved(self, records: tuple[BookmarkSnapshot, ...]) -> None:
+        self._saved_bookmarks = _bookmark_content(records)
+
+    @property
+    def has_unsaved_bookmarks(self) -> bool:
+        try:
+            return _bookmark_content(self._capture_bookmarks()) != self._saved_bookmarks
+        except ValueError:
+            # A bookmark that cannot be captured must not be silently discarded.
+            return True
+
     def _restore_pending_bookmarks(self) -> None:
         if self._pending_bookmarks is not None:
             self.results_view.bookmarks.restore(self._pending_bookmarks)
@@ -243,6 +260,7 @@ class DocumentPage(QWidget):
         self.analysis_requested.emit()
         self._from_saved_session = False
         self._pending_bookmarks = None
+        self._saved_bookmarks.clear()
         if self._waiting_load is not None:
             waiting, self._waiting_load = self._waiting_load, None
             waiting.discard()
@@ -289,6 +307,7 @@ class DocumentPage(QWidget):
         else:
             self._from_saved_session = session_bookmarks is not None
             self._pending_bookmarks = session_bookmarks
+            self.mark_bookmarks_saved(session_bookmarks or ())
         self.file_warning.hide()
         if self._waiting_load is not None:
             waiting, self._waiting_load = self._waiting_load, None
@@ -572,6 +591,7 @@ class DocumentPage(QWidget):
             waiting.discard()
         self._pending_analysis = None
         self._pending_bookmarks = None
+        self._saved_bookmarks.clear()
         self.session.clear()
         for worker in tuple(self._workers.values()):
             self._scheduler.cancel(worker)

@@ -128,10 +128,12 @@ class ScanLimitTests(unittest.TestCase):
 
         self.spin.setValue(10)
         self.page.analyze()
+        self.assertTrue(self.page.has_unsaved_bookmarks)
         wait_until(lambda: not self.page.session.is_busy)
         self.assertEqual(self.page.session.analysis.line_count, 10)
         self.assertEqual(view.bookmarks.capture(), before)
         self.assertEqual(view.source_view.bookmarked_lines, {location.source.line})
+        self.assertTrue(self.page.has_unsaved_bookmarks)
 
     def test_failure_can_retry_with_analyze_and_keeps_path_filters_and_limit(self):
         self.stage_tail()

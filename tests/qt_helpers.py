@@ -79,6 +79,9 @@ def qt_application():
 def retire_window(window):
     app = QApplication.instance()
     app.removeEventFilter(window)
+    if hasattr(window, "_shutdown_documents"):
+        # Test cleanup must not wait for an interactive save decision.
+        window._shutdown_documents()
     window.close()
     QThreadPool.globalInstance().waitForDone(5000)
     app.processEvents()

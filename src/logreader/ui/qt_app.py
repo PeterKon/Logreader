@@ -935,7 +935,7 @@ class LogreaderWindow(TitleBarWindow):
         self._build_settings_menu()
         self._profiles_menu = ProfileMenuController(
             self, self.title_menus.findChild(QMenu, "profilesMenu"), lambda: self._document,
-            lambda: tuple(self._pages.widget(index) for index in range(self._pages.count())),
+            self.document_pages,
         )
         self._user_guide: UserGuideDialog | None = None
         self._shortcut_reference: ShortcutReference | None = None
@@ -1462,6 +1462,9 @@ class LogreaderWindow(TitleBarWindow):
         """The selected page; document callbacks never use this lookup."""
         return self._pages.currentWidget()
 
+    def document_pages(self) -> tuple[DocumentPage, ...]:
+        return tuple(self._pages.widget(i) for i in range(self._pages.count()))
+
     def _select_document(self, page: DocumentPage) -> None:
         self._tabs.setCurrentIndex(self._pages.indexOf(page))
 
@@ -1505,12 +1508,9 @@ class LogreaderWindow(TitleBarWindow):
             if selected is close:
                 self.close_tab(index)
             elif selected is others:
-                for other in range(self._tabs.count() - 1, -1, -1):
-                    if other != index:
-                        self.close_tab(other)
+                self._close_tabs(tuple(other for other in self.document_pages() if other is not page))
             elif selected is right:
-                for other in range(self._tabs.count() - 1, index, -1):
-                    self.close_tab(other)
+                self._close_tabs(self.document_pages()[index + 1:])
             elif selected is reload_file:
                 page.reload_file()
             elif selected is copy_path:
@@ -1538,9 +1538,19 @@ class LogreaderWindow(TitleBarWindow):
                          advice="Check that the folder still exists and you have access to it.")
 
     def close_tab(self, index: int) -> None:
-        """Remove a tab atomically, then dispose its document's pending work."""
-        if not 0 <= index < self._tabs.count():
+        if 0 <= index < self._tabs.count():
+            self._close_tabs((self._pages.widget(index),))
+
+    def _close_tabs(self, pages: tuple[DocumentPage, ...]) -> None:
+        if not self._session_menu.confirm_close(pages):
             return
+        closing = set(pages)
+        for index in range(self._tabs.count() - 1, -1, -1):
+            if self._pages.widget(index) in closing:
+                self._remove_tab(index)
+
+    def _remove_tab(self, index: int) -> None:
+        """Remove a tab after the close, exit or session replacement was confirmed."""
         page = self._pages.widget(index)
         key = os.path.normcase(str(page.session.path))
         batch = self._analysis_batch
@@ -1580,6 +1590,10 @@ class LogreaderWindow(TitleBarWindow):
         if self._shutting_down:
             return True
         self._shutting_down = True
+        if (can_cancel and not self.preferences.reopen_previous_session
+                and not self._session_menu.confirm_close(self.document_pages())):
+            self._shutting_down = False
+            return False
         try:
             self._save_session_on_exit()
         except (ValueError, OSError) as error:
@@ -1588,7 +1602,7 @@ class LogreaderWindow(TitleBarWindow):
                 return False
         self._scheduler.shutdown()
         while self._tabs.count():
-            self.close_tab(self._tabs.count() - 1)
+            self._remove_tab(self._tabs.count() - 1)
         return True
 
     def _confirm_exit_failure(self, error, can_cancel: bool) -> bool:
@@ -1867,7 +1881,7 @@ class LogreaderWindow(TitleBarWindow):
         """Capture the tabs in display order and the selected index for SessionStore.save."""
         if not self._tabs.count():
             raise ValueError("Open a file before saving a session.")
-        tabs = tuple(self._pages.widget(i).capture_session_tab() for i in range(self._tabs.count()))
+        tabs = tuple(page.capture_session_tab() for page in self.document_pages())
         return tabs, self._tabs.currentIndex()
 
     @staticmethod
@@ -1884,6 +1898,9 @@ class LogreaderWindow(TitleBarWindow):
             path = previous_session_path()
             if path.is_file():
                 self.restore_session(SessionStore.load(path), record_recent=False)
+                # The next automatic save will omit tabs the user closes individually.
+                for page in self.document_pages():
+                    page.mark_bookmarks_saved(())
                 self._reopened_previous_session = True
         except (ValueError, OSError, RuntimeError) as error:
             show_warning(self, "Could not reopen previous session", str(error), subject="Previous session",
@@ -1905,7 +1922,7 @@ class LogreaderWindow(TitleBarWindow):
             raise
 
         while self._tabs.count():
-            self.close_tab(self._tabs.count() - 1)
+            self._remove_tab(self._tabs.count() - 1)
         for page in pages:
             self._add_document(page, record_recent=record_recent)
         self._tabs.setCurrentIndex(session.selected_tab)

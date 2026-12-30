@@ -88,6 +88,30 @@ class SessionTabTests(unittest.TestCase):
             self.assertEqual(self.page.session.lines, ("second", "third"))
             self.assertEqual(self.page.capture_session_tab(), tab)
 
+    def test_unsaved_bookmarks_compare_content_independently_of_order_and_reverted_edits(self):
+        self.path.write_text("one\ntwo\nthree\n", encoding="utf-8")
+        self.page.load_file(self.path)
+        wait_for_load(self.page)
+        self.bookmarks.add(self.source(2), "Second")
+        self.bookmarks.add(self.source(1), "First")
+        self.bookmarks.items[self.source(1)].note = "Follow up"
+        self.restore(self.page.capture_session_tab())
+
+        self.bookmarks.reorder()
+        self.bookmarks.add(self.source(3), "Temporary")
+        self.bookmarks.remove(self.source(3))
+        self.assertFalse(self.page.has_unsaved_bookmarks)
+        bookmark = self.bookmarks.items[self.source(1)]
+        bookmark.name = "Renamed"
+        self.assertTrue(self.page.has_unsaved_bookmarks)
+        bookmark.name = "First"
+        bookmark.note = ""
+        self.assertTrue(self.page.has_unsaved_bookmarks)
+        bookmark.note = "Follow up"
+        self.assertFalse(self.page.has_unsaved_bookmarks)
+        self.bookmarks.remove(self.source(1))
+        self.assertTrue(self.page.has_unsaved_bookmarks)
+
     def test_second_save_merges_edits_removals_and_unresolved_bookmarks_in_order(self):
         lines = ["header", "two", "three", "needle blå", "needle original", "remove", "ERROR: seven", "eight"]
         self.path.write_text("\n".join(lines), encoding="utf-8")
@@ -145,6 +169,7 @@ class SessionTabTests(unittest.TestCase):
         for row in self.view.model.rows_for_source(self.source(5)):
             self.assertNotIn(self.view.editor.presentation.display_row(row), self.view._bookmark_rows)
         self.assertEqual(self.bookmarks.items[self.source(7)].location.category, CategoryIdentity("preset", "error_colon"))
+        self.assertFalse(self.page.has_unsaved_bookmarks)
 
         with patch.object(self.bookmarks, "_prompt_name", return_value=("Renamed", True)):
             self.bookmarks.rename(self.source(4))
@@ -176,6 +201,7 @@ class SessionTabTests(unittest.TestCase):
         with patch.object(self.page._scheduler.loading, "submit") as submit:
             self.page.restore_session_tab(tab)
             self.assertEqual(self.page.capture_session_tab(), tab)
+            self.assertFalse(self.page.has_unsaved_bookmarks)
             submit.call_args.args[0].run()
         wait_for_load(self.page)
         self.assertEqual(self.page.capture_session_tab(), tab)
