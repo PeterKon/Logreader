@@ -281,13 +281,14 @@ class DocumentPage(QWidget):
         """Start a document-owned load without blocking the GUI thread."""
         if self._disposed:
             return
-        if session_bookmarks is None and self._from_saved_session and path == self.session.path:
-            # Retry and scan-limit expansion reread the same restored tab.
-            session_bookmarks = self._capture_bookmarks()
         if max_lines_scanned is None:
             max_lines_scanned = self.filter_panel.capture_snapshot().max_lines_scanned
-        self._from_saved_session = session_bookmarks is not None
-        self._pending_bookmarks = session_bookmarks
+        if session_bookmarks is None and path == self.session.path:
+            # Retries and larger scans keep the tab's bookmarks and its original retry behavior.
+            self._pending_bookmarks = self._capture_bookmarks()
+        else:
+            self._from_saved_session = session_bookmarks is not None
+            self._pending_bookmarks = session_bookmarks
         self.file_warning.hide()
         if self._waiting_load is not None:
             waiting, self._waiting_load = self._waiting_load, None
@@ -301,7 +302,7 @@ class DocumentPage(QWidget):
         request_id = self.session.begin_loading(path)
         self._finish_analysis_request()
         self.results_view.reset_for_loaded_file(source_message="Loading source…")
-        if self._from_saved_session:
+        if self._pending_bookmarks is not None:
             self._bookmark_reset_notice = False
         self._queue_load(request_id, path, max_lines_scanned)
 

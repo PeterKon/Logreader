@@ -115,6 +115,24 @@ class ScanLimitTests(unittest.TestCase):
         self.assertEqual(self.page.session.analysis.category("combined").matched_line_count, 6)
         self.assertEqual(self.spin.value(), 8)
 
+    def test_increasing_scan_limit_preserves_bookmark_and_note_in_ordinary_tab(self):
+        self.stage_tail()
+        self.spin.setValue(3)
+        self.page.analyze()
+        wait_until(lambda: not self.page.session.is_busy)
+        view = self.page.results_view
+        location = view.model.location(0)
+        self.assertTrue(view.bookmarks.add(location, "First error"))
+        view.bookmarks.items[location.source].note = "Check the preceding lines"
+        before = view.bookmarks.capture()
+
+        self.spin.setValue(10)
+        self.page.analyze()
+        wait_until(lambda: not self.page.session.is_busy)
+        self.assertEqual(self.page.session.analysis.line_count, 10)
+        self.assertEqual(view.bookmarks.capture(), before)
+        self.assertEqual(view.source_view.bookmarked_lines, {location.source.line})
+
     def test_failure_can_retry_with_analyze_and_keeps_path_filters_and_limit(self):
         self.stage_tail()
         self.spin.setValue(6)
