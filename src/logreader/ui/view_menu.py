@@ -30,6 +30,11 @@ def toolbar_navigation_icons(*, width: int) -> dict[str, QIcon]:
 
 def view_menu_icons() -> dict[str, QIcon]:
     icons = _navigation_icons()
+    font = QPainterPath()
+    stroke(font, (1.5, 4), (1.5, 1.5), (12.5, 1.5), (12.5, 4))
+    stroke(font, (7, 1.5), (7, 12.5))
+    stroke(font, (4.5, 12.5), (9.5, 12.5))
+    icons["font"] = menu_icon(font)
     for name in ("zoom", "zoom_in", "zoom_out"):
         path = QPainterPath()
         path.addEllipse(QRectF(1, 1, 9, 9))

@@ -1024,7 +1024,7 @@ class ResultsViewTests(unittest.TestCase):
 
     def test_pinned_entries_match_inline_spacing_and_separate_label_and_count_colors(self):
         view = self.view
-        view.editor.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        view.set_viewer_font("Courier New")
         patterns = ("HTTP 5xx", "HTTP 4xx", "Connection refused", "Authentication failed",
                     "Retry exhausted", "Invalid response", "Read & write 42", "Timeout")
         config = LogreaderConfig(context=0, enabled_patterns=(), custom_patterns=patterns)
@@ -1050,6 +1050,11 @@ class ResultsViewTests(unittest.TestCase):
         wait_for_search(view)
         self.assertFalse(menu.isVisible())
         self.assertEqual(view._search_input.text(), "Read & write 42")
+        with patch.object(QFontDatabase, "hasFamily", return_value=True):
+            view.set_viewer_font("Consolas")
+        selected = next(a for a in view._pinned_summary.toolbar.actions() if a.isChecked())
+        self.assertEqual(selected.font().family(), "Consolas")
+        self.assertEqual(selected.data(), view._results_query.key)
 
     def test_pinned_counts_follow_pattern_identity_renames_source_and_reanalysis(self):
         view = self.view

@@ -1,8 +1,19 @@
 """Theme colors and small visual helpers for the Logreader interface."""
 
 from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QFontDatabase,
+    QIcon,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+)
 from PySide6.QtWidgets import QLabel, QLineEdit, QPushButton, QToolButton, QWidget
+
+from ..appearance import DEFAULT_FONT_FAMILY, FONT_PRESETS
 
 THEME_COLORS = {
     # Keep the controls area visibly raised above the results well, with its
@@ -77,6 +88,16 @@ THEME_COLORS = {
 
 
 _RESULT_DIVIDER_HEIGHT = 21
+
+
+def viewer_font(family: str = DEFAULT_FONT_FAMILY, points: float | None = None) -> QFont:
+    font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+    if QFontDatabase.hasFamily(family):
+        font.setFamily(family)
+    elif QFontDatabase.hasFamily(DEFAULT_FONT_FAMILY):
+        font.setFamily(DEFAULT_FONT_FAMILY)
+    font.setPointSizeF(FONT_PRESETS[family] if points is None else points)
+    return font
 
 
 def paint_result_divider(painter: QPainter, x: int) -> None:

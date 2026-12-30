@@ -23,11 +23,11 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QPlainTextEdit, QTextEdit
 
-from logreader.appearance import AppearanceSettings
+from logreader.appearance import DEFAULT_FONT_FAMILY, FONT_PRESETS, AppearanceSettings
 from logreader.config import LogreaderConfig
 from logreader.core import AnalysisResult
 from logreader.ui.source_search import SourceMatches, iter_source_matches
-from logreader.ui.theme import THEME_COLORS
+from logreader.ui.theme import THEME_COLORS, viewer_font
 from logreader.ui.widgets.input_menus import ScrollbarContextMenu
 from logreader.ui.widgets.line_number_editor import LineNumberEditor
 from logreader.ui.widgets.search_widgets import search_count_text
@@ -160,11 +160,14 @@ class ResultsView(ResultsControls):
         if not self.has_retiring_results:
             self.retired.emit()
 
-    def _install_presentation(self, presentation):
+    def _clear_pinned_summary(self):
         if self._pinned_summary is not None:
             self._pinned_summary.hide()
             self._pinned_summary.deleteLater()
             self._pinned_summary = None
+
+    def _install_presentation(self, presentation):
+        self._clear_pinned_summary()
         old = self._editor
         font = old.font()
         had_focus = old.hasFocus() or self._analysis_message.hasFocus()
@@ -316,7 +319,8 @@ class ResultsView(ResultsControls):
         visible = self.summary_pinned and self.can_pin_summary
         if visible and self._pinned_summary is None:
             editor = self._editor
-            summary = self._pinned_summary = PinnedMatchSummary(editor, self)
+            # The pinned toolbar uses the selected face at its preset size, independent of zoom.
+            summary = self._pinned_summary = PinnedMatchSummary(editor, self, font=viewer_font(self.font_family))
             summary.pin_button.clicked.connect(lambda: self.set_summary_pinned(False))
             summary.pattern_clicked.connect(editor.structure_area.pattern_clicked)
             self.layout().insertWidget(1, summary)
@@ -568,8 +572,13 @@ class ResultsView(ResultsControls):
     def model(self):
         return self.logical
 
+    @property
+    def font_family(self) -> str:
+        family = self._editor.font().family()
+        return family if family in FONT_PRESETS else DEFAULT_FONT_FAMILY
+
     def capture_appearance(self) -> AppearanceSettings:
-        return AppearanceSettings(self._editor.font().pointSizeF(), self._line_wrapping)
+        return AppearanceSettings(self._editor.font().pointSizeF(), self._line_wrapping, self.font_family)
 
     @property
     def appearance_available(self) -> bool:
@@ -580,9 +589,22 @@ class ResultsView(ResultsControls):
         return self._line_wrapping
 
     def set_default_appearance(self, settings: AppearanceSettings) -> None:
-        self._default_zoom_points = settings.font_size_points
-        self.reset_zoom()
+        self.set_viewer_font(settings.font_family, settings.font_size_points)
         self.set_line_wrapping(settings.line_wrapping)
+
+    def set_viewer_font(self, family: str, points: float | None = None) -> None:
+        if not self.appearance_available:
+            return
+        self.source_view.clear_target()
+        editor = self.source_view.editor if self.source_active else self._editor
+        font = viewer_font(family, points)
+        family_changed = editor.font().family() != font.family()
+        self._default_zoom_points = font.pointSizeF()
+        editor.setFont(font)
+        if family_changed and self._pinned_summary is not None:
+            self._clear_pinned_summary()
+            self._update_pinned_summary()
+        self.view_options_changed.emit()
 
     def zoom(self, steps: int) -> None:
         if not self.appearance_available:
@@ -592,11 +614,7 @@ class ResultsView(ResultsControls):
         editor.zoomIn(steps)
 
     def reset_zoom(self) -> None:
-        if not self.appearance_available:
-            return
-        self.source_view.clear_target()
-        editor = self.source_view.editor if self.source_active else self._editor
-        self._set_editor_zoom(editor, self._default_zoom_points)
+        self.set_viewer_font(self.font_family, self._default_zoom_points)
 
     def set_line_wrapping(self, enabled):
         self.source_view.clear_target()

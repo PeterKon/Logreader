@@ -922,8 +922,8 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
                     "Open <b>Settings</b> and choose <b>Patterns and options</b>.",
                     "Click <b>Use settings from current tab</b>.",
                 ),
-                "New files will start with these choices. Do the same under <b>Zoom and line wrapping</b> "
-                "to keep your preferred text size and line wrapping.",
+                "New files will start with these choices. Do the same under <b>Font, zoom and line wrapping</b> "
+                "to keep your preferred reading settings.",
             ),
         ),
     }

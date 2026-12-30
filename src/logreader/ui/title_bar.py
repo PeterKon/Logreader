@@ -125,7 +125,10 @@ def _title_menu_style(padding: int = 6) -> str:
             border-bottom: 2px solid #ffffff; padding-bottom: {max(0, bottom - 2)}px;
         }}
         QMenu::icon {{ left: 6px; }}
-        QMenu#viewMenu::indicator, QMenu#settingsMenu::indicator {{ width: 0; height: 0; }}
+        QMenu#viewMenu::indicator, QMenu#fontMenu::indicator, QMenu#settingsMenu::indicator {{
+            width: 0; height: 0;
+        }}
+        QMenu#fontMenu::item {{ padding-left: 30px; }}
         QMenu::right-arrow:enabled {{
             image: url("{ICON_PATH.with_name('menu-chevron.svg').as_posix()}");
             width: 16px; height: 16px; right: 6px;

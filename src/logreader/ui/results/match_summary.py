@@ -3,7 +3,6 @@ from PySide6.QtGui import (
     QActionGroup,
     QColor,
     QFont,
-    QFontDatabase,
     QFontMetrics,
     QIcon,
     QPainterPath,
@@ -181,7 +180,7 @@ class _PatternAction(QWidgetAction):
 class PinnedMatchSummary(QFrame):
     pattern_clicked = Signal(str, object)
 
-    def __init__(self, editor, parent):
+    def __init__(self, editor, parent, *, font):
         super().__init__(parent)
         presentation = editor.presentation
         result_set_id = editor.result_set_id
@@ -236,7 +235,6 @@ class PinnedMatchSummary(QFrame):
 
         self._group = QActionGroup(self)
         self._group.triggered.connect(lambda action: self.pattern_clicked.emit(action.data(), result_set_id))
-        font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
         self._actions = {}
         for key, name in presentation.match_labels.items():
             action = _PatternAction(self.toolbar, font, name, counts[key])

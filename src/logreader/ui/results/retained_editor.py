@@ -68,16 +68,6 @@ class StyledWindowEditor(WindowedResultsEditor):
             self.viewport_navigated.emit()
 
 
-    def changeEvent(self, event):
-        super().changeEvent(event)
-        if event.type() != QEvent.Type.FontChange:
-            return
-        block = self.document().firstBlock()
-        while block.isValid():
-            if isinstance(block.userData(), ExcerptGapBlock):
-                QTextCursor(block).setBlockCharFormat(excerpt_gap_format(self.font()))
-            block = block.next()
-
     def __init__(self, model, parent=None):
         super().__init__(model, parent)
         self.setObjectName("resultsView")
@@ -383,7 +373,14 @@ class SparseResultsEditor(ProgressiveResultsEditor):
     def changeEvent(self, event):
         super().changeEvent(event)
         if event.type() == QEvent.Type.FontChange:
-            # The base handler has now resized the excerpt separators.
+            # Source and continuous results have no excerpt separators to resize.
+            if self._gap_format is not None:
+                self._gap_format = excerpt_gap_format(self.font())
+                block = self.document().firstBlock()
+                while block.isValid():
+                    if isinstance(block.userData(), ExcerptGapBlock):
+                        QTextCursor(block).setBlockCharFormat(self._gap_format)
+                    block = block.next()
             self.text_line_height = self.gap_height = None
             # Zoom can change the number of visible lines without a resize event.
             if self.isVisible() and self.window_end:
@@ -519,10 +516,9 @@ class SparseResultsEditor(ProgressiveResultsEditor):
             if position < len(line.text):
                 cursor.insertText(line.text[position:], self._formats[role])
         else:
-            font = self.font()
-            if self._gap_format is None or self._gap_format[0] != font:
-                self._gap_format = QFont(font), excerpt_gap_format(font)
-            cursor.setBlockCharFormat(self._gap_format[1])
+            if self._gap_format is None:
+                self._gap_format = excerpt_gap_format(self.font())
+            cursor.setBlockCharFormat(self._gap_format)
             block.setUserData(ExcerptGapBlock())
 
     def insert_range(self, start, end):

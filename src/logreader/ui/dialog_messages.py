@@ -31,7 +31,8 @@ def pattern_counts(filters: FilterSnapshot, *, short=False) -> str:
 
 def settings_rows(settings: FilterSnapshot | AppearanceSettings) -> tuple[tuple[str, str], ...]:
     if isinstance(settings, AppearanceSettings):
-        return (("Zoom", f"{settings.font_size_points:g} pt"),
+        return (("Font", settings.font_family),
+                ("Zoom", f"{settings.font_size_points:g} pt"),
                 ("Line wrapping", "On" if settings.line_wrapping else "Off"))
     context = f"{settings.context:,} line{'s' if settings.context != 1 else ''} before and after"
     return (

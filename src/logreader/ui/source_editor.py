@@ -1,10 +1,11 @@
 """Results interaction with source-specific clipboard text."""
 
 from PySide6.QtCore import QPoint, Signal
-from PySide6.QtGui import QColor, QFontDatabase
+from PySide6.QtGui import QColor
 
 from .results.result_coordinates import TextPoint
 from .results.retained_editor import SparseResultsEditor
+from .theme import viewer_font
 
 
 class SourceEditor(SparseResultsEditor):
@@ -13,7 +14,7 @@ class SourceEditor(SparseResultsEditor):
     def __init__(self, presentation, parent=None):
         super().__init__(presentation, parent)
         self.setObjectName("sourceView")
-        self.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self.setFont(viewer_font())
         self._formats["body"].setForeground(QColor("#ffffff"))
 
     def _reading_input(self, *_args):

@@ -19,6 +19,7 @@ try:
         QThreadPool,
     )
     from PySide6.QtGui import (
+        QFontDatabase,
         QKeySequence,
         QTextCursor,
         QTextDocumentFragment,
@@ -322,18 +323,18 @@ class TabTests(unittest.TestCase):
     def test_view_menu_actions_follow_header_controls_and_empty_state(self):
         self.window.show()
         menu = self.window._view_menu
-        workspace, navigate, patterns, pin, text, wrap, zoom = menu.actions()
+        workspace, navigate, patterns, pin, text, wrap, font, zoom = menu.actions()
         self.assertEqual([item.text() for item in menu.actions()],
                          ["Workspace", "Go to source\tMouse Forward", "Show patterns and options",
-                          "Pin match summary", "Text", "Line wrapping", "Zoom"])
+                          "Pin match summary", "Text", "Line wrapping", "Font", "Zoom"])
         self.assertFalse(workspace.isEnabled() or text.isEnabled())
-        actions = (navigate, patterns, pin, wrap, zoom)
+        actions = (navigate, patterns, pin, wrap, font, zoom)
         self.assertTrue(all(not item.isEnabled() for item in actions))
-        self.assertTrue(all(not item.icon().isNull() for item in (navigate, zoom)))
+        self.assertTrue(all(not item.icon().isNull() for item in (navigate, font, zoom)))
         source_icon = navigate.icon().cacheKey()
         page = self.open_log("view.log")
         view = page.results_view
-        self.assertTrue(all(item.isEnabled() for item in (navigate, patterns, wrap, zoom)))
+        self.assertTrue(all(item.isEnabled() for item in (navigate, patterns, wrap, font, zoom)))
         self.assertTrue(patterns.isChecked())
         self.assertFalse(pin.isEnabled())
         button_width = view._source_button.width()
@@ -419,6 +420,36 @@ class TabTests(unittest.TestCase):
         navigate.trigger()
         self.assertFalse(second.results_view.source_active)
         self.assertEqual(self.window.statusBar().currentMessage(), second.status_message)
+
+    def test_font_presets_follow_the_tab_and_set_the_zoom_reset_size(self):
+        self.window.show()
+        menu = self.window._font_menu
+        self.assertEqual([a.text() for a in menu.actions()],
+                         ["Courier New (9pt)", "Cascadia Mono (9pt)", "Consolas (10pt)"])
+        courier, cascadia, consolas = menu.actions()
+        # The offscreen platform may not have the Windows font families.
+        with patch.object(QFontDatabase, "hasFamily", return_value=True):
+            page = self.open_log("fonts.log")
+            view = page.results_view
+            self.assertTrue(courier.isChecked())
+            self.assertEqual(view.editor.font().family(), "Courier New")
+            self.assertEqual(view.editor.font().pointSizeF(), 9)
+            cascadia.trigger()
+            self.assertEqual(view.source_view.editor.font().family(), "Cascadia Mono")
+            view.set_source_active(True)
+            wait_source(view)
+            consolas.trigger()
+            view.zoom(2)
+            self.assertEqual(view.editor.font().pointSizeF(), 12)
+            second = self.open_log("second.log")
+            self.assertTrue(courier.isChecked())
+            self.window._select_document(page)
+            self.assertTrue(consolas.isChecked())
+            self.window._reset_zoom_action.trigger()
+            for editor in (view.editor, view.source_view.editor):
+                self.assertEqual(editor.font().family(), "Consolas")
+                self.assertEqual(editor.font().pointSizeF(), 10)
+            self.assertEqual(second.results_view.editor.font().family(), "Courier New")
 
     def test_zoom_menu_updates_both_editors_in_only_the_active_tab(self):
         zoom_in, zoom_out, reset = self.window._zoom_menu.actions()

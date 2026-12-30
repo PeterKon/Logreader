@@ -8,11 +8,15 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, QRect, Qt, QTimer
-from PySide6.QtGui import QColor, QFontMetrics
+from PySide6.QtGui import QColor, QFontDatabase, QFontMetrics
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QLabel, QMenu
 
-from logreader.appearance import default_appearance_path
+from logreader.appearance import (
+    AppearanceSettings,
+    default_appearance_path,
+    save_default_appearance,
+)
 from logreader.filter_snapshot import FilterSnapshot, PatternSnapshot
 from logreader.profiles import Profile, ProfileError, default_profile_path
 from logreader.regex_presets import REGEX_PRESET_NAMES
@@ -175,20 +179,23 @@ class ProfileMenuTests(unittest.TestCase):
             restore.trigger()
             self.assertFalse(path.exists())
 
-    def test_default_appearance_uses_tab_zoom_and_wrapping_for_new_tabs(self):
+    @patch.object(QFontDatabase, "hasFamily", new=lambda family: True)
+    def test_default_appearance_uses_tab_font_zoom_and_wrapping_for_new_tabs(self):
         button = QDialogButtonBox.StandardButton
-        overwrite, restore = self.default_actions("Zoom and line wrapping")
+        overwrite, restore = self.default_actions("Font, zoom and line wrapping")
         self.assertFalse(overwrite.isEnabled())
         self.assertFalse(restore.isEnabled())
         page = self.open_log("original.log")
         view = page.results_view
         factory_size = view.editor.font().pointSizeF()
         view.set_source_active(True)
+        view.set_viewer_font("Consolas")
         view.zoom(3)
         view._line_wrap_check.setChecked(True)
         saved_size = view.source_view.editor.font().pointSizeF()
         self.assertGreater(saved_size, factory_size)
         prompt = self.answer(overwrite, button.No)
+        self.assertIn("Consolas", [item.text() for item in prompt.findChildren(QLabel)])
         self.assertIn(f"{saved_size:g} pt", [item.text() for item in prompt.findChildren(QLabel)])
         self.assertFalse(default_appearance_path().exists())
         self.answer(overwrite, button.Yes)
@@ -208,6 +215,8 @@ class ProfileMenuTests(unittest.TestCase):
         self.assertEqual(reading.editor.font().pointSizeF(), saved_size)
         self.assertEqual(reading.source_view.editor.font().pointSizeF(), saved_size)
         self.analyze(new)
+        self.assertEqual(reading.editor.font().family(), "Consolas")
+        self.assertEqual(reading.source_view.editor.font().family(), "Consolas")
         reading.zoom(-1)
         self.assertLess(reading.editor.font().pointSizeF(), saved_size)
         self.assertEqual(reading.source_view.editor.font().pointSizeF(), reading.editor.font().pointSizeF())
@@ -225,8 +234,23 @@ class ProfileMenuTests(unittest.TestCase):
         self.assertEqual(self.window.statusBar().currentMessage(), "")
         self.assertEqual(reading.editor.font().pointSizeF(), saved_size)
         next_view = self.open_log("factory.log").results_view
+        self.assertEqual(next_view.editor.font().family(), "Courier New")
         self.assertEqual(next_view.editor.font().pointSizeF(), factory_size)
         self.assertFalse(next_view._line_wrap_check.isChecked())
+
+    def test_legacy_and_unavailable_fonts_preserve_saved_zoom_and_wrapping(self):
+        path = default_appearance_path()
+        path.write_text('{"version":1,"font_size_points":12,"line_wrapping":true}', encoding="utf-8")
+        expected = AppearanceSettings(12, True, "Courier New")
+        with patch.object(QFontDatabase, "hasFamily", side_effect=lambda family: family != "Cascadia Mono"):
+            legacy = self.open_log("legacy.log").results_view
+            self.assertEqual(legacy.capture_appearance(), expected)
+            save_default_appearance(replace(expected, font_family="Cascadia Mono"))
+            fallback = self.open_log("missing.log").results_view
+            self.assertEqual(fallback.capture_appearance(), expected)
+            courier, cascadia, _ = self.window._font_menu.actions()
+            self.assertTrue(courier.isChecked())
+            self.assertFalse(cascadia.isEnabled())
 
     def test_damaged_appearance_uses_factory_appearance_and_preserves_default_profile(self):
         page = self.open_log("first.log")
@@ -240,7 +264,7 @@ class ProfileMenuTests(unittest.TestCase):
         warning.assert_called_once()
         self.assertEqual(second.filter_panel.capture_snapshot().max_lines_scanned, 1)
         self.assertEqual(second.results_view.capture_appearance(), page.results_view.capture_appearance())
-        self.answer(self.default_actions("Zoom and line wrapping")[1], QDialogButtonBox.StandardButton.Yes)
+        self.answer(self.default_actions("Font, zoom and line wrapping")[1], QDialogButtonBox.StandardButton.Yes)
         self.assertFalse(path.exists())
         self.assertEqual(default_profile_path().read_bytes(), saved_profile)
 

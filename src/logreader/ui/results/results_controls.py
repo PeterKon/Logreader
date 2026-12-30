@@ -9,7 +9,7 @@ from typing import Literal
 from uuid import uuid4
 
 from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal, Slot
-from PySide6.QtGui import QFontDatabase, QKeySequence, QShortcut
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox,
     QFrame,
@@ -34,6 +34,7 @@ from ..theme import (
     configure_action_button,
     configure_clear_button,
     diagonal_resize_icon,
+    viewer_font,
 )
 from ..tip_icons import EXPAND_PATH, WRAP_PATH
 from ..tooltips import set_tip
@@ -300,9 +301,7 @@ class ResultsControls(QWidget):
         # Rendering is programmatic; retaining undo commands only wastes memory.
         self._editor.setUndoRedoEnabled(False)
         self._editor.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
-        self._editor.setFont(
-            QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
-        )
+        self._editor.setFont(viewer_font())
         self._editor.setStyleSheet(_results_editor_style_sheet())
         self._search_marker_scrollbar = SearchMarkerScrollBar(
             Qt.Orientation.Vertical,
@@ -497,9 +496,9 @@ class ResultsControls(QWidget):
         if event.type() == QEvent.Type.FontChange and isinstance(watched, QPlainTextEdit):
             source = self.source_view.editor
             active, other = (source, self._editor) if self.source_active else (self._editor, source)
-            if watched is active:
-                # Qt applies Ctrl+wheel and menu zoom to the active editor's font.
-                self._set_editor_zoom(other, active.font().pointSizeF())
+            if watched is active and other.font() != active.font():
+                # Keep font selection and Ctrl+wheel zoom in sync in one layout pass.
+                other.setFont(active.font())
         if event.type() == QEvent.Type.Wheel and self._handle_search_wheel(event):
             return True
         if (event.type() == QEvent.Type.KeyPress and watched is self._search_input
@@ -511,13 +510,6 @@ class ResultsControls(QWidget):
                 self.find_next()
             return True
         return super().eventFilter(watched, event)
-
-    @staticmethod
-    def _set_editor_zoom(editor, points: float) -> None:
-        font = editor.font()
-        if points > 0 and font.pointSizeF() != points:
-            font.setPointSizeF(points)
-            editor.setFont(font)
 
     def _handle_search_wheel(self, event) -> bool:
         if event.modifiers() != Qt.KeyboardModifier.ShiftModifier:

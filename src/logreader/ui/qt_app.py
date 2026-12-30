@@ -26,8 +26,10 @@ from PySide6.QtCore import (
     Slot,
 )
 from PySide6.QtGui import (
+    QActionGroup,
     QColor,
     QDesktopServices,
+    QFontDatabase,
     QKeySequence,
     QPainter,
     QPalette,
@@ -55,6 +57,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..appearance import (
+    FONT_PRESETS,
     AppearanceSettings,
     default_appearance_path,
     load_default_appearance,
@@ -120,6 +123,7 @@ from .widgets.menu_style import MenuCheckbox, MenuTheme, add_menu_heading
 from .window_frame import TitleBarShadow, apply_title_bar_colors
 
 COLORS = {role: QColor(value) for role, value in THEME_COLORS.items()}
+APPEARANCE_MENU_TITLE = "Font, zoom and line wrapping"
 
 INTERFACE_STYLE_SHEET = f"""
 QMainWindow {{
@@ -991,7 +995,7 @@ class LogreaderWindow(TitleBarWindow):
             capture=lambda page: page.filter_panel.capture_snapshot(), save=save_default_profile,
         )
         self._add_default_menu(
-            settings, "Zoom and line wrapping", self._view_icons["zoom"], dialog_icon=ZOOM_PATH, path=default_appearance_path,
+            settings, APPEARANCE_MENU_TITLE, self._view_icons["zoom"], dialog_icon=ZOOM_PATH, path=default_appearance_path,
             capture=lambda page: page.results_view.capture_appearance(), save=save_default_appearance,
         )
         self._update_default_actions()
@@ -1132,6 +1136,19 @@ class LogreaderWindow(TitleBarWindow):
 
         add_menu_heading(menu, "Text")
         self._line_wrapping_action = add_toggle("Line wrapping", self._set_line_wrapping)
+        self._font_menu = TitleMenu("Font", menu)
+        self._font_menu.setObjectName("fontMenu")
+        self._font_menu.setIcon(self._view_icons["font"])
+        menu.addMenu(self._font_menu)
+        fonts = QActionGroup(self._font_menu)
+        for family, points in FONT_PRESETS.items():
+            action = self._font_menu.addAction(f"{family} ({points}pt)")
+            action.setCheckable(True)
+            action.setData(family)
+            fonts.addAction(action)
+            MenuCheckbox(self._font_menu, action, leading=True)
+        fonts.triggered.connect(self._select_font)
+
         self._zoom_menu = TitleMenu("Zoom", menu)
         self._zoom_menu.setObjectName("zoomMenu")
         self._zoom_menu.setIcon(self._view_icons["zoom"])
@@ -1165,6 +1182,11 @@ class LogreaderWindow(TitleBarWindow):
         available = view is not None and view.appearance_available
         self._line_wrapping_action.setEnabled(available)
         self._line_wrapping_action.setChecked(view is not None and view.line_wrapping)
+        self._font_menu.setEnabled(available)
+        family = view.font_family if view is not None else None
+        for action in self._font_menu.actions():
+            action.setEnabled(available and QFontDatabase.hasFamily(action.data()))
+            action.setChecked(action.isEnabled() and action.data() == family)
         self._zoom_menu.setEnabled(available)
         for action in (self._zoom_in_action, self._zoom_out_action, self._reset_zoom_action):
             action.setEnabled(available)
@@ -1188,6 +1210,10 @@ class LogreaderWindow(TitleBarWindow):
     def _set_line_wrapping(self, checked: bool) -> None:
         if self._document is not None:
             self._document.results_view.set_line_wrapping(checked)
+
+    def _select_font(self, action) -> None:
+        if self._document is not None:
+            self._document.results_view.set_viewer_font(action.data())
 
     def _zoom_active_view(self, steps: int) -> None:
         if self._document is not None:
@@ -1217,6 +1243,7 @@ class LogreaderWindow(TitleBarWindow):
             kind in (QEvent.Type.MouseButtonRelease, QEvent.Type.KeyPress)
             and watched in (
                 getattr(self, "_view_menu", None),
+                getattr(self, "_font_menu", None),
                 getattr(self, "_zoom_menu", None),
                 getattr(self, "_settings_menu", None),
             )
@@ -1946,7 +1973,7 @@ class LogreaderWindow(TitleBarWindow):
         try:
             return load_default_appearance()
         except (ValueError, OSError) as error:
-            self._show_default_failure("Zoom and line wrapping", ZOOM_PATH, str(error))
+            self._show_default_failure(APPEARANCE_MENU_TITLE, ZOOM_PATH, str(error))
             return None
 
     def _new_document(self, appearance: AppearanceSettings | None) -> DocumentPage:
