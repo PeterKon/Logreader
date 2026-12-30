@@ -61,31 +61,17 @@ class PatternPreset:
     excluded_substrings: tuple[str, ...] = ()
     is_regex: bool = False
     match_validator: MatchValidator | None = None
+    excluded_suffix: str = ""
 
 
 PATTERN_PRESETS = (
     # Colon/plain counterparts.
     PatternPreset("error_colon", "error:", "ERROR:"),
-    PatternPreset(
-        "error",
-        "error",
-        "ERROR",
-        excluded_substrings=("error:",),
-    ),
+    PatternPreset("error", "error", "ERROR", excluded_suffix=":"),
     PatternPreset("exception", "exception:", "EXCEPTION:"),
-    PatternPreset(
-        "exception_generic",
-        "exception",
-        "EXCEPTION",
-        excluded_substrings=("exception:",),
-    ),
+    PatternPreset("exception_generic", "exception", "EXCEPTION", excluded_suffix=":"),
     PatternPreset("warning", "warning:", "WARNING:"),
-    PatternPreset(
-        "warning_generic",
-        "warning",
-        "WARNING",
-        excluded_substrings=("warning:",),
-    ),
+    PatternPreset("warning_generic", "warning", "WARNING", excluded_suffix=":"),
     # Other text errors.
     PatternPreset("failed", "failed", "FAILED"),
     PatternPreset("failure", "failure", "FAILURE"),
@@ -393,6 +379,7 @@ class LogreaderConfig:
                     needle=preset.needle,
                     context=self.context,
                     excluded_substrings=preset.excluded_substrings,
+                    excluded_suffix=preset.excluded_suffix,
                     is_regex=preset.is_regex,
                     case_sensitive=preset.is_regex,
                     match_validator=preset.match_validator,

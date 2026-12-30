@@ -41,6 +41,7 @@ class SearchPattern:
     case_sensitive: bool = False
     exclude: bool = False
     exclusive: bool = False
+    excluded_suffix: str = ""
 
     def __post_init__(self) -> None:
         if not self.key:
@@ -253,12 +254,19 @@ def _collect_pattern_matches(
     literal_states = [state for state in states if not state.pattern.is_regex]
     regex_states = [state for state in states if state.pattern.is_regex]
     has_prefilters = any(state.may_match is not None for state in regex_states)
-    by_needle: dict[str, list[_PatternMatchState]] = {}
+    # Both "error" and "error:" require "error". Check that prefix once,
+    # then verify each full literal only on candidate lines.
+    prefixes = {
+        (s.pattern.needle + s.pattern.excluded_suffix).lower(): s.pattern.needle.lower()
+        for s in literal_states if s.pattern.excluded_suffix
+    }
+    by_needle: dict[str, list[tuple[str, _PatternMatchState]]] = {}
     independent = []
     for state in literal_states:
         needle = state.pattern.needle
         if needle.isascii():
-            by_needle.setdefault(needle.lower(), []).append(state)
+            needle = needle.lower()
+            by_needle.setdefault(prefixes.get(needle, needle), []).append((needle, state))
         else:
             # A Unicode needle such as long s can match ASCII under IGNORECASE.
             independent.append(state)
@@ -290,9 +298,9 @@ def _collect_pattern_matches(
             if folded is None:
                 folded = line.lower()
             checks = checked(groups, cancellation) if len(groups) > CANCELLATION_CHECK_INTERVAL else groups
-            for needle, group in checks:
-                if needle in folded:
-                    for state in checked(group, cancellation):
+            for prefix, group in checks:
+                if prefix in folded:
+                    for needle, state in checked(group, cancellation):
                         _record_ascii_literal(state, line_index, line, folded, needle, cancellation)
             candidates = independent
         elif len(literal_states) > 1 and independent:
@@ -307,9 +315,9 @@ def _collect_pattern_matches(
             folded = line.casefold()
             checks = checked(groups, cancellation) if len(groups) > CANCELLATION_CHECK_INTERVAL else groups
             candidates = []
-            for needle, group in checks:
-                if needle in folded:
-                    candidates.extend(group)
+            for prefix, group in checks:
+                if prefix in folded:
+                    candidates.extend(state for _, state in group)
         else:
             candidates = fallback
         if not candidates:
@@ -333,6 +341,7 @@ def _collect_pattern_matches(
                 cancellation,
                 folded,
                 single,
+                state.pattern.excluded_suffix,
             )
             _record_line_matches(state, line_index, spans, has_raw_match)
 
@@ -341,8 +350,7 @@ def _record_ascii_literal(
     state: _PatternMatchState, index: int, line: str, folded: str, needle: str,
     cancellation: CancellationToken | None,
 ) -> None:
-    # Only validator-free ASCII literals take this path. Lowercasing preserves
-    # offsets here, so a single occurrence needs no regex scan.
+    # Lowercasing ASCII preserves offsets, including for repeated matches.
     text = folded
     if state.pattern.case_sensitive:
         text, needle = line, state.pattern.needle
@@ -353,11 +361,28 @@ def _record_ascii_literal(
         state.raw_only_match_indexes.add(index)
         return
     end = start + len(needle)
-    if text.find(needle, end) < 0:
-        spans = (MatchSpan(start, end),)
-    else:
-        spans, _ = _find_line_matches(line, state.expression, cancellation=cancellation)
-    state.match_spans_by_index[index] = spans
+    suffix = state.pattern.excluded_suffix
+    first = None if suffix and line.startswith(suffix, end) else MatchSpan(start, end)
+    next_start = text.find(needle, end)
+    if next_start < 0:
+        if first is None:
+            state.raw_only_match_indexes.add(index)
+        else:
+            state.match_spans_by_index[index] = (first,)
+        return
+
+    spans = [] if first is None else [first]
+    for start, end in checked(_literal_positions(text, needle, next_start), cancellation):
+        if not suffix or not line.startswith(suffix, end):
+            spans.append(MatchSpan(start, end))
+    _record_line_matches(state, index, tuple(spans), True)
+
+
+def _literal_positions(text: str, needle: str, start: int) -> Iterator[tuple[int, int]]:
+    while start >= 0:
+        end = start + len(needle)
+        yield start, end
+        start = text.find(needle, end)
 
 
 def _collect_shared_literal_matches(
@@ -407,12 +432,13 @@ def _collect_shared_literal_matches(
                 state.raw_only_match_indexes.add(line_index)
                 completed_exclusions.add(state_index)
                 continue
-            line_spans.setdefault(state_index, []).append(
-                MatchSpan(start, end)
-            )
+            spans = line_spans.setdefault(state_index, [])
+            suffix = state.pattern.excluded_suffix
+            if not suffix or not line.startswith(suffix, end):
+                spans.append(MatchSpan(start, end))
 
     for state_index, spans in line_spans.items():
-        states[state_index].match_spans_by_index[line_index] = tuple(spans)
+        _record_line_matches(states[state_index], line_index, tuple(spans), True)
 
 
 def _record_line_matches(
@@ -607,6 +633,7 @@ def _find_line_matches(
     cancellation: CancellationToken | None = None,
     folded_line: str | None = None,
     single: re.Match[str] | None = None,
+    excluded_suffix: str = "",
 ) -> tuple[tuple[MatchSpan, ...], bool]:
     """Return accepted spans and whether the line has any raw occurrence."""
 
@@ -618,6 +645,7 @@ def _find_line_matches(
             exclusion in folded_line for exclusion in folded_exclusions
         )
 
+    has_raw_match = False
     spans = []
     matches = (single,) if single is not None else expression.finditer(line)
     for match in checked(matches, cancellation):
@@ -631,7 +659,8 @@ def _find_line_matches(
             continue
         if is_excluded:
             return (), True
-        spans.append(MatchSpan(start, end))
+        has_raw_match = True
+        if not excluded_suffix or not line.startswith(excluded_suffix, end):
+            spans.append(MatchSpan(start, end))
 
-    accepted_spans = tuple(spans)
-    return accepted_spans, bool(accepted_spans)
+    return tuple(spans), has_raw_match

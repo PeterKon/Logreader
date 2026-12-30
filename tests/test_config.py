@@ -130,7 +130,6 @@ class LogreaderConfigTests(unittest.TestCase):
         )
         self.assertEqual(patterns[0].context, 5)
         self.assertEqual(patterns[1].context, 5)
-        self.assertEqual(patterns[1].excluded_substrings, ("error:",))
         self.assertEqual(config.regex_patterns, ())
         self.assertTrue(config.separate_entries)
         self.assertTrue(config.combined_view)
@@ -815,29 +814,37 @@ class LogreaderConfigTests(unittest.TestCase):
             {key: 1 for key in keys},
         )
 
-    def test_plain_warning_and_exception_do_not_duplicate_colon_matches(self):
-        config = LogreaderConfig(
-            enabled_patterns=(
-                "warning",
-                "warning_generic",
-                "exception",
-                "exception_generic",
-            )
+    def test_plain_patterns_skip_only_the_occurrence_followed_by_a_colon(self):
+        lines = (
+            "ERROR: disk error",
+            "Warning WARNING: warning",
+            "ß EXCEPTION: exception",
+            "ERROR: ERROR:",
+            "plain exception",
         )
-        analysis = analyze_lines(
-            [
-                "WARNING: colon form",
-                "A plain warning occurred",
-                "EXCEPTION: colon form",
-                "A plain exception occurred",
-            ],
-            config.search_patterns(),
-        )
+        expected = {
+            "error_colon": [(1, 0, 6), (4, 0, 6), (4, 7, 13)],
+            "error": [(1, 12, 17)],
+            "warning": [(2, 8, 16)],
+            "warning_generic": [(2, 0, 7), (2, 17, 24)],
+            "exception": [(3, 2, 12)],
+            "exception_generic": [(3, 13, 22), (5, 6, 15)],
+        }
+        # Adding a regex routes Unicode lines through the shared literal scan.
+        for regex in ((), (r"id=\d+",)):
+            config = LogreaderConfig(enabled_patterns=PAIRED_PATTERN_KEYS, regex_patterns=regex)
+            for combined in (False, True):
+                with self.subTest(regex=regex, combined=combined):
+                    result = analyze_lines(lines, config.search_patterns(), combined=combined)
+                    for key, matches in expected.items():
+                        self.assertEqual(list(result.iter_pattern_matches(key)), matches, key)
+                        self.assertEqual(result.category_occurrence_counts[key], len(matches), key)
 
-        self.assertEqual(analysis.category("warning").match_count, 1)
-        self.assertEqual(analysis.category("warning_generic").match_count, 1)
-        self.assertEqual(analysis.category("exception").match_count, 1)
-        self.assertEqual(analysis.category("exception_generic").match_count, 1)
+    def test_plain_error_alone_keeps_mixed_hits_and_stops_context_at_a_colon_only_line(self):
+        config = LogreaderConfig(enabled_patterns=("error",), context=2)
+        lines = ("ERROR: disk error", "retrying", "ERROR: offline")
+        result = analyze_lines(lines, config.search_patterns()).category("error")
+        self.assertEqual([line.number for line in result.excerpts[0].lines], [1, 2])
 
     def test_selected_and_custom_patterns_share_context_and_limits(self):
         config = LogreaderConfig(
