@@ -8,7 +8,7 @@ dynamic = ["version"]
 description = "Desktop application for finding errors and context in log files"
 readme = "README.md"
 requires-python = ">=3.10"
-license = "GPL-3.0-only"
+license = "GPL-3.0-only AND BSD-3-Clause AND OFL-1.1-RFN"
 license-files = [
     "LICENSE",
     "packaging/windows-x64/THIRD-PARTY-*.txt",
@@ -47,7 +47,7 @@ select = ["E9", "F", "I", "UP035", "B020", "PLR1704", "RUF021"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-logreader = ["assets/*.ico", "assets/*.png", "assets/*.svg"]
+logreader = ["assets/*.ico", "assets/*.png", "assets/*.svg", "assets/fonts/*.ttf", "assets/fonts/*.otf"]
 
 [tool.setuptools.dynamic]
 version = {attr = "logreader.__version__"}

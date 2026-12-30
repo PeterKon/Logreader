@@ -11,6 +11,7 @@ datas = [
     (str(icon), "logreader/assets"),
     (str(icon.with_suffix(".png")), "logreader/assets"),
     (str(icon.with_name("*.svg")), "logreader/assets"),
+    (str(icon.parent / "fonts"), "logreader/assets/fonts"),
     (str(root / "LICENSE"), "licenses/Logreader"),
     (str(notices / "THIRD-PARTY-*.txt"), "."),
     (str(notices / "licenses"), "licenses"),

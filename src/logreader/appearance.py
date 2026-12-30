@@ -9,7 +9,7 @@ from .filter_snapshot import object_fields
 from .local_storage import data_directory, write_json
 
 DEFAULT_FONT_FAMILY = "Courier New"
-FONT_PRESETS = {DEFAULT_FONT_FAMILY: 9, "Cascadia Mono": 9, "Consolas": 10}
+FONT_PRESETS = {DEFAULT_FONT_FAMILY: 9, "Consolas": 10, "Go Mono": 9, "Monaspace Xenon": 10}
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +47,8 @@ def load_default_appearance() -> AppearanceSettings | None:
     version = data.pop("version")
     if type(version) is not int or version not in (1, 2):
         raise ValueError("Unsupported default appearance version")
+    if data.get("font_family") == "Cascadia Mono":
+        data["font_family"] = DEFAULT_FONT_FAMILY
     return AppearanceSettings(**data)
 
 

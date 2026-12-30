@@ -112,7 +112,12 @@ from .menu_icons import (
 from .profile_menu import ProfileMenuController
 from .session_menu import SessionMenuController
 from .shortcut_reference import SHORTCUTS_TITLE, ShortcutReference
-from .theme import THEME_COLORS, analyze_icon, configure_action_button
+from .theme import (
+    THEME_COLORS,
+    analyze_icon,
+    configure_action_button,
+    register_viewer_fonts,
+)
 from .tip_icons import CLOSE_PATH
 from .title_bar import TitleBarWindow, TitleMenu
 from .tooltips import file_tip, set_tip, show_tip
@@ -884,6 +889,7 @@ class LogreaderWindow(TitleBarWindow):
 
     def __init__(self, *, show_performance: bool = False) -> None:
         super().__init__()
+        register_viewer_fonts()
         self._menu_theme = MenuTheme(self)
         self.setWindowIcon(application_icon())
         self._show_performance = show_performance

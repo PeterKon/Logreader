@@ -5,6 +5,16 @@ source/Logreader-v1.0-source.zip. The same source ZIP is a release asset.
 Its BUILD.txt identifies the Python version and build commands; pinned
 Python package versions are in packaging/windows-x64/build-constraints.txt.
 
+Unmodified fonts and their upstream licenses:
+
+Go Mono 2.010 (Regular and Bold, golang.org/x/image v0.49.0):
+https://github.com/golang/image/tree/v0.49.0/font/gofont/ttfs
+https://github.com/golang/image/blob/v0.49.0/font/gofont/ttfs/README
+
+Monaspace Xenon 1.400 (Regular and Bold, static OpenType fonts):
+https://github.com/githubnext/monaspace/tree/v1.400/fonts/Static%20Fonts/Monaspace%20Xenon
+https://github.com/githubnext/monaspace/blob/v1.400/LICENSE
+
 The upstream components below are distributed without project modifications.
 Their exact-version source archives include their build scripts and notices.
 Qt sources include the third-party code embedded in the respective modules.

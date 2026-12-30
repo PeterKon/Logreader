@@ -425,29 +425,33 @@ class TabTests(unittest.TestCase):
         self.window.show()
         menu = self.window._font_menu
         self.assertEqual([a.text() for a in menu.actions()],
-                         ["Courier New (9pt)", "Cascadia Mono (9pt)", "Consolas (10pt)"])
-        courier, cascadia, consolas = menu.actions()
-        # The offscreen platform may not have the Windows font families.
-        with patch.object(QFontDatabase, "hasFamily", return_value=True):
+                         ["Courier New (9pt)", "Consolas (10pt)", "Go Mono (9pt)", "Monaspace Xenon (10pt)"])
+        courier, _, go_mono, xenon = menu.actions()
+        for action in (go_mono, xenon):
+            self.assertTrue({"Regular", "Bold"}.issubset(QFontDatabase.styles(action.data())))
+        # Only the system fonts may be missing on the offscreen platform.
+        has_family = QFontDatabase.hasFamily
+        with patch.object(QFontDatabase, "hasFamily", lambda name: name == "Courier New" or has_family(name)):
             page = self.open_log("fonts.log")
             view = page.results_view
             self.assertTrue(courier.isChecked())
             self.assertEqual(view.editor.font().family(), "Courier New")
             self.assertEqual(view.editor.font().pointSizeF(), 9)
-            cascadia.trigger()
-            self.assertEqual(view.source_view.editor.font().family(), "Cascadia Mono")
+            go_mono.trigger()
+            self.assertEqual(view.source_view.editor.font().family(), "Go Mono")
+            self.assertEqual(view.source_view.editor.font().pointSizeF(), 9)
             view.set_source_active(True)
             wait_source(view)
-            consolas.trigger()
+            xenon.trigger()
             view.zoom(2)
             self.assertEqual(view.editor.font().pointSizeF(), 12)
             second = self.open_log("second.log")
             self.assertTrue(courier.isChecked())
             self.window._select_document(page)
-            self.assertTrue(consolas.isChecked())
+            self.assertTrue(xenon.isChecked())
             self.window._reset_zoom_action.trigger()
             for editor in (view.editor, view.source_view.editor):
-                self.assertEqual(editor.font().family(), "Consolas")
+                self.assertEqual(editor.font().family(), "Monaspace Xenon")
                 self.assertEqual(editor.font().pointSizeF(), 10)
             self.assertEqual(second.results_view.editor.font().family(), "Courier New")
 

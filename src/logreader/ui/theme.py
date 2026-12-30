@@ -1,5 +1,8 @@
 """Theme colors and small visual helpers for the Logreader interface."""
 
+from functools import cache
+from pathlib import Path
+
 from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import (
     QColor,
@@ -88,6 +91,13 @@ THEME_COLORS = {
 
 
 _RESULT_DIVIDER_HEIGHT = 21
+
+
+@cache
+def register_viewer_fonts() -> None:
+    directory = Path(__file__).resolve().parents[1] / "assets" / "fonts"
+    for name in ("Go-Mono.ttf", "Go-Mono-Bold.ttf", "MonaspaceXenon-Regular.otf", "MonaspaceXenon-Bold.otf"):
+        QFontDatabase.addApplicationFont(str(directory / name))
 
 
 def viewer_font(family: str = DEFAULT_FONT_FAMILY, points: float | None = None) -> QFont:

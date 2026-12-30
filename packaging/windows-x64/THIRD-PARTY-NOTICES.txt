@@ -4,6 +4,18 @@ Logreader is licensed under GNU GPL version 3 only. See LICENSE.
 Third-party components retain their respective copyrights and licenses.
 The license terms for one component do not apply to unrelated components.
 
+Go Mono 2.010
+-------------
+Copyright (c) 2016 Bigelow & Holmes Inc. All rights reserved.
+The unmodified Regular and Bold fonts are distributed under the BSD
+3-Clause license. See licenses/Go-Mono-2.010.txt for the full terms.
+
+Monaspace Xenon 1.400
+---------------------
+Copyright (c) 2023, GitHub. The unmodified Regular and Bold fonts are
+distributed under the SIL Open Font License 1.1. See
+licenses/Monaspace-Xenon-1.400.txt for the reserved font names and full terms.
+
 Qt, PySide6 and Shiboken6 6.11.2
 ------------------------------
 Copyright (C) The Qt Company Ltd. and other contributors.
