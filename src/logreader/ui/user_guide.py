@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import (
     QBoxLayout,
+    QButtonGroup,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -16,9 +17,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .menu_icons import BOOK_PATH
+from ..core import SearchPattern, analyze_lines
+from .filter_panel import VisibleCheckBox
+from .menu_icons import BOOK_PATH, FILE_PATH, menu_icon
 from .theme import THEME_COLORS as C
 from .topic_dialog import TopicDialog
+from .widgets.search_widgets import search_count_text
 
 GUIDE_TITLE = "User guide"
 
@@ -48,6 +52,21 @@ _GUIDE_STYLE = f"""
     }}
     QPushButton#samplePattern:hover, QPushButton#samplePattern:focus {{ background: {C['summary_hover']}; }}
     QPushButton#samplePattern:checked {{ background: {C['selection']}; }}
+    QFrame#sampleChoices {{ background: {C['ui_caption']}; border: 1px solid {C['ui_border']}; border-radius: 6px; }}
+    QPushButton#sampleContext, QPushButton#sampleSource {{
+        font-size: 13px; min-width: 32px; min-height: 26px; padding: 0;
+        background: transparent; border: 1px solid transparent; border-radius: 4px;
+    }}
+    QPushButton#sampleContext:checked, QPushButton#sampleSource {{
+        background: {C['selection']}; border-color: {C['ui_accent']}; font-weight: 600;
+    }}
+    QPushButton#sampleSource {{ min-width: 110px; min-height: 30px; }}
+    QPushButton#sampleContext:hover, QPushButton#sampleSource:hover {{ background: {C['ui_button_hover']}; }}
+    QPushButton#sampleContext:focus, QPushButton#sampleSource:focus {{ border: 1px dashed {C['ui_text']}; }}
+    QFrame#selectedLine {{ background: {C['summary_active']}; border-left: 3px solid {C['ui_accent']}; }}
+    QCheckBox {{ color: {C['ui_menu_text']}; font-size: 13px; }}
+    QCheckBox::indicator:checked {{ background: {C['ui_primary']}; }}
+    QCheckBox::indicator:focus {{ border: 1px dashed {C['ui_text']}; }}
     QLabel#caption, QFrame#related QLabel {{ color: {C['ui_menu_number']}; font-size: 13px; }}
     QFrame#related {{ border-top: 1px solid {C['ui_border']}; }}
     QFrame#related QPushButton {{
@@ -204,25 +223,191 @@ class _ExampleResults(QFrame):
         )
 
 
-def _rule_examples():
-    frame = QFrame()
-    frame.setObjectName("example")
-    frame.setAccessibleName("Which printer errors count as matches?")
-    grid = QGridLayout(frame)
-    grid.setContentsMargins(12, 10, 12, 10)
-    grid.setSpacing(6)
-    grid.setColumnStretch(0, 3)
-    grid.setColumnStretch(1, 2)
-    for i, (line, result) in enumerate((
-        ('<span class="match">ERROR:</span> Printer offline', '<span class="matched">Counted</span>'),
-        ("ERROR: Scanner offline", "Skipped (no “Printer”)"),
-        ("ERROR: Test printer offline", "Skipped (has “Test”)"),
-    )):
-        grid.addWidget(_label(line, "log"), i, 0)
-        caption = _label(result, "caption")
-        caption.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        grid.addWidget(caption, i, 1)
-    return frame
+_PRINTER_LOG = (
+    "Loading network settings",
+    "Firewall blocked port 9100",
+    "Connecting to printer",
+    "ERROR: Connection refused",
+    "Trying again in 5 seconds",
+    "Checking network",
+    "Connecting to printer",
+    "ERROR: Printer offline",
+    "Switching to backup printer",
+    "Print job complete",
+)
+
+
+class _LogExample(QWidget):
+    def __init__(self, name, lines, first, *, selected=None):
+        super().__init__()
+        self.setAccessibleName(name)
+        self.lines = dict(enumerate(lines, first))
+        self.first = first
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 2, 0, 2)
+        layout.setSpacing(9)
+        self.controls = QHBoxLayout()
+        layout.addLayout(self.controls)
+        frame = QFrame()
+        frame.setObjectName("example")
+        layout.addWidget(frame)
+        body = QVBoxLayout(frame)
+        body.setContentsMargins(0, 0, 0, 7)
+        body.setSpacing(0)
+        summary = QFrame()
+        summary.setObjectName("exampleSummary")
+        header = QHBoxLayout(summary)
+        header.setContentsMargins(12, 8, 12, 8)
+        self.total = _label("", "total")
+        self.detail = _label("", "caption")
+        self.detail.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        header.addWidget(self.total)
+        header.addWidget(self.detail, 1)
+        body.addWidget(summary)
+        body.addSpacing(7)
+        self.rows = {}
+        for number in self.lines:
+            row = QFrame()
+            if number == selected:
+                row.setObjectName("selectedLine")
+            cells = QHBoxLayout(row)
+            cells.setSpacing(10)
+            number_label = _label(str(number), "lineNumber")
+            number_label.setWordWrap(False)
+            message = _label("", "log")
+            caption = _label("", "caption")
+            caption.setWordWrap(False)
+            cells.addWidget(number_label, 0, Qt.AlignmentFlag.AlignTop)
+            cells.addWidget(message, 1)
+            cells.addWidget(caption, 0, Qt.AlignmentFlag.AlignTop)
+            body.addWidget(row)
+            self.rows[number] = row, message, caption
+
+    def _analyze(self, context: int, *filters: SearchPattern) -> tuple[list[int], set[int]]:
+        patterns = (SearchPattern("error", "ERROR:", context=context), *filters)
+        result = analyze_lines(self.lines.values(), patterns, line_offset=self.first - 1).category("error")
+        shown = [line for excerpt in result.excerpts for line in excerpt.lines]
+        return [line.number for line in shown], {line.number for line in shown if line.is_match}
+
+    def _display(self, matches, captions, detail, *, title=None):
+        self.total.setText(title or search_count_text(len(matches)))
+        self.detail.setText(detail)
+        previous = None
+        for number, (row, message, caption) in self.rows.items():
+            row.setVisible(number in captions)
+            if number not in captions:
+                continue
+            gap = previous is not None and number > previous + 1
+            row.layout().setContentsMargins(12, 12 if gap else 3, 12, 3)
+            previous = number
+            text = self.lines[number]
+            if number in matches:
+                text = text.replace("ERROR:", '<span class="match">ERROR:</span>')
+                text = f'<span class="matched">{text}</span>'
+            message.setText(_TEXT_STYLE + text)
+            caption.setText(_TEXT_STYLE + captions[number])
+
+
+class _ContextExample(_LogExample):
+    def __init__(self):
+        super().__init__("Example of context around two matches", _PRINTER_LOG, 39)
+        self.controls.addWidget(_label("Context around matches", "sampleLabel"), 1)
+        choices = QFrame()
+        choices.setObjectName("sampleChoices")
+        buttons = QHBoxLayout(choices)
+        buttons.setContentsMargins(3, 3, 3, 3)
+        buttons.setSpacing(3)
+        self.group = QButtonGroup(self)
+        for value in range(3):
+            button = _link_button()
+            button.setObjectName("sampleContext")
+            button.setText(str(value))
+            button.setAccessibleName(f"Context around matches: {value}")
+            button.setCheckable(True)
+            self.group.addButton(button, value)
+            buttons.addWidget(button)
+        self.controls.addWidget(choices)
+        self.group.button(1).setChecked(True)
+        self.group.idClicked.connect(self._show_context)
+        self._show_context(1)
+
+    def _show_context(self, context):
+        shown, matches = self._analyze(context)
+        captions = {}
+        for number in shown:
+            if number in matches:
+                captions[number] = '<span class="matched">Match</span>'
+            elif sum(abs(number - hit) <= context for hit in matches) > 1:
+                captions[number] = '<span class="accent">Shared context</span>'
+            else:
+                captions[number] = "Context"
+        self._display(matches, captions, f"{len(shown)} lines shown")
+
+
+class _SourceExample(_LogExample):
+    def __init__(self):
+        super().__init__("Example of line 42 in results and source", _PRINTER_LOG[:7], 39, selected=42)
+        icon = QLabel()
+        icon.setPixmap(menu_icon(FILE_PATH, enabled_color=C["ui_menu_text"]).pixmap(16, 16))
+        self.controls.addWidget(icon)
+        self.controls.addWidget(_label("printer.log", "sampleLabel"), 1)
+        self.switch = _link_button()
+        self.switch.setObjectName("sampleSource")
+        self.switch.setCheckable(True)
+        self.switch.toggled.connect(self._show_source)
+        self.controls.addWidget(self.switch)
+        self._show_source(False)
+
+    def _show_source(self, source):
+        self.switch.setText("Go to results" if source else "Show in source")
+        shown, matches = (self.lines, set()) if source else self._analyze(1)
+        captions = {number: "Selected" if number == 42 else "" for number in shown}
+        self._display(matches, captions, "Line 42", title="Source" if source else "Results")
+
+
+class _FilterExample(_LogExample):
+    def __init__(self):
+        super().__init__("Which printer errors count as matches?", (
+            "ERROR: Scanner offline",
+            "ERROR: Printer offline",
+            "ERROR: Test printer offline",
+            "Printer ready",
+        ), 31)
+        self.exclusive = VisibleCheckBox("Exclusive “Printer”")
+        self.exclude = VisibleCheckBox("Exclude “Test”")
+        self.controls.setSpacing(14)
+        for box in (self.exclusive, self.exclude):
+            box.setChecked(True)
+            self.controls.addWidget(box)
+        self.controls.addStretch()
+        self.context = VisibleCheckBox("Show results with 1 line of context")
+        self.layout().addWidget(self.context, 0, Qt.AlignmentFlag.AlignLeft)
+        for box in (self.exclusive, self.exclude, self.context):
+            box.setCursor(Qt.CursorShape.PointingHandCursor)
+            box.toggled.connect(self._refresh)
+        self._refresh()
+
+    def _refresh(self):
+        filters = []
+        if self.exclusive.isChecked():
+            filters.append(SearchPattern("printer", "Printer", exclusive=True))
+        if self.exclude.isChecked():
+            filters.append(SearchPattern("test", "Test", exclude=True))
+        context = self.context.isChecked()
+        shown, matches = self._analyze(1, *filters)
+        captions = {}
+        for number in (shown if context else self.lines):
+            if number in matches:
+                captions[number] = '<span class="matched">Counted</span>'
+            elif context:
+                captions[number] = "Context only"
+            elif "ERROR:" not in self.lines[number]:
+                captions[number] = "No “ERROR:”"
+            elif "Test" in self.lines[number]:
+                captions[number] = "Has “Test”"
+            else:
+                captions[number] = "No “Printer”"
+        self._display(matches, captions, "Results · ERROR:" if context else "Search pattern · ERROR:")
 
 
 def _scan_range():
@@ -399,6 +584,7 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
                     "Right-click the line in the results and choose <b>Show in source</b>.",
                     "When you’re finished reading, click <b>Go to results</b> to return to where you were.",
                 ),
+                _SourceExample(),
             ),
             _section(
                 "Go to a particular line",
@@ -532,7 +718,7 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
                     "Right-click <code>Test</code> in the list and choose <b>Exclude</b>.",
                     "Click <b>Analyze</b>.",
                 ),
-                _rule_examples(),
+                _FilterExample(),
             ),
             _section(
                 "What do the three choices mean?",
@@ -563,6 +749,7 @@ def _article_groups() -> Iterator[tuple[str | None, dict[str, _Article]]]:
                 "For example, enter <b>2</b> to see up to two lines before the match and two lines after it. "
                 "Nearby matches can share the same lines.",
                 "Enter <b>0</b> to see only the lines containing matches.",
+                _ContextExample(),
             ),
             _section(
                 "Change the order of the results",

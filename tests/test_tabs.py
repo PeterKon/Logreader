@@ -18,7 +18,12 @@ try:
         Qt,
         QThreadPool,
     )
-    from PySide6.QtGui import QKeySequence, QTextCursor, QWheelEvent
+    from PySide6.QtGui import (
+        QKeySequence,
+        QTextCursor,
+        QTextDocumentFragment,
+        QWheelEvent,
+    )
     from PySide6.QtTest import QSignalSpy, QTest
     from PySide6.QtWidgets import (
         QCheckBox,
@@ -40,7 +45,12 @@ try:
     from logreader.ui.qt_app import LogreaderWindow
     from logreader.ui.shortcut_reference import ShortcutReference
     from logreader.ui.theme import THEME_COLORS
-    from logreader.ui.user_guide import UserGuideDialog
+    from logreader.ui.user_guide import (
+        UserGuideDialog,
+        _ContextExample,
+        _FilterExample,
+        _SourceExample,
+    )
     from qt_helpers import (
         capture_analysis,
         click_summary_count,
@@ -554,6 +564,62 @@ class TabTests(unittest.TestCase):
         QTest.keyClick(refused, Qt.Key.Key_Space)
         self.assertFalse(refused.isChecked())
         self.assertEqual(view._search_input.text(), "database")
+
+    def guide_example(self, topic, example_type):
+        self.window.show()
+        self.window._show_user_guide()
+        dialog = self.window.findChild(UserGuideDialog)
+        dialog._select_topic(topic)
+        return dialog.pages.currentWidget().findChild(example_type)
+
+    def example_captions(self, example):
+        return {
+            number: QTextDocumentFragment.fromHtml(caption.text()).toPlainText()
+            for number, (row, _, caption) in example.rows.items() if row.isVisible()
+        }
+
+    def test_guide_context_example_merges_overlapping_lines(self):
+        example = self.guide_example("Context and layout", _ContextExample)
+        self.assertEqual(list(self.example_captions(example)), [41, 42, 43, 45, 46, 47])
+        QTest.mouseClick(example.group.button(0), Qt.MouseButton.LeftButton)
+        self.assertEqual(self.example_captions(example), {42: "Match", 46: "Match"})
+        QTest.mouseClick(example.group.button(2), Qt.MouseButton.LeftButton)
+        captions = self.example_captions(example)
+        self.assertEqual(list(captions), list(range(40, 49)))
+        self.assertEqual(captions[44], "Shared context")
+        self.assertEqual(example.detail.text(), "9 lines shown")
+
+    def test_guide_source_example_keeps_the_selected_line_and_leaves_the_log_in_results(self):
+        view = self.open_log("example.log").results_view
+        example = self.guide_example("Results and source", _SourceExample)
+        results = {41: "", 42: "Selected", 43: ""}
+        self.assertEqual(self.example_captions(example), results)
+        QTest.mouseClick(example.switch, Qt.MouseButton.LeftButton)
+        source = self.example_captions(example)
+        self.assertEqual(list(source), list(range(39, 46)))
+        self.assertEqual(source[42], "Selected")
+        self.assertFalse(view.source_active)
+        example.switch.setFocus()
+        QTest.keyClick(example.switch, Qt.Key.Key_Return)
+        self.assertEqual(self.example_captions(example), results)
+
+    def test_guide_line_filters_distinguish_counted_errors_from_context(self):
+        panel = self.open_log("example.log").filter_panel
+        original = panel.capture_snapshot()
+        example = self.guide_example("Line filters", _FilterExample)
+        self.assertEqual(self.example_captions(example), {
+            31: "No “Printer”", 32: "Counted", 33: "Has “Test”", 34: "No “ERROR:”",
+        })
+        example.context.click()
+        self.assertEqual(self.example_captions(example), {31: "Context only", 32: "Counted", 33: "Context only"})
+        self.assertEqual(example.total.text(), "1 match")
+        example.exclude.click()
+        self.assertEqual(self.example_captions(example), {
+            31: "Context only", 32: "Counted", 33: "Counted", 34: "Context only",
+        })
+        example.exclusive.click()
+        self.assertEqual(example.total.text(), "3 matches")
+        self.assertEqual(panel.capture_snapshot(), original)
 
     def test_mouse_shortcut_selection_marks_only_the_edge_and_updates_the_diagram(self):
         self.window.show()
