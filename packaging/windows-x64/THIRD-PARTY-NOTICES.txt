@@ -22,6 +22,18 @@ Copyright 2015 The Courier Prime Project Authors (https://github.com/quoteunquot
 The unmodified Regular and Bold fonts are distributed under the SIL Open
 Font License 1.1. See licenses/Courier-Prime-3.018.txt for the full terms.
 
+Cousine 1.241
+-------------
+Copyright 2026 The Cousine Project Authors (https://github.com/googlefonts/cousine).
+The unmodified Regular and Bold fonts are distributed under the SIL Open
+Font License 1.1. See licenses/Cousine-1.241.txt for the full terms.
+
+Inconsolata 3.001
+-----------------
+Copyright 2006 The Inconsolata Project Authors (https://github.com/cyrealtype/Inconsolata).
+The unmodified variable font is distributed under the SIL Open Font
+License 1.1. See licenses/Inconsolata-3.001.txt for the full terms.
+
 Qt, PySide6 and Shiboken6 6.11.2
 ------------------------------
 Copyright (C) The Qt Company Ltd. and other contributors.

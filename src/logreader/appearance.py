@@ -15,6 +15,8 @@ FONT_PRESETS = {
     "Go Mono": 9,
     "Monaspace Xenon": 9,
     "Courier Prime": 9,
+    "Cousine": 9,
+    "Inconsolata": 10,
 }
 
 

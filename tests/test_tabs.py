@@ -426,9 +426,10 @@ class TabTests(unittest.TestCase):
         menu = self.window._font_menu
         self.assertEqual([a.text() for a in menu.actions()], [
             "Courier New (9pt)", "Consolas (9pt)", "Go Mono (9pt)", "Monaspace Xenon (9pt)", "Courier Prime (9pt)",
+            "Cousine (9pt)", "Inconsolata (10pt)",
         ])
-        courier, _, go_mono, xenon, prime = menu.actions()
-        for action in (go_mono, xenon, prime):
+        courier, _, *bundled_nine_pt, inconsolata = menu.actions()
+        for action in (*bundled_nine_pt, inconsolata):
             self.assertTrue({"Regular", "Bold"}.issubset(QFontDatabase.styles(action.data())))
         # Only the system fonts may be missing on the offscreen platform.
         has_family = QFontDatabase.hasFamily
@@ -438,23 +439,23 @@ class TabTests(unittest.TestCase):
             self.assertTrue(courier.isChecked())
             self.assertEqual(view.editor.font().family(), "Courier New")
             self.assertEqual(view.editor.font().pointSizeF(), 9)
-            for action in (go_mono, prime):
+            for action in bundled_nine_pt:
                 action.trigger()
                 self.assertEqual(view.source_view.editor.font().family(), action.data())
                 self.assertEqual(view.source_view.editor.font().pointSizeF(), 9)
             view.set_source_active(True)
             wait_source(view)
-            xenon.trigger()
+            inconsolata.trigger()
             view.zoom(2)
-            self.assertEqual(view.editor.font().pointSizeF(), 11)
+            self.assertEqual(view.editor.font().pointSizeF(), 12)
             second = self.open_log("second.log")
             self.assertTrue(courier.isChecked())
             self.window._select_document(page)
-            self.assertTrue(xenon.isChecked())
+            self.assertTrue(inconsolata.isChecked())
             self.window._reset_zoom_action.trigger()
             for editor in (view.editor, view.source_view.editor):
-                self.assertEqual(editor.font().family(), "Monaspace Xenon")
-                self.assertEqual(editor.font().pointSizeF(), 9)
+                self.assertEqual(editor.font().family(), "Inconsolata")
+                self.assertEqual(editor.font().pointSizeF(), 10)
             self.assertEqual(second.results_view.editor.font().family(), "Courier New")
 
     def test_courier_prime_spacing_tracks_zoom_in_both_editors(self):

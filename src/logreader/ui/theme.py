@@ -101,6 +101,8 @@ def register_viewer_fonts() -> None:
         "Go-Mono.ttf", "Go-Mono-Bold.ttf",
         "MonaspaceXenon-Regular.otf", "MonaspaceXenon-Bold.otf",
         "CourierPrime-Regular.ttf", "CourierPrime-Bold.ttf",
+        "Cousine-Regular.ttf", "Cousine-Bold.ttf",
+        "Inconsolata-Variable.ttf",
     ):
         QFontDatabase.addApplicationFont(str(directory / name))
 
