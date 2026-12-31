@@ -20,6 +20,7 @@ FONT_GROUPS = {
         "Consolas": 9,
         "Cousine": 9,
         "Inconsolata": 10,
+        "Lucida Sans Typewriter": 9,
     },
 }
 FONT_PRESETS = {family: points for group in FONT_GROUPS.values() for family, points in group.items()}

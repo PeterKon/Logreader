@@ -426,22 +426,23 @@ class TabTests(unittest.TestCase):
         menu = self.window._font_menu
         self.assertEqual([a.text() for a in menu.actions()], [
             "Serif", "Courier New (9pt)", "Courier Prime (9pt)", "Go Mono (9pt)", "Monaspace Xenon (9pt)",
-            "Sans serif", "Consolas (9pt)", "Cousine (9pt)", "Inconsolata (10pt)",
+            "Sans serif", "Consolas (9pt)", "Cousine (9pt)", "Inconsolata (10pt)", "Lucida Sans Typewriter (9pt)",
         ])
-        serif, courier, prime, go_mono, xenon, sans_serif, _, cousine, inconsolata = menu.actions()
+        serif, courier, prime, go_mono, xenon, sans_serif, _, cousine, inconsolata, lucida = menu.actions()
         bundled_nine_pt = (prime, go_mono, xenon, cousine)
         for action in (*bundled_nine_pt, inconsolata):
             self.assertTrue({"Regular", "Bold"}.issubset(QFontDatabase.styles(action.data())))
         # Only the system fonts may be missing on the offscreen platform.
         has_family = QFontDatabase.hasFamily
-        with patch.object(QFontDatabase, "hasFamily", lambda name: name == "Courier New" or has_family(name)):
+        system_fonts = {"Courier New", "Consolas", "Lucida Sans Typewriter"}
+        with patch.object(QFontDatabase, "hasFamily", lambda name: name in system_fonts or has_family(name)):
             page = self.open_log("fonts.log")
             view = page.results_view
             self.assertFalse(serif.isEnabled() or sans_serif.isEnabled())
             self.assertTrue(courier.isChecked())
             self.assertEqual(view.editor.font().family(), "Courier New")
             self.assertEqual(view.editor.font().pointSizeF(), 9)
-            for action in bundled_nine_pt:
+            for action in (*bundled_nine_pt, lucida):
                 action.trigger()
                 self.assertEqual(view.source_view.editor.font().family(), action.data())
                 self.assertEqual(view.source_view.editor.font().pointSizeF(), 9)
