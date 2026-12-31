@@ -8,6 +8,7 @@ from PySide6.QtGui import (
     QColor,
     QFont,
     QFontDatabase,
+    QFontMetricsF,
     QIcon,
     QPainter,
     QPainterPath,
@@ -96,7 +97,11 @@ _RESULT_DIVIDER_HEIGHT = 21
 @cache
 def register_viewer_fonts() -> None:
     directory = Path(__file__).resolve().parents[1] / "assets" / "fonts"
-    for name in ("Go-Mono.ttf", "Go-Mono-Bold.ttf", "MonaspaceXenon-Regular.otf", "MonaspaceXenon-Bold.otf"):
+    for name in (
+        "Go-Mono.ttf", "Go-Mono-Bold.ttf",
+        "MonaspaceXenon-Regular.otf", "MonaspaceXenon-Bold.otf",
+        "CourierPrime-Regular.ttf", "CourierPrime-Bold.ttf",
+    ):
         QFontDatabase.addApplicationFont(str(directory / name))
 
 
@@ -107,6 +112,11 @@ def viewer_font(family: str = DEFAULT_FONT_FAMILY, points: float | None = None) 
     elif QFontDatabase.hasFamily(DEFAULT_FONT_FAMILY):
         font.setFamily(DEFAULT_FONT_FAMILY)
     font.setPointSizeF(FONT_PRESETS[family] if points is None else points)
+    if font.family() == "Courier Prime" and font.pointSizeF() == 9:
+        # Vertical hinting gives 14 px rows at 96 dpi. Preserve the original column width.
+        width = QFontMetricsF(font).horizontalAdvance("0")
+        font.setHintingPreference(QFont.HintingPreference.PreferVerticalHinting)
+        font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, width - QFontMetricsF(font).horizontalAdvance("0"))
     return font
 
 

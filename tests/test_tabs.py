@@ -45,7 +45,7 @@ try:
     from logreader.ui.about import AboutDialog
     from logreader.ui.qt_app import LogreaderWindow
     from logreader.ui.shortcut_reference import ShortcutReference
-    from logreader.ui.theme import THEME_COLORS
+    from logreader.ui.theme import THEME_COLORS, viewer_font
     from logreader.ui.user_guide import (
         UserGuideDialog,
         _ContextExample,
@@ -424,10 +424,11 @@ class TabTests(unittest.TestCase):
     def test_font_presets_follow_the_tab_and_set_the_zoom_reset_size(self):
         self.window.show()
         menu = self.window._font_menu
-        self.assertEqual([a.text() for a in menu.actions()],
-                         ["Courier New (9pt)", "Consolas (10pt)", "Go Mono (9pt)", "Monaspace Xenon (10pt)"])
-        courier, _, go_mono, xenon = menu.actions()
-        for action in (go_mono, xenon):
+        self.assertEqual([a.text() for a in menu.actions()], [
+            "Courier New (9pt)", "Consolas (9pt)", "Go Mono (9pt)", "Monaspace Xenon (9pt)", "Courier Prime (9pt)",
+        ])
+        courier, _, go_mono, xenon, prime = menu.actions()
+        for action in (go_mono, xenon, prime):
             self.assertTrue({"Regular", "Bold"}.issubset(QFontDatabase.styles(action.data())))
         # Only the system fonts may be missing on the offscreen platform.
         has_family = QFontDatabase.hasFamily
@@ -437,14 +438,15 @@ class TabTests(unittest.TestCase):
             self.assertTrue(courier.isChecked())
             self.assertEqual(view.editor.font().family(), "Courier New")
             self.assertEqual(view.editor.font().pointSizeF(), 9)
-            go_mono.trigger()
-            self.assertEqual(view.source_view.editor.font().family(), "Go Mono")
-            self.assertEqual(view.source_view.editor.font().pointSizeF(), 9)
+            for action in (go_mono, prime):
+                action.trigger()
+                self.assertEqual(view.source_view.editor.font().family(), action.data())
+                self.assertEqual(view.source_view.editor.font().pointSizeF(), 9)
             view.set_source_active(True)
             wait_source(view)
             xenon.trigger()
             view.zoom(2)
-            self.assertEqual(view.editor.font().pointSizeF(), 12)
+            self.assertEqual(view.editor.font().pointSizeF(), 11)
             second = self.open_log("second.log")
             self.assertTrue(courier.isChecked())
             self.window._select_document(page)
@@ -452,8 +454,29 @@ class TabTests(unittest.TestCase):
             self.window._reset_zoom_action.trigger()
             for editor in (view.editor, view.source_view.editor):
                 self.assertEqual(editor.font().family(), "Monaspace Xenon")
-                self.assertEqual(editor.font().pointSizeF(), 10)
+                self.assertEqual(editor.font().pointSizeF(), 9)
             self.assertEqual(second.results_view.editor.font().family(), "Courier New")
+
+    def test_courier_prime_spacing_tracks_zoom_in_both_editors(self):
+        self.window.show()
+        view = self.open_log("spacing.log", "0123456789\nERROR: example\n").results_view
+        view.set_viewer_font("Courier Prime")
+        view.set_source_active(True)
+        wait_source(view)
+        source = view.source_view.editor
+        preset = source.font()
+        view.zoom(1)
+        self.assertEqual(view.editor.font(), viewer_font("Courier Prime", 10))
+        view.zoom(-1)
+        self.assertEqual(source.font(), preset)
+        self.assertEqual(view.editor.font(), preset)
+        if os.name == "nt" and source.logicalDpiY() == 96 and source.devicePixelRatioF() == 1:
+            cursor = QTextCursor(source.document().firstBlock())
+            origin = source.cursorRect(cursor).topLeft()
+            cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock)
+            self.assertEqual(source.cursorRect(cursor).x() - origin.x(), 70)
+            cursor.movePosition(QTextCursor.MoveOperation.NextBlock)
+            self.assertEqual(source.cursorRect(cursor).y() - origin.y(), 14)
 
     def test_zoom_menu_updates_both_editors_in_only_the_active_tab(self):
         zoom_in, zoom_out, reset = self.window._zoom_menu.actions()

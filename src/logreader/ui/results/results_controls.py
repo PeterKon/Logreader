@@ -497,8 +497,14 @@ class ResultsControls(QWidget):
             source = self.source_view.editor
             active, other = (source, self._editor) if self.source_active else (self._editor, source)
             if watched is active and other.font() != active.font():
-                # Keep font selection and Ctrl+wheel zoom in sync in one layout pass.
-                other.setFont(active.font())
+                font = active.font()
+                # Qt's native zoom keeps the previous size's hinting and letter spacing.
+                if font.family() == "Courier Prime" and font.pointSizeF() != other.font().pointSizeF():
+                    font = viewer_font(font.family(), font.pointSizeF())
+                other.setFont(font)
+                if active.font() != font:
+                    active.setFont(font)
+                    return True
         if event.type() == QEvent.Type.Wheel and self._handle_search_wheel(event):
             return True
         if (event.type() == QEvent.Type.KeyPress and watched is self._search_input

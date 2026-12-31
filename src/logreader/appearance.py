@@ -9,7 +9,13 @@ from .filter_snapshot import object_fields
 from .local_storage import data_directory, write_json
 
 DEFAULT_FONT_FAMILY = "Courier New"
-FONT_PRESETS = {DEFAULT_FONT_FAMILY: 9, "Consolas": 10, "Go Mono": 9, "Monaspace Xenon": 10}
+FONT_PRESETS = {
+    DEFAULT_FONT_FAMILY: 9,
+    "Consolas": 9,
+    "Go Mono": 9,
+    "Monaspace Xenon": 9,
+    "Courier Prime": 9,
+}
 
 
 @dataclass(frozen=True, slots=True)

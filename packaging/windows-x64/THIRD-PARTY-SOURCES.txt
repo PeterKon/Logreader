@@ -15,6 +15,10 @@ Monaspace Xenon 1.400 (Regular and Bold, static OpenType fonts):
 https://github.com/githubnext/monaspace/tree/v1.400/fonts/Static%20Fonts/Monaspace%20Xenon
 https://github.com/githubnext/monaspace/blob/v1.400/LICENSE
 
+Courier Prime 3.018 (Regular and Bold, static TrueType fonts):
+https://github.com/google/fonts/tree/bbcb71895cd42f069251dc10bdae47147adfc479/ofl/courierprime
+https://github.com/google/fonts/blob/bbcb71895cd42f069251dc10bdae47147adfc479/ofl/courierprime/OFL.txt
+
 The upstream components below are distributed without project modifications.
 Their exact-version source archives include their build scripts and notices.
 Qt sources include the third-party code embedded in the respective modules.
