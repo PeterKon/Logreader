@@ -425,10 +425,11 @@ class TabTests(unittest.TestCase):
         self.window.show()
         menu = self.window._font_menu
         self.assertEqual([a.text() for a in menu.actions()], [
-            "Courier New (9pt)", "Consolas (9pt)", "Go Mono (9pt)", "Monaspace Xenon (9pt)", "Courier Prime (9pt)",
-            "Cousine (9pt)", "Inconsolata (10pt)",
+            "Serif", "Courier New (9pt)", "Courier Prime (9pt)", "Go Mono (9pt)", "Monaspace Xenon (9pt)",
+            "Sans serif", "Consolas (9pt)", "Cousine (9pt)", "Inconsolata (10pt)",
         ])
-        courier, _, *bundled_nine_pt, inconsolata = menu.actions()
+        serif, courier, prime, go_mono, xenon, sans_serif, _, cousine, inconsolata = menu.actions()
+        bundled_nine_pt = (prime, go_mono, xenon, cousine)
         for action in (*bundled_nine_pt, inconsolata):
             self.assertTrue({"Regular", "Bold"}.issubset(QFontDatabase.styles(action.data())))
         # Only the system fonts may be missing on the offscreen platform.
@@ -436,6 +437,7 @@ class TabTests(unittest.TestCase):
         with patch.object(QFontDatabase, "hasFamily", lambda name: name == "Courier New" or has_family(name)):
             page = self.open_log("fonts.log")
             view = page.results_view
+            self.assertFalse(serif.isEnabled() or sans_serif.isEnabled())
             self.assertTrue(courier.isChecked())
             self.assertEqual(view.editor.font().family(), "Courier New")
             self.assertEqual(view.editor.font().pointSizeF(), 9)
@@ -451,7 +453,7 @@ class TabTests(unittest.TestCase):
             second = self.open_log("second.log")
             self.assertTrue(courier.isChecked())
             self.window._select_document(page)
-            self.assertTrue(inconsolata.isChecked())
+            self.assertEqual([a for a in menu.actions() if a.isChecked()], [inconsolata])
             self.window._reset_zoom_action.trigger()
             for editor in (view.editor, view.source_view.editor):
                 self.assertEqual(editor.font().family(), "Inconsolata")

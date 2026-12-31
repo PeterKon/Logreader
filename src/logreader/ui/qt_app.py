@@ -57,7 +57,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..appearance import (
-    FONT_PRESETS,
+    FONT_GROUPS,
     AppearanceSettings,
     default_appearance_path,
     load_default_appearance,
@@ -1146,14 +1146,16 @@ class LogreaderWindow(TitleBarWindow):
         self._font_menu.setObjectName("fontMenu")
         self._font_menu.setIcon(self._view_icons["font"])
         menu.addMenu(self._font_menu)
-        fonts = QActionGroup(self._font_menu)
-        for family, points in FONT_PRESETS.items():
-            action = self._font_menu.addAction(f"{family} ({points}pt)")
-            action.setCheckable(True)
-            action.setData(family)
-            fonts.addAction(action)
-            MenuCheckbox(self._font_menu, action, leading=True)
-        fonts.triggered.connect(self._select_font)
+        self._font_actions = QActionGroup(self._font_menu)
+        for heading, presets in FONT_GROUPS.items():
+            add_menu_heading(self._font_menu, heading)
+            for family, points in presets.items():
+                action = self._font_menu.addAction(f"{family} ({points}pt)")
+                action.setCheckable(True)
+                action.setData(family)
+                self._font_actions.addAction(action)
+                MenuCheckbox(self._font_menu, action, leading=True)
+        self._font_actions.triggered.connect(self._select_font)
 
         self._zoom_menu = TitleMenu("Zoom", menu)
         self._zoom_menu.setObjectName("zoomMenu")
@@ -1190,7 +1192,7 @@ class LogreaderWindow(TitleBarWindow):
         self._line_wrapping_action.setChecked(view is not None and view.line_wrapping)
         self._font_menu.setEnabled(available)
         family = view.font_family if view is not None else None
-        for action in self._font_menu.actions():
+        for action in self._font_actions.actions():
             action.setEnabled(available and QFontDatabase.hasFamily(action.data()))
             action.setChecked(action.isEnabled() and action.data() == family)
         self._zoom_menu.setEnabled(available)

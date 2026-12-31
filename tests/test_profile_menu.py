@@ -252,9 +252,9 @@ class ProfileMenuTests(unittest.TestCase):
             save_default_appearance(replace(expected, font_family="Consolas"))
             fallback = self.open_log("missing.log").results_view
             self.assertEqual(fallback.capture_appearance(), expected)
-            courier, consolas, *_ = self.window._font_menu.actions()
-            self.assertTrue(courier.isChecked())
-            self.assertFalse(consolas.isEnabled())
+            fonts = {a.data(): a for a in self.window._font_menu.actions() if a.isCheckable()}
+            self.assertTrue(fonts["Courier New"].isChecked())
+            self.assertFalse(fonts["Consolas"].isEnabled())
 
     def test_damaged_appearance_uses_factory_appearance_and_preserves_default_profile(self):
         page = self.open_log("first.log")

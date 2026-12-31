@@ -9,15 +9,20 @@ from .filter_snapshot import object_fields
 from .local_storage import data_directory, write_json
 
 DEFAULT_FONT_FAMILY = "Courier New"
-FONT_PRESETS = {
-    DEFAULT_FONT_FAMILY: 9,
-    "Consolas": 9,
-    "Go Mono": 9,
-    "Monaspace Xenon": 9,
-    "Courier Prime": 9,
-    "Cousine": 9,
-    "Inconsolata": 10,
+FONT_GROUPS = {
+    "Serif": {
+        DEFAULT_FONT_FAMILY: 9,
+        "Courier Prime": 9,
+        "Go Mono": 9,
+        "Monaspace Xenon": 9,
+    },
+    "Sans serif": {
+        "Consolas": 9,
+        "Cousine": 9,
+        "Inconsolata": 10,
+    },
 }
+FONT_PRESETS = {family: points for group in FONT_GROUPS.values() for family, points in group.items()}
 
 
 @dataclass(frozen=True, slots=True)
