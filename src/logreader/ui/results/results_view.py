@@ -16,6 +16,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QColor,
+    QFont,
     QKeySequence,
     QTextCharFormat,
     QTextCursor,
@@ -23,7 +24,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QPlainTextEdit, QTextEdit
 
-from logreader.appearance import AppearanceSettings
+from logreader.appearance import AppearanceSettings, size_after_font_change
 from logreader.config import LogreaderConfig
 from logreader.core import AnalysisResult
 from logreader.ui.source_search import SourceMatches, iter_source_matches
@@ -591,14 +592,26 @@ class ResultsView(ResultsControls):
         self.set_viewer_font(settings.font_family, settings.font_size_points)
         self.set_line_wrapping(settings.line_wrapping)
 
+    def change_font_family(self, family: str) -> None:
+        current = self.capture_appearance()
+        if family == current.font_family:
+            return
+        # Background tabs can be mid-analysis. The next editor inherits this font.
+        self._default_zoom_points = size_after_font_change(self._default_zoom_points, current.font_family, family)
+        settings = current.with_font(family)
+        self._apply_viewer_font(viewer_font(family, settings.font_size_points))
+
     def set_viewer_font(self, family: str, points: float | None = None) -> None:
         if not self.appearance_available:
             return
+        font = viewer_font(family, points)
+        self._default_zoom_points = font.pointSizeF()
+        self._apply_viewer_font(font)
+
+    def _apply_viewer_font(self, font: QFont) -> None:
         self.source_view.clear_target()
         editor = self.source_view.editor if self.source_active else self._editor
-        font = viewer_font(family, points)
         family_changed = self.font_family != viewer_font_preset(font)
-        self._default_zoom_points = font.pointSizeF()
         editor.setFont(font)
         if family_changed and self._pinned_summary is not None:
             self._clear_pinned_summary()

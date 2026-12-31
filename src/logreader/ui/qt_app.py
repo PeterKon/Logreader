@@ -56,6 +56,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..appearance import (
+    DEFAULT_FONT_FAMILY,
     FONT_GROUPS,
     AppearanceSettings,
     default_appearance_path,
@@ -1107,10 +1108,12 @@ class LogreaderWindow(TitleBarWindow):
         self._update_default_actions()
 
     def _restore_factory_defaults(self, title, icon, path) -> None:
+        appearance = path is default_appearance_path
+        effect = (f"Open tabs will use {DEFAULT_FONT_FAMILY} and keep their zoom and line wrapping."
+                  if appearance else "Open tabs will keep their settings.")
         if not confirm_action(
             self, "Restore factory defaults", "Restore defaults", icon=RESET_PATH, target=title, target_icon=icon,
-            message="Replace your saved defaults for new files with the factory settings? "
-                    "Open tabs will keep their settings.",
+            message=f"Replace your saved defaults for new files with the factory settings? {effect}",
         ):
             return
         try:
@@ -1120,6 +1123,8 @@ class LogreaderWindow(TitleBarWindow):
                          advice=with_reason(error, "New files will still use your saved defaults. "
                                                    "Check the permissions on the settings file."))
             return
+        if appearance:
+            self._apply_font_to_tabs(DEFAULT_FONT_FAMILY)
         self._update_default_actions()
 
     def _build_view_menu(self) -> None:
@@ -1220,8 +1225,26 @@ class LogreaderWindow(TitleBarWindow):
             self._document.results_view.set_line_wrapping(checked)
 
     def _select_font(self, action) -> None:
-        if self._document is not None:
-            self._document.results_view.set_viewer_font(action.data())
+        if self._document is None or not action.isEnabled():
+            return
+        family = action.data()
+        try:
+            # Save only the font choice, leaving the tab's own zoom and wrapping local.
+            defaults = load_default_appearance() or AppearanceSettings()
+            save_default_appearance(defaults.with_font(family))
+        except (ValueError, OSError) as error:
+            self._update_view_menu()
+            self._font_menu.close()
+            show_warning(self, "Could not save font", str(error), subject=family, icon=ZOOM_PATH,
+                         advice=with_reason(error, "Logreader kept the previous font. "
+                                                  "Check that you can read and write your appearance settings."))
+            return
+        self._apply_font_to_tabs(family)
+        self._update_default_actions()
+
+    def _apply_font_to_tabs(self, family: str) -> None:
+        for page in self.document_pages():
+            page.results_view.change_font_family(family)
 
     def _zoom_active_view(self, steps: int) -> None:
         if self._document is not None:

@@ -10,6 +10,11 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QDialogButtonBox, QMenu
 
+from logreader.appearance import (
+    AppearanceSettings,
+    load_default_appearance,
+    save_default_appearance,
+)
 from logreader.filter_snapshot import FilterSnapshot
 from logreader.preferences import preferences_path
 from logreader.profiles import save_default_profile
@@ -52,6 +57,49 @@ class SettingsTests(unittest.TestCase):
         self.addCleanup(retire_window, self.window)
         self.menu = self.window.title_menus.findChild(QMenu, "settingsMenu")
         self.actions = {action.text(): action for action in self.menu.actions()}
+
+    def test_font_survives_restart_and_session_restore_without_saving_tab_overrides(self):
+        save_default_appearance(AppearanceSettings(11, True))
+        self.window.load_files([self.first, self.second])
+        page = self.window._document
+        wait_for_load(page)
+        page.results_view.zoom(1)
+        page.results_view.set_line_wrapping(False)
+        other = self.window.document_pages()[1]
+        wait_for_load(other)
+        other.results_view.begin_analysis()
+        fonts = {a.data(): a for a in self.window._font_actions.actions()}
+        fonts["Google Sans Code"].trigger()
+        expected = AppearanceSettings(10.5, True, "Google Sans Code")
+        self.assertEqual(load_default_appearance(), expected)
+        self.assertEqual(other.results_view.capture_appearance(), expected)
+        self.assertEqual(page.results_view.capture_appearance(), AppearanceSettings(11.5, False, "Google Sans Code"))
+        self.window.close()
+        self.new_window()
+        self.assertIsNone(self.window._document)
+        self.window.load_files([self.first, self.second])
+        for tab in self.window.document_pages():
+            wait_for_load(tab)
+            self.assertEqual(tab.results_view.capture_appearance(), expected)
+        self.actions["Reopen previous session on startup"].trigger()
+        self.window.close()
+        self.new_window()
+        self.assertEqual(len(self.window.document_pages()), 2)
+        for tab in self.window.document_pages():
+            wait_for_load(tab)
+            self.assertEqual(tab.results_view.capture_appearance(), expected)
+
+    def test_failed_font_save_keeps_the_previous_font_and_menu_selection(self):
+        self.window.load_file(self.first)
+        wait_for_load(self.window._document)
+        fonts = {a.data(): a for a in self.window._font_actions.actions()}
+        with patch("logreader.ui.qt_app.save_default_appearance", side_effect=OSError("Disk full")), \
+                patch("logreader.ui.qt_app.show_warning") as warning:
+            fonts["Google Sans Code"].trigger()
+        warning.assert_called_once()
+        self.assertTrue(fonts["Courier New"].isChecked())
+        self.assertEqual(self.window._document.results_view.font_family, "Courier New")
+        self.assertIsNone(load_default_appearance())
 
     def test_analyze_on_open_uses_defaults_once_per_new_tab(self):
         save_default_profile(FilterSnapshot(max_lines_scanned=2, context=0))

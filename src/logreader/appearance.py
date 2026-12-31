@@ -29,10 +29,15 @@ FONT_GROUPS = {
 FONT_PRESETS = {family: points for group in FONT_GROUPS.values() for family, points in group.items()}
 
 
+def size_after_font_change(points: float, old_family: str, new_family: str) -> float:
+    # Each zoom step adds one point to the selected preset.
+    return max(1.0, FONT_PRESETS[new_family] + (points - FONT_PRESETS[old_family]))
+
+
 @dataclass(frozen=True, slots=True)
 class AppearanceSettings:
-    font_size_points: float
-    line_wrapping: bool
+    font_size_points: float = FONT_PRESETS[DEFAULT_FONT_FAMILY]
+    line_wrapping: bool = False
     font_family: str = DEFAULT_FONT_FAMILY
 
     def __post_init__(self) -> None:
@@ -42,6 +47,10 @@ class AppearanceSettings:
             raise ValueError("Line wrapping must be true or false")
         if not isinstance(self.font_family, str) or self.font_family not in FONT_PRESETS:
             raise ValueError("Unknown viewer font")
+
+    def with_font(self, family: str) -> "AppearanceSettings":
+        points = size_after_font_change(self.font_size_points, self.font_family, family)
+        return AppearanceSettings(points, self.line_wrapping, family)
 
 
 def default_appearance_path() -> Path:

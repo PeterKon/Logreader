@@ -82,6 +82,9 @@ class TabTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
+        settings = patch.dict(os.environ, {"LOGREADER_SETTINGS_DIR": str(self.root / "settings")})
+        settings.start()
+        self.addCleanup(settings.stop)
         self.window = LogreaderWindow()
         self.addCleanup(retire_window, self.window)
 
@@ -422,7 +425,7 @@ class TabTests(unittest.TestCase):
         self.assertFalse(second.results_view.source_active)
         self.assertEqual(self.window.statusBar().currentMessage(), second.status_message)
 
-    def test_font_presets_follow_the_tab_and_set_the_zoom_reset_size(self):
+    def test_font_presets_apply_to_all_tabs_and_keep_zoom_and_wrapping_local(self):
         self.window.show()
         menu = self.window._font_menu
         self.assertEqual([a.text() for a in menu.actions()], [
@@ -457,16 +460,22 @@ class TabTests(unittest.TestCase):
             wait_source(view)
             inconsolata.trigger()
             view.zoom(2)
+            view.set_line_wrapping(True)
             self.assertEqual(view.editor.font().pointSizeF(), 12)
             second = self.open_log("second.log")
-            self.assertTrue(courier.isChecked())
+            self.assertTrue(inconsolata.isChecked())
+            self.assertEqual(second.results_view.editor.font(), viewer_font("Inconsolata"))
+            self.assertFalse(second.results_view.line_wrapping)
+            google = fonts["Google Sans Code"]
+            google.trigger()
             self.window._select_document(page)
-            self.assertEqual([a for a in menu.actions() if a.isChecked()], [inconsolata])
+            self.assertEqual([a for a in menu.actions() if a.isChecked()], [google])
+            self.assertTrue(view.line_wrapping)
+            self.assertEqual(view.source_view.editor.font(), viewer_font("Google Sans Code", 10.5))
             self.window._reset_zoom_action.trigger()
-            for editor in (view.editor, view.source_view.editor):
-                self.assertEqual(editor.font().family(), "Inconsolata")
-                self.assertEqual(editor.font().pointSizeF(), 10)
-            self.assertEqual(second.results_view.editor.font().family(), "Courier New")
+            for tab in (view, second.results_view):
+                for editor in (tab.editor, tab.source_view.editor):
+                    self.assertEqual(editor.font(), viewer_font("Google Sans Code"))
 
     def test_xenon_light_preserves_bold_matches_and_survives_zoom(self):
         self.window.show()
