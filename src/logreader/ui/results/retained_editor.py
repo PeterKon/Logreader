@@ -90,8 +90,8 @@ class StyledWindowEditor(WindowedResultsEditor):
             fmt = QTextCharFormat()
             fmt.setForeground(QColor(THEME_COLORS[fragment.role]))
             if heading:
-                fmt.setFontFamilies([QApplication.font().family()])
-                fmt.setFontWeight(QFont.Weight.DemiBold)
+                fmt.setFont(QApplication.font())
+                fmt.setFontWeight(QFont.Weight.Bold if heading == "summary_heading" else QFont.Weight.DemiBold)
             elif fragment.bold:
                 fmt.setFontWeight(QFont.Weight.Bold)
             if fragment.pattern_key is not None:
@@ -373,6 +373,7 @@ class SparseResultsEditor(ProgressiveResultsEditor):
     def changeEvent(self, event):
         super().changeEvent(event)
         if event.type() == QEvent.Type.FontChange:
+            self._update_match_weight()
             # Source and continuous results have no excerpt separators to resize.
             if self._gap_format is not None:
                 self._gap_format = excerpt_gap_format(self.font())
@@ -385,6 +386,35 @@ class SparseResultsEditor(ProgressiveResultsEditor):
             # Zoom can change the number of visible lines without a resize event.
             if self.isVisible() and self.window_end:
                 self.window_changed.emit()
+
+    def _update_match_weight(self):
+        weight = QFont.Weight.Normal if self.font().family() == "Google Sans Code" else QFont.Weight.Bold
+        previous = self._formats["match"]
+        if previous.fontWeight() == weight:
+            return
+        match = QTextCharFormat(previous)
+        match.setFontWeight(weight)
+        self._formats["match"] = match
+
+        # Already loaded matches have an explicit weight in the native document.
+        document = self.document()
+        if previous not in document.allFormats():
+            return
+        with self.changing():
+            cursor = QTextCursor(document)
+            cursor.beginEditBlock()
+            block = document.firstBlock()
+            while block.isValid():
+                it = block.begin()
+                while not it.atEnd():
+                    fragment = it.fragment()
+                    it += 1
+                    if fragment.charFormat() == previous:
+                        cursor.setPosition(fragment.position())
+                        cursor.setPosition(fragment.position() + fragment.length(), QTextCursor.MoveMode.KeepAnchor)
+                        cursor.setCharFormat(match)
+                block = block.next()
+            cursor.endEditBlock()
 
     def set_results(self, presentation):
         self.navigation.reset()

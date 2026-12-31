@@ -34,13 +34,10 @@ class CategoryLabel:
             name += "\u00a0"
         return name, self.role, self.role == "heading"
 
-    def resolve(self, config: LogreaderConfig) -> RenderOperation:
-        return self.fragment(result_label(self.key, config))
-
     def fragments(self, name: str) -> Iterator[RenderOperation]:
         yield self.fragment(name)
         if self.count:
-            yield str(self.count), "ui_text", True
+            yield f"{self.count:,}", "ui_text", True
 
 
 def summary_operations(analysis: AnalysisResult, config: LogreaderConfig) -> Iterator[RenderOperation | CategoryLabel]:
@@ -82,7 +79,7 @@ def _iter_summary_entries(
     line_length = 0
     for key, count in entries:
         label = CategoryLabel(key, "hit_count" if count else "summary_unmatched", count)
-        entry_length = len(label.resolve(config)[0]) + (len(str(count)) if count else 0)
+        entry_length = sum(len(text) for text, _, _ in label.fragments(result_label(key, config)))
         if line_length:
             if line_length + len(SUMMARY_ENTRY_GAP) + entry_length > SUMMARY_LINE_LENGTH:
                 yield "\n", "muted", False

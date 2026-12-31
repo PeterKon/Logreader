@@ -25,7 +25,7 @@ from logreader.ui.results.results_editor import StructuralBlock
 from logreader.ui.results.results_model import SourceLocation
 from logreader.ui.results.results_view import ResultsView
 from logreader.ui.source_search import utf16_length
-from logreader.ui.theme import THEME_COLORS
+from logreader.ui.theme import THEME_COLORS, register_viewer_fonts
 from qt_helpers import (
     groove_rect,
     hover_tip,
@@ -1021,6 +1021,20 @@ class ResultsViewTests(unittest.TestCase):
         self.addCleanup(menu.close)
         menu.popup(more.mapToGlobal(more.rect().bottomLeft()))
         return menu
+
+    def test_summary_total_matches_pinned_font_with_google_sans_code(self):
+        register_viewer_fonts()
+        view = self.view
+        editor = self.render(("ERROR: example",) * 12)
+        view.set_viewer_font("Google Sans Code")
+        inline = editor.document().find("12 matches:").charFormat().font()
+        view.set_summary_pinned(True)
+        wait_for_navigation(view)
+        pinned = view._pinned_summary.total.font()
+        self.assertEqual(inline.family(), pinned.family())
+        self.assertEqual(inline.pointSizeF(), pinned.pointSizeF())
+        self.assertEqual(inline.weight(), pinned.weight())
+        self.assertEqual(view._pinned_summary.toolbar.actions()[0].font().pointSizeF(), 8.5)
 
     def test_pinned_entries_match_inline_spacing_and_separate_label_and_count_colors(self):
         view = self.view

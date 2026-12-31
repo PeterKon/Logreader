@@ -63,6 +63,10 @@ class PresentationTests(unittest.TestCase):
             f"{'A' * 90} 1  END 2\nNEXT 3",
         )
         self.assertEqual(
+            text([("A" * 88, 1), ("END", 1234)]),
+            f"{'A' * 88} 1\nEND 1,234",
+        )
+        self.assertEqual(
             text([("A" * 100, 0), ("FAILED", 0), (oversized, 0), ("FATAL", 0)]),
             f"{'A' * 100}\nFAILED\n{oversized}\nFATAL",
         )
@@ -86,7 +90,7 @@ class PresentationTests(unittest.TestCase):
                 output = "\n".join(self.present(analysis, config).iter_texts()).replace("\u00a0", " ")
                 self.assertTrue(output.startswith(expected), output)
 
-    def test_total_uses_thousands_separator_in_both_views(self):
+    def test_summary_counts_use_thousands_separators_in_both_views(self):
         for combined in (False, True):
             with self.subTest(combined=combined):
                 config = LogreaderConfig(context=0, combined_view=combined,
@@ -95,3 +99,4 @@ class PresentationTests(unittest.TestCase):
                                          combined=combined)
                 presentation = self.present(analysis, config)
                 self.assertEqual(presentation.line(0).text, "12,500 matches:")
+                self.assertEqual(presentation.line(1).text.replace("\u00a0", " "), "ERROR: 6,250  needle 6,250")
