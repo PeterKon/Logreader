@@ -11,7 +11,7 @@ Go Mono 2.010 (Regular and Bold, golang.org/x/image v0.49.0):
 https://github.com/golang/image/tree/v0.49.0/font/gofont/ttfs
 https://github.com/golang/image/blob/v0.49.0/font/gofont/ttfs/README
 
-Monaspace Xenon 1.400 (Regular and Bold, static OpenType fonts):
+Monaspace Xenon 1.400 (Light, Regular and Bold, static OpenType fonts):
 https://github.com/githubnext/monaspace/tree/v1.400/fonts/Static%20Fonts/Monaspace%20Xenon
 https://github.com/githubnext/monaspace/blob/v1.400/LICENSE
 
@@ -19,13 +19,25 @@ Courier Prime 3.018 (Regular and Bold, static TrueType fonts):
 https://github.com/google/fonts/tree/bbcb71895cd42f069251dc10bdae47147adfc479/ofl/courierprime
 https://github.com/google/fonts/blob/bbcb71895cd42f069251dc10bdae47147adfc479/ofl/courierprime/OFL.txt
 
+Courier Prime Sans 3.020 (Regular and Bold, static TrueType fonts):
+https://github.com/quoteunquoteapps/CourierPrimeSans/tree/5740acaf752618ababc8d0499d225a7dcd3a54a9/ttf
+https://github.com/quoteunquoteapps/CourierPrimeSans/blob/5740acaf752618ababc8d0499d225a7dcd3a54a9/LICENSE.md
+
 Cousine 1.241 (Regular and Bold, static TrueType fonts):
 https://github.com/google/fonts/tree/e7c22d9f3e219cfd9a1a994a1ba672675034d5a4/ofl/cousine
 https://github.com/google/fonts/blob/e7c22d9f3e219cfd9a1a994a1ba672675034d5a4/ofl/cousine/OFL.txt
 
+Google Sans Code 6.001 (GoogleSansCode[wght].ttf, variable TrueType font):
+https://github.com/google/fonts/tree/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/googlesanscode
+https://github.com/google/fonts/blob/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/googlesanscode/OFL.txt
+
 Inconsolata 3.001 (Inconsolata[wdth,wght].ttf, variable TrueType font):
 https://github.com/google/fonts/tree/0b58fb370093f9a9f4ff785d94405710b79de67c/ofl/inconsolata
 https://github.com/google/fonts/blob/0b58fb370093f9a9f4ff785d94405710b79de67c/ofl/inconsolata/OFL.txt
+
+Source Code Pro 2.042 (Regular and Bold, static TrueType fonts):
+https://github.com/adobe-fonts/source-code-pro/tree/803b7e23ec97ae58b6232ea76519a76d428ba268/TTF
+https://github.com/adobe-fonts/source-code-pro/blob/803b7e23ec97ae58b6232ea76519a76d428ba268/LICENSE.md
 
 The upstream components below are distributed without project modifications.
 Their exact-version source archives include their build scripts and notices.

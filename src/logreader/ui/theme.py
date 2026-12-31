@@ -99,25 +99,50 @@ def register_viewer_fonts() -> None:
     directory = Path(__file__).resolve().parents[1] / "assets" / "fonts"
     for name in (
         "Go-Mono.ttf", "Go-Mono-Bold.ttf",
-        "MonaspaceXenon-Regular.otf", "MonaspaceXenon-Bold.otf",
+        "MonaspaceXenon-Regular.otf", "MonaspaceXenon-Light.otf", "MonaspaceXenon-Bold.otf",
         "CourierPrime-Regular.ttf", "CourierPrime-Bold.ttf",
+        "CourierPrimeSans-Regular.ttf", "CourierPrimeSans-Bold.ttf",
         "Cousine-Regular.ttf", "Cousine-Bold.ttf",
+        "GoogleSansCode-Variable.ttf",
         "Inconsolata-Variable.ttf",
+        "SourceCodePro-Regular.ttf", "SourceCodePro-Bold.ttf",
     ):
         QFontDatabase.addApplicationFont(str(directory / name))
 
 
+def viewer_font_available(family: str) -> bool:
+    if family == "Monaspace Xenon Light":
+        return "Light" in QFontDatabase.styles("Monaspace Xenon")
+    return QFontDatabase.hasFamily(family)
+
+
+def viewer_font_preset(font: QFont) -> str:
+    family = font.family()
+    if family == "Monaspace Xenon" and font.weight() == QFont.Weight.Light:
+        return "Monaspace Xenon Light"
+    return family if family in FONT_PRESETS else DEFAULT_FONT_FAMILY
+
+
 def viewer_font(family: str = DEFAULT_FONT_FAMILY, points: float | None = None) -> QFont:
     font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
-    if QFontDatabase.hasFamily(family):
-        font.setFamily(family)
+    if viewer_font_available(family):
+        if family == "Monaspace Xenon Light":
+            font.setFamily("Monaspace Xenon")
+            font.setWeight(QFont.Weight.Light)
+        else:
+            font.setFamily(family)
     elif QFontDatabase.hasFamily(DEFAULT_FONT_FAMILY):
         font.setFamily(DEFAULT_FONT_FAMILY)
     font.setPointSizeF(FONT_PRESETS[family] if points is None else points)
-    if font.family() == "Courier Prime" and font.pointSizeF() == 9:
-        # Vertical hinting gives 14 px rows at 96 dpi. Preserve the original column width.
+    if family in ("Courier Prime", "Courier Prime Sans") and font.pointSizeF() == 9:
+        # Use 14 px rows at 96 dpi and preserve the original column width.
         width = QFontMetricsF(font).horizontalAdvance("0")
-        font.setHintingPreference(QFont.HintingPreference.PreferVerticalHinting)
+        if family == "Courier Prime Sans":
+            if hasattr(QFont.StyleStrategy, "PreferTypoLineMetrics"):  # Qt 6.8+
+                font.setStyleStrategy(font.styleStrategy() | QFont.StyleStrategy.PreferTypoLineMetrics)
+            font.setHintingPreference(QFont.HintingPreference.PreferFullHinting)
+        else:
+            font.setHintingPreference(QFont.HintingPreference.PreferVerticalHinting)
         font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, width - QFontMetricsF(font).horizontalAdvance("0"))
     return font
 

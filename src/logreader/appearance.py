@@ -15,12 +15,15 @@ FONT_GROUPS = {
         "Courier Prime": 9,
         "Go Mono": 9,
         "Monaspace Xenon": 9,
+        "Monaspace Xenon Light": 8.5,
     },
     "Sans serif": {
         "Consolas": 9,
+        "Courier Prime Sans": 9,
         "Cousine": 9,
+        "Google Sans Code": 8.5,
         "Inconsolata": 10,
-        "Lucida Sans Typewriter": 9,
+        "Source Code Pro": 8.5,
     },
 }
 FONT_PRESETS = {family: points for group in FONT_GROUPS.values() for family, points in group.items()}
@@ -61,7 +64,7 @@ def load_default_appearance() -> AppearanceSettings | None:
     version = data.pop("version")
     if type(version) is not int or version not in (1, 2):
         raise ValueError("Unsupported default appearance version")
-    if data.get("font_family") == "Cascadia Mono":
+    if data.get("font_family") in ("Cascadia Mono", "Lucida Sans Typewriter"):
         data["font_family"] = DEFAULT_FONT_FAMILY
     return AppearanceSettings(**data)
 

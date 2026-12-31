@@ -23,11 +23,11 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QPlainTextEdit, QTextEdit
 
-from logreader.appearance import DEFAULT_FONT_FAMILY, FONT_PRESETS, AppearanceSettings
+from logreader.appearance import AppearanceSettings
 from logreader.config import LogreaderConfig
 from logreader.core import AnalysisResult
 from logreader.ui.source_search import SourceMatches, iter_source_matches
-from logreader.ui.theme import THEME_COLORS, viewer_font
+from logreader.ui.theme import THEME_COLORS, viewer_font, viewer_font_preset
 from logreader.ui.widgets.input_menus import ScrollbarContextMenu
 from logreader.ui.widgets.line_number_editor import LineNumberEditor
 from logreader.ui.widgets.search_widgets import search_count_text
@@ -574,8 +574,7 @@ class ResultsView(ResultsControls):
 
     @property
     def font_family(self) -> str:
-        family = self._editor.font().family()
-        return family if family in FONT_PRESETS else DEFAULT_FONT_FAMILY
+        return viewer_font_preset(self._editor.font())
 
     def capture_appearance(self) -> AppearanceSettings:
         return AppearanceSettings(self._editor.font().pointSizeF(), self._line_wrapping, self.font_family)
@@ -598,7 +597,7 @@ class ResultsView(ResultsControls):
         self.source_view.clear_target()
         editor = self.source_view.editor if self.source_active else self._editor
         font = viewer_font(family, points)
-        family_changed = editor.font().family() != font.family()
+        family_changed = self.font_family != viewer_font_preset(font)
         self._default_zoom_points = font.pointSizeF()
         editor.setFont(font)
         if family_changed and self._pinned_summary is not None:

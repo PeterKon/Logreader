@@ -29,7 +29,6 @@ from PySide6.QtGui import (
     QActionGroup,
     QColor,
     QDesktopServices,
-    QFontDatabase,
     QKeySequence,
     QPainter,
     QPalette,
@@ -117,6 +116,7 @@ from .theme import (
     analyze_icon,
     configure_action_button,
     register_viewer_fonts,
+    viewer_font_available,
 )
 from .tip_icons import CLOSE_PATH
 from .title_bar import TitleBarWindow, TitleMenu
@@ -1193,7 +1193,7 @@ class LogreaderWindow(TitleBarWindow):
         self._font_menu.setEnabled(available)
         family = view.font_family if view is not None else None
         for action in self._font_actions.actions():
-            action.setEnabled(available and QFontDatabase.hasFamily(action.data()))
+            action.setEnabled(available and viewer_font_available(action.data()))
             action.setChecked(action.isEnabled() and action.data() == family)
         self._zoom_menu.setEnabled(available)
         for action in (self._zoom_in_action, self._zoom_out_action, self._reset_zoom_action):

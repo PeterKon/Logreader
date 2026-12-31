@@ -92,8 +92,8 @@ class StyledWindowEditor(WindowedResultsEditor):
             if heading:
                 fmt.setFontFamilies([QApplication.font().family()])
                 fmt.setFontWeight(QFont.Weight.DemiBold)
-            else:
-                fmt.setFontWeight(QFont.Weight.Bold if fragment.bold else QFont.Weight.Normal)
+            elif fragment.bold:
+                fmt.setFontWeight(QFont.Weight.Bold)
             if fragment.pattern_key is not None:
                 fmt.setProperty(SUMMARY_PATTERN_PROPERTY, fragment.pattern_key)
             cursor.insertText(fragment.text, fmt)

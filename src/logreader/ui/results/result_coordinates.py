@@ -58,7 +58,9 @@ class WindowedResultsEditor(LineNumberEditor):
         for role, bold in (("body", False), ("matched_text", False), ("match", True)):
             fmt = QTextCharFormat()
             fmt.setForeground(QColor(THEME_COLORS[role]))
-            fmt.setFontWeight(QFont.Weight.Bold if bold else QFont.Weight.Normal)
+            # Ordinary text inherits the viewer's weight, including Xenon Light.
+            if bold:
+                fmt.setFontWeight(QFont.Weight.Bold)
             self._formats[role] = fmt
         self._drag_timer = QTimer(self)
         self._drag_timer.setInterval(25)

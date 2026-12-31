@@ -19,6 +19,7 @@ try:
         QThreadPool,
     )
     from PySide6.QtGui import (
+        QFont,
         QFontDatabase,
         QKeySequence,
         QTextCursor,
@@ -426,26 +427,32 @@ class TabTests(unittest.TestCase):
         menu = self.window._font_menu
         self.assertEqual([a.text() for a in menu.actions()], [
             "Serif", "Courier New (9pt)", "Courier Prime (9pt)", "Go Mono (9pt)", "Monaspace Xenon (9pt)",
-            "Sans serif", "Consolas (9pt)", "Cousine (9pt)", "Inconsolata (10pt)", "Lucida Sans Typewriter (9pt)",
+            "Monaspace Xenon Light (8.5pt)", "Sans serif", "Consolas (9pt)", "Courier Prime Sans (9pt)",
+            "Cousine (9pt)", "Google Sans Code (8.5pt)", "Inconsolata (10pt)", "Source Code Pro (8.5pt)",
         ])
-        serif, courier, prime, go_mono, xenon, sans_serif, _, cousine, inconsolata, lucida = menu.actions()
-        bundled_nine_pt = (prime, go_mono, xenon, cousine)
-        for action in (*bundled_nine_pt, inconsolata):
-            self.assertTrue({"Regular", "Bold"}.issubset(QFontDatabase.styles(action.data())))
+        fonts = {a.data(): a for a in menu.actions() if a.isCheckable()}
+        courier = fonts["Courier New"]
+        inconsolata = fonts["Inconsolata"]
+        for family in ("Courier Prime", "Go Mono", "Monaspace Xenon", "Courier Prime Sans",
+                       "Cousine", "Google Sans Code", "Inconsolata", "Source Code Pro"):
+            self.assertTrue({"Regular", "Bold"}.issubset(QFontDatabase.styles(family)), family)
         # Only the system fonts may be missing on the offscreen platform.
         has_family = QFontDatabase.hasFamily
-        system_fonts = {"Courier New", "Consolas", "Lucida Sans Typewriter"}
+        system_fonts = {"Courier New", "Consolas"}
         with patch.object(QFontDatabase, "hasFamily", lambda name: name in system_fonts or has_family(name)):
             page = self.open_log("fonts.log")
             view = page.results_view
-            self.assertFalse(serif.isEnabled() or sans_serif.isEnabled())
+            self.assertFalse(any(a.isEnabled() for a in menu.actions() if not a.isCheckable()))
             self.assertTrue(courier.isChecked())
             self.assertEqual(view.editor.font().family(), "Courier New")
             self.assertEqual(view.editor.font().pointSizeF(), 9)
-            for action in (*bundled_nine_pt, lucida):
-                action.trigger()
-                self.assertEqual(view.source_view.editor.font().family(), action.data())
-                self.assertEqual(view.source_view.editor.font().pointSizeF(), 9)
+            for family, action in fonts.items():
+                with self.subTest(font=family):
+                    self.assertTrue(action.isEnabled())
+                    action.trigger()
+                    self.assertEqual(view.capture_appearance().font_family, family)
+                    self.assertEqual(view.source_view.editor.font(), view.editor.font())
+                    self.assertEqual(f"{family} ({view.editor.font().pointSizeF():g}pt)", action.text())
             view.set_source_active(True)
             wait_source(view)
             inconsolata.trigger()
@@ -461,26 +468,54 @@ class TabTests(unittest.TestCase):
                 self.assertEqual(editor.font().pointSizeF(), 10)
             self.assertEqual(second.results_view.editor.font().family(), "Courier New")
 
+    def test_xenon_light_preserves_bold_matches_and_survives_zoom(self):
+        self.window.show()
+        page = self.open_log("light.log", "ERROR: example\n")
+        view = page.results_view
+        finished = QSignalSpy(page.analysis_finished)
+        page.analyze()
+        wait_until(finished.count)
+        fonts = {a.data(): a for a in self.window._font_menu.actions() if a.isCheckable()}
+        light = fonts["Monaspace Xenon Light"]
+        light.trigger()
+        cursor = view.editor.document().find("ERROR: example")
+        self.assertFalse(cursor.isNull())
+        self.assertEqual(cursor.charFormat().font().weight(), QFont.Weight.Light)
+        cursor.setPosition(cursor.selectionStart() + 1)
+        self.assertEqual(cursor.charFormat().font().weight(), QFont.Weight.Bold)
+        view.set_source_active(True)
+        wait_source(view)
+        view.zoom(1)
+        self.assertEqual(view.editor.font().pointSizeF(), 9.5)
+        view.reset_zoom()
+        self.assertEqual(view.editor.font().pointSizeF(), 8.5)
+        self.assertEqual(view.source_view.editor.font().weight(), QFont.Weight.Light)
+        self.assertTrue(light.isChecked())
+        fonts["Monaspace Xenon"].trigger()
+        self.assertEqual(view.editor.font().weight(), QFont.Weight.Normal)
+
     def test_courier_prime_spacing_tracks_zoom_in_both_editors(self):
         self.window.show()
         view = self.open_log("spacing.log", "0123456789\nERROR: example\n").results_view
-        view.set_viewer_font("Courier Prime")
         view.set_source_active(True)
         wait_source(view)
         source = view.source_view.editor
-        preset = source.font()
-        view.zoom(1)
-        self.assertEqual(view.editor.font(), viewer_font("Courier Prime", 10))
-        view.zoom(-1)
-        self.assertEqual(source.font(), preset)
-        self.assertEqual(view.editor.font(), preset)
-        if os.name == "nt" and source.logicalDpiY() == 96 and source.devicePixelRatioF() == 1:
-            cursor = QTextCursor(source.document().firstBlock())
-            origin = source.cursorRect(cursor).topLeft()
-            cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock)
-            self.assertEqual(source.cursorRect(cursor).x() - origin.x(), 70)
-            cursor.movePosition(QTextCursor.MoveOperation.NextBlock)
-            self.assertEqual(source.cursorRect(cursor).y() - origin.y(), 14)
+        for family in ("Courier Prime", "Courier Prime Sans"):
+            with self.subTest(font=family):
+                view.set_viewer_font(family)
+                preset = source.font()
+                view.zoom(1)
+                self.assertEqual(view.editor.font(), viewer_font(family, 10))
+                view.zoom(-1)
+                self.assertEqual(source.font(), preset)
+                self.assertEqual(view.editor.font(), preset)
+                if os.name == "nt" and source.logicalDpiY() == 96 and source.devicePixelRatioF() == 1:
+                    cursor = QTextCursor(source.document().firstBlock())
+                    origin = source.cursorRect(cursor).topLeft()
+                    cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock)
+                    self.assertEqual(source.cursorRect(cursor).x() - origin.x(), 70)
+                    cursor.movePosition(QTextCursor.MoveOperation.NextBlock)
+                    self.assertEqual(source.cursorRect(cursor).y() - origin.y(), 14)
 
     def test_zoom_menu_updates_both_editors_in_only_the_active_tab(self):
         zoom_in, zoom_out, reset = self.window._zoom_menu.actions()

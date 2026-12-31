@@ -499,7 +499,8 @@ class ResultsControls(QWidget):
             if watched is active and other.font() != active.font():
                 font = active.font()
                 # Qt's native zoom keeps the previous size's hinting and letter spacing.
-                if font.family() == "Courier Prime" and font.pointSizeF() != other.font().pointSizeF():
+                if (font.family() in ("Courier Prime", "Courier Prime Sans")
+                        and font.pointSizeF() != other.font().pointSizeF()):
                     font = viewer_font(font.family(), font.pointSizeF())
                 other.setFont(font)
                 if active.font() != font:

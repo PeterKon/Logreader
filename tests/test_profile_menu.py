@@ -242,22 +242,23 @@ class ProfileMenuTests(unittest.TestCase):
         path = default_appearance_path()
         path.write_text('{"version":1,"font_size_points":12,"line_wrapping":true}', encoding="utf-8")
         expected = AppearanceSettings(12, True, "Courier New")
-        missing = ("Consolas", "Lucida Sans Typewriter")
-        with patch.object(QFontDatabase, "hasFamily", side_effect=lambda family: family not in missing):
+        with patch.object(QFontDatabase, "hasFamily", side_effect=lambda family: family != "Consolas"):
             legacy = self.open_log("legacy.log").results_view
             self.assertEqual(legacy.capture_appearance(), expected)
-            path.write_text('{"version":2,"font_family":"Cascadia Mono","font_size_points":12,"line_wrapping":true}',
-                            encoding="utf-8")
-            retired = self.open_log("retired.log").results_view
-            self.assertEqual(retired.capture_appearance(), expected)
-            fonts = {a.data(): a for a in self.window._font_menu.actions() if a.isCheckable()}
-            for family in missing:
+            for family in ("Cascadia Mono", "Lucida Sans Typewriter"):
                 with self.subTest(font=family):
-                    save_default_appearance(replace(expected, font_family=family))
-                    fallback = self.open_log(f"{family}.log").results_view
-                    self.assertEqual(fallback.capture_appearance(), expected)
-                    self.assertTrue(fonts["Courier New"].isChecked())
-                    self.assertFalse(fonts[family].isEnabled())
+                    path.write_text(
+                        f'{{"version":2,"font_family":"{family}","font_size_points":12,"line_wrapping":true}}',
+                        encoding="utf-8",
+                    )
+                    retired = self.open_log(f"{family}.log").results_view
+                    self.assertEqual(retired.capture_appearance(), expected)
+            save_default_appearance(replace(expected, font_family="Consolas"))
+            fallback = self.open_log("unavailable.log").results_view
+            self.assertEqual(fallback.capture_appearance(), expected)
+            fonts = {a.data(): a for a in self.window._font_menu.actions() if a.isCheckable()}
+            self.assertTrue(fonts["Courier New"].isChecked())
+            self.assertFalse(fonts["Consolas"].isEnabled())
 
     def test_damaged_appearance_uses_factory_appearance_and_preserves_default_profile(self):
         page = self.open_log("first.log")
