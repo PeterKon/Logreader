@@ -4,6 +4,8 @@ Logreader is a Windows desktop application for finding errors and other text pat
 
 Logreader ships with **Courier Logline**, our custom-built font that serves as the application’s default. Derived from Courier Prime and distributed under the same SIL Open Font License 1.1, it was designed to improve readability and clarity when analyzing dense log files.
 
+![Courier Logline at 9 pt showing a failed health check and recovery with highlighted matches](assets/courier-logline-9pt.png)
+
 ![Logreader showing highlighted matches and surrounding lines in a Consul log](assets/logreader-screenshot.png)
 
 ## Download
