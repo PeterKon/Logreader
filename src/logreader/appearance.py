@@ -8,11 +8,11 @@ from sys import float_info
 from .filter_snapshot import object_fields
 from .local_storage import data_directory, write_json
 
-DEFAULT_FONT_FAMILY = "Courier New"
+DEFAULT_FONT_FAMILY = "Courier Logline"
 FONT_GROUPS = {
     "Serif": {
         DEFAULT_FONT_FAMILY: 9,
-        "Courier Logline": 9,
+        "Courier New": 9,
         "Courier Prime": 9,
         "Go Mono": 9,
         "Monaspace Xenon": 9,
@@ -74,8 +74,9 @@ def load_default_appearance() -> AppearanceSettings | None:
     version = data.pop("version")
     if type(version) is not int or version not in (1, 2):
         raise ValueError("Unsupported default appearance version")
-    if data.get("font_family") in ("Cascadia Mono", "Lucida Sans Typewriter"):
-        data["font_family"] = DEFAULT_FONT_FAMILY
+    # Version 1 and retired font presets previously used Courier New.
+    if version == 1 or data["font_family"] in ("Cascadia Mono", "Lucida Sans Typewriter"):
+        data["font_family"] = "Courier New"
     return AppearanceSettings(**data)
 
 

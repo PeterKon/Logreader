@@ -92,7 +92,7 @@ class SettingsTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "nt", "Requires Windows file locking")
     def test_font_change_survives_a_brief_lock_on_the_settings_file(self):
-        previous = AppearanceSettings(11, True)
+        previous = AppearanceSettings(11, True, "Courier New")
         expected = previous.with_font("Courier Logline")
         save_default_appearance(previous)
         with default_appearance_path().open("rb") as held:
@@ -111,8 +111,8 @@ class SettingsTests(unittest.TestCase):
                 patch("logreader.ui.qt_app.show_warning") as warning:
             fonts["Google Sans Code"].trigger()
         warning.assert_called_once()
-        self.assertTrue(fonts["Courier New"].isChecked())
-        self.assertEqual(self.window._document.results_view.font_family, "Courier New")
+        self.assertTrue(fonts["Courier Logline"].isChecked())
+        self.assertEqual(self.window._document.results_view.font_family, "Courier Logline")
         self.assertIsNone(load_default_appearance())
 
     def test_analyze_on_open_uses_defaults_once_per_new_tab(self):

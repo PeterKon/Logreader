@@ -431,13 +431,13 @@ class TabTests(unittest.TestCase):
         self.window.show()
         menu = self.window._font_menu
         self.assertEqual([a.text() for a in menu.actions()], [
-            "Serif", "Courier New (9pt)", "Courier Logline (9pt)", "Courier Prime (9pt)",
+            "Serif", "Courier Logline (9pt)", "Courier New (9pt)", "Courier Prime (9pt)",
             "Go Mono (9pt)", "Monaspace Xenon (9pt)",
             "Monaspace Xenon Light (8.5pt)", "Sans serif", "Consolas (9pt)", "Courier Prime Sans (9pt)",
             "Cousine (9pt)", "Google Sans Code (8.5pt)", "Inconsolata (10pt)", "Source Code Pro (8.5pt)",
         ])
         fonts = {a.data(): a for a in menu.actions() if a.isCheckable()}
-        courier = fonts["Courier New"]
+        logline = fonts["Courier Logline"]
         inconsolata = fonts["Inconsolata"]
         for family in ("Courier Logline", "Courier Prime", "Go Mono", "Monaspace Xenon", "Courier Prime Sans",
                        "Cousine", "Google Sans Code", "Inconsolata", "Source Code Pro"):
@@ -450,9 +450,10 @@ class TabTests(unittest.TestCase):
             page = self.open_log("fonts.log")
             view = page.results_view
             self.assertFalse(any(a.isEnabled() for a in menu.actions() if not a.isCheckable()))
-            self.assertTrue(courier.isChecked())
-            self.assertEqual(view.editor.font().family(), "Courier New")
+            self.assertTrue(logline.isChecked())
+            self.assertEqual(view.editor.font().family(), "Courier Logline")
             self.assertEqual(view.editor.font().pointSizeF(), 9)
+            self.assertEqual(view.source_view.editor.font(), view.editor.font())
             for family, action in fonts.items():
                 with self.subTest(font=family):
                     self.assertTrue(action.isEnabled())

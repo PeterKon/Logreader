@@ -234,7 +234,7 @@ class ProfileMenuTests(unittest.TestCase):
         self.assertEqual(self.window.statusBar().currentMessage(), "")
         self.assertEqual(reading.editor.font().pointSizeF(), saved_size)
         next_view = self.open_log("factory.log").results_view
-        self.assertEqual(next_view.editor.font().family(), "Courier New")
+        self.assertEqual(next_view.editor.font().family(), "Courier Logline")
         self.assertEqual(next_view.editor.font().pointSizeF(), factory_size)
         self.assertFalse(next_view._line_wrap_check.isChecked())
 
@@ -245,19 +245,21 @@ class ProfileMenuTests(unittest.TestCase):
         with patch.object(QFontDatabase, "hasFamily", side_effect=lambda family: family != "Consolas"):
             legacy = self.open_log("legacy.log").results_view
             self.assertEqual(legacy.capture_appearance(), expected)
-            for family in ("Cascadia Mono", "Lucida Sans Typewriter"):
+            for family in ("Courier New", "Cascadia Mono", "Lucida Sans Typewriter"):
                 with self.subTest(font=family):
                     path.write_text(
                         f'{{"version":2,"font_family":"{family}","font_size_points":12,"line_wrapping":true}}',
                         encoding="utf-8",
                     )
-                    retired = self.open_log(f"{family}.log").results_view
-                    self.assertEqual(retired.capture_appearance(), expected)
+                    saved = self.open_log(f"{family}.log").results_view
+                    self.assertEqual(saved.capture_appearance(), expected)
             save_default_appearance(replace(expected, font_family="Consolas"))
+            original = path.read_bytes()
             fallback = self.open_log("unavailable.log").results_view
-            self.assertEqual(fallback.capture_appearance(), expected)
+            self.assertEqual(fallback.capture_appearance(), AppearanceSettings(12, True, "Courier Logline"))
+            self.assertEqual(path.read_bytes(), original)
             fonts = {a.data(): a for a in self.window._font_menu.actions() if a.isCheckable()}
-            self.assertTrue(fonts["Courier New"].isChecked())
+            self.assertTrue(fonts["Courier Logline"].isChecked())
             self.assertFalse(fonts["Consolas"].isEnabled())
 
     def test_damaged_appearance_uses_factory_appearance_and_preserves_default_profile(self):
