@@ -12,6 +12,7 @@ DEFAULT_FONT_FAMILY = "Courier New"
 FONT_GROUPS = {
     "Serif": {
         DEFAULT_FONT_FAMILY: 9,
+        "Courier Logline": 9,
         "Courier Prime": 9,
         "Go Mono": 9,
         "Monaspace Xenon": 9,

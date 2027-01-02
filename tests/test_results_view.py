@@ -535,6 +535,19 @@ class ResultsViewTests(unittest.TestCase):
         for x in range(editor.gutter.geometry().left(), editor.viewport().geometry().right()):
             self.assertEqual(image.pixelColor(x, y).name(), THEME_COLORS["background"])
 
+    def test_blank_separators_do_not_cover_logline_accents(self):
+        register_viewer_fonts()
+        editor = self.render(("ÅÄÉ", "ERROR: one", "", "skip", "ÅÄÉ", "ERROR: two"))
+        self.view.set_viewer_font("Courier Logline")
+        self.app.processEvents()
+        # Compare the unobstructed text with the same pixels under the structural overlay.
+        viewport = editor.viewport()
+        for row in (0, 3):
+            origin = editor.cursorRect(self.cursor(row)).topLeft()
+            area = QRect(origin.x(), origin.y() - 3, editor.fontMetrics().horizontalAdvance("ÅÄÉ"), 6)
+            self.assertEqual(editor.grab(area.translated(viewport.pos())).toImage(),
+                             viewport.grab(area).toImage())
+
     def test_excerpt_gap_is_four_pixels_shorter_without_shrinking_blank_source_lines(self):
         lines = ("ERROR: first", "", "omitted", "omitted", "before", "ERROR: last")
         config = LogreaderConfig(context=1, enabled_patterns=("error_colon",))

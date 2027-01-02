@@ -1,0 +1,2 @@
+include tools/courier_logline/*.py tools/courier_logline/fit.json
+include tools/courier_logline/requirements.txt tools/courier_logline/reference.csv tools/courier_logline/Type-CA2.zip

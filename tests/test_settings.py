@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QDialogButtonBox, QMenu
 
 from logreader.appearance import (
     AppearanceSettings,
+    default_appearance_path,
     load_default_appearance,
     save_default_appearance,
 )
@@ -88,6 +89,19 @@ class SettingsTests(unittest.TestCase):
         for tab in self.window.document_pages():
             wait_for_load(tab)
             self.assertEqual(tab.results_view.capture_appearance(), expected)
+
+    @unittest.skipUnless(os.name == "nt", "Requires Windows file locking")
+    def test_font_change_survives_a_brief_lock_on_the_settings_file(self):
+        previous = AppearanceSettings(11, True)
+        expected = previous.with_font("Courier Logline")
+        save_default_appearance(previous)
+        with default_appearance_path().open("rb") as held:
+            with self.assertRaises(OSError):
+                save_default_appearance(expected)
+            self.assertEqual(load_default_appearance(), previous)
+            with patch("logreader.local_storage.sleep", side_effect=lambda _: held.close()):
+                save_default_appearance(expected)
+        self.assertEqual(load_default_appearance(), expected)
 
     def test_failed_font_save_keeps_the_previous_font_and_menu_selection(self):
         self.window.load_file(self.first)

@@ -280,6 +280,12 @@ class ResultsStructureArea(QWidget):
         painter.setClipRect(event.rect())
         painter.setPen(QColor(THEME_COLORS["body"]))
         for block, summary, rect, origin in self._structural_rows(event.rect().bottom()):
+            if not summary and block.length() == 1:
+                # A blank separator only needs to cover Qt's selection highlight.
+                # Repainting it otherwise erases tall accents on the next line.
+                cursor = self.parent().textCursor()
+                if not cursor.selectionStart() <= block.position() < cursor.selectionEnd():
+                    continue
             painter.fillRect(
                 QRectF(0, rect.top(), self.width(), rect.height()),
                 QColor(THEME_COLORS["summary_background" if summary else "background"]),

@@ -21,7 +21,9 @@ try:
     from PySide6.QtGui import (
         QFont,
         QFontDatabase,
+        QFontMetricsF,
         QKeySequence,
+        QRawFont,
         QTextCursor,
         QTextDocumentFragment,
         QWheelEvent,
@@ -429,20 +431,22 @@ class TabTests(unittest.TestCase):
         self.window.show()
         menu = self.window._font_menu
         self.assertEqual([a.text() for a in menu.actions()], [
-            "Serif", "Courier New (9pt)", "Courier Prime (9pt)", "Go Mono (9pt)", "Monaspace Xenon (9pt)",
+            "Serif", "Courier New (9pt)", "Courier Logline (9pt)", "Courier Prime (9pt)",
+            "Go Mono (9pt)", "Monaspace Xenon (9pt)",
             "Monaspace Xenon Light (8.5pt)", "Sans serif", "Consolas (9pt)", "Courier Prime Sans (9pt)",
             "Cousine (9pt)", "Google Sans Code (8.5pt)", "Inconsolata (10pt)", "Source Code Pro (8.5pt)",
         ])
         fonts = {a.data(): a for a in menu.actions() if a.isCheckable()}
         courier = fonts["Courier New"]
         inconsolata = fonts["Inconsolata"]
-        for family in ("Courier Prime", "Go Mono", "Monaspace Xenon", "Courier Prime Sans",
+        for family in ("Courier Logline", "Courier Prime", "Go Mono", "Monaspace Xenon", "Courier Prime Sans",
                        "Cousine", "Google Sans Code", "Inconsolata", "Source Code Pro"):
             self.assertTrue({"Regular", "Bold"}.issubset(QFontDatabase.styles(family)), family)
         # Only the system fonts may be missing on the offscreen platform.
         has_family = QFontDatabase.hasFamily
         system_fonts = {"Courier New", "Consolas"}
-        with patch.object(QFontDatabase, "hasFamily", lambda name: name in system_fonts or has_family(name)):
+        with patch.object(QFontDatabase, "hasFamily", lambda name: name in system_fonts or has_family(name)), \
+                patch("logreader.ui.qt_app.show_warning") as warning:
             page = self.open_log("fonts.log")
             view = page.results_view
             self.assertFalse(any(a.isEnabled() for a in menu.actions() if not a.isCheckable()))
@@ -453,6 +457,7 @@ class TabTests(unittest.TestCase):
                 with self.subTest(font=family):
                     self.assertTrue(action.isEnabled())
                     action.trigger()
+                    warning.assert_not_called()
                     self.assertEqual(view.capture_appearance().font_family, family)
                     self.assertEqual(view.source_view.editor.font(), view.editor.font())
                     self.assertEqual(f"{family} ({view.editor.font().pointSizeF():g}pt)", action.text())
@@ -503,13 +508,28 @@ class TabTests(unittest.TestCase):
         fonts["Monaspace Xenon"].trigger()
         self.assertEqual(view.editor.font().weight(), QFont.Weight.Normal)
 
-    def test_courier_prime_spacing_tracks_zoom_in_both_editors(self):
+    def test_courier_logline_symbols_use_one_column_without_fallback(self):
+        font = viewer_font("Courier Logline")
+        column = QFontMetricsF(font).horizontalAdvance("0")
+        for bold in (False, True):
+            font.setBold(bold)
+            face = QRawFont.fromFont(font)
+            self.assertEqual(face.familyName(), "Courier Logline")
+            self.assertEqual(face.weight(), QFont.Weight.Bold if bold else QFont.Weight.Normal)
+            metrics = QFontMetricsF(font)
+            for char in "\uFFFD\u2007│─┼→αβγσμ":
+                with self.subTest(bold=bold, char=char):
+                    self.assertTrue(face.supportsCharacter(ord(char)))
+                    self.assertEqual(metrics.horizontalAdvance(char), column)
+            self.assertEqual(metrics.horizontalAdvance("x\u0304"), column)
+
+    def test_bundled_courier_spacing_tracks_zoom_in_both_editors(self):
         self.window.show()
         view = self.open_log("spacing.log", "0123456789\nERROR: example\n").results_view
         view.set_source_active(True)
         wait_source(view)
         source = view.source_view.editor
-        for family in ("Courier Prime", "Courier Prime Sans"):
+        for family in ("Courier Logline", "Courier Prime", "Courier Prime Sans"):
             with self.subTest(font=family):
                 view.set_viewer_font(family)
                 preset = source.font()

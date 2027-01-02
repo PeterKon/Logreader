@@ -199,7 +199,7 @@ class IncrementalSearchTests(unittest.TestCase):
             with self.subTest(key=key):
                 editor = render_results(view, ("matched row",) * 6000, complete=False)
                 self.assertFalse(editor.ranges.contains(editor.presentation.display_row(5999)))
-                click_summary_count(view, ".* 6000")
+                click_summary_count(view, ".* 6,000")
                 QTest.keyClick(view.windowHandle(), key)
                 wait_for_search(view)
                 self.assertEqual(view._search_count_label.text(), f"{number:,} / 6,000")

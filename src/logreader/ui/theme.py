@@ -100,6 +100,7 @@ def register_viewer_fonts() -> None:
     for name in (
         "Go-Mono.ttf", "Go-Mono-Bold.ttf",
         "MonaspaceXenon-Regular.otf", "MonaspaceXenon-Light.otf", "MonaspaceXenon-Bold.otf",
+        "CourierLogline-Regular.ttf", "CourierLogline-Bold.ttf",
         "CourierPrime-Regular.ttf", "CourierPrime-Bold.ttf",
         "CourierPrimeSans-Regular.ttf", "CourierPrimeSans-Bold.ttf",
         "Cousine-Regular.ttf", "Cousine-Bold.ttf",

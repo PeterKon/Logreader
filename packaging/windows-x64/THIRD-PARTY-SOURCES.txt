@@ -5,6 +5,11 @@ source/Logreader-v1.0-source.zip. The same source ZIP is a release asset.
 Its BUILD.txt identifies the Python version and build commands; pinned
 Python package versions are in packaging/windows-x64/build-constraints.txt.
 
+Courier Logline 1.000 (Regular and Bold, modified from Courier Prime 3.018):
+Logreader source: tools/courier_logline/ and src/logreader/assets/fonts/
+https://github.com/google/fonts/tree/bbcb71895cd42f069251dc10bdae47147adfc479/ofl/courierprime
+https://github.com/google/fonts/blob/bbcb71895cd42f069251dc10bdae47147adfc479/ofl/courierprime/OFL.txt
+
 Unmodified fonts and their upstream licenses:
 
 Go Mono 2.010 (Regular and Bold, golang.org/x/image v0.49.0):
